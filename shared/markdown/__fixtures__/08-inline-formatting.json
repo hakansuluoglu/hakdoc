@@ -1,0 +1,94 @@
+{
+  "path": "08-inline-formatting.md",
+  "size": 426,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 9,
+            "col": 5,
+            "offset": 375
+          },
+          "end": {
+            "line": 9,
+            "col": 20,
+            "offset": 390
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      }
+    ],
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 9,
+            "col": 25,
+            "offset": 395
+          },
+          "end": {
+            "line": 9,
+            "col": 36,
+            "offset": 406
+          }
+        },
+        "tag": "#commenttag"
+      }
+    ],
+    "sections": [
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 5,
+            "col": 38,
+            "offset": 351
+          }
+        }
+      },
+      {
+        "type": "comment",
+        "position": {
+          "start": {
+            "line": 7,
+            "col": 0,
+            "offset": 353
+          },
+          "end": {
+            "line": 10,
+            "col": 2,
+            "offset": 409
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 12,
+            "col": 0,
+            "offset": 411
+          },
+          "end": {
+            "line": 12,
+            "col": 14,
+            "offset": 425
+          }
+        }
+      }
+    ],
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 1
+  },
+  "unresolvedLinks": {}
+}

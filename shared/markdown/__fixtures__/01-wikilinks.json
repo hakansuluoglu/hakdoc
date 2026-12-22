@@ -1,0 +1,355 @@
+{
+  "path": "01-wikilinks.md",
+  "size": 582,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 6,
+            "offset": 6
+          },
+          "end": {
+            "line": 0,
+            "col": 21,
+            "offset": 21
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 34,
+            "offset": 34
+          },
+          "end": {
+            "line": 0,
+            "col": 60,
+            "offset": 60
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note|the target]]",
+        "displayText": "the target"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 1,
+            "col": 13,
+            "offset": 75
+          },
+          "end": {
+            "line": 1,
+            "col": 43,
+            "offset": 105
+          }
+        },
+        "link": "Target Note#Second Section",
+        "original": "[[Target Note#Second Section]]",
+        "displayText": "Target Note > Second Section"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 1,
+            "col": 55,
+            "offset": 117
+          },
+          "end": {
+            "line": 1,
+            "col": 92,
+            "offset": 154
+          }
+        },
+        "link": "Target Note#Second Section#Deeper",
+        "original": "[[Target Note#Second Section#Deeper]]",
+        "displayText": "Target Note > Second Section > Deeper"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 11,
+            "offset": 167
+          },
+          "end": {
+            "line": 2,
+            "col": 33,
+            "offset": 189
+          }
+        },
+        "link": "Target Note#^para1",
+        "original": "[[Target Note#^para1]]",
+        "displayText": "Target Note > ^para1"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 45,
+            "offset": 201
+          },
+          "end": {
+            "line": 2,
+            "col": 82,
+            "offset": 238
+          }
+        },
+        "link": "Target Note#^para1",
+        "original": "[[Target Note#^para1|that paragraph]]",
+        "displayText": "that paragraph"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 18,
+            "offset": 258
+          },
+          "end": {
+            "line": 3,
+            "col": 36,
+            "offset": 276
+          }
+        },
+        "link": "#Local Heading",
+        "original": "[[#Local Heading]]",
+        "displayText": "Local Heading"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 57,
+            "offset": 297
+          },
+          "end": {
+            "line": 3,
+            "col": 67,
+            "offset": 307
+          }
+        },
+        "link": "#^here",
+        "original": "[[#^here]]",
+        "displayText": "^here"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 10,
+            "offset": 319
+          },
+          "end": {
+            "line": 4,
+            "col": 30,
+            "offset": 339
+          }
+        },
+        "link": "folder/Deep Note",
+        "original": "[[folder/Deep Note]]",
+        "displayText": "folder/Deep Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 50,
+            "offset": 359
+          },
+          "end": {
+            "line": 4,
+            "col": 68,
+            "offset": 377
+          }
+        },
+        "link": "Target Note.md",
+        "original": "[[Target Note.md]]",
+        "displayText": "Target Note.md"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 8,
+            "offset": 387
+          },
+          "end": {
+            "line": 5,
+            "col": 24,
+            "offset": 403
+          }
+        },
+        "link": "No Such Note",
+        "original": "[[No Such Note]]",
+        "displayText": "No Such Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 45,
+            "offset": 424
+          },
+          "end": {
+            "line": 5,
+            "col": 65,
+            "offset": 444
+          }
+        },
+        "link": "Target Note#Nope",
+        "original": "[[Target Note#Nope]]",
+        "displayText": "Target Note > Nope"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 7,
+            "offset": 453
+          },
+          "end": {
+            "line": 6,
+            "col": 24,
+            "offset": 470
+          }
+        },
+        "link": "Target Note",
+        "original": "[[ Target Note ]]",
+        "displayText": "Target Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 41,
+            "offset": 487
+          },
+          "end": {
+            "line": 6,
+            "col": 57,
+            "offset": 503
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note|]]",
+        "displayText": ""
+      },
+      {
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 72,
+            "offset": 518
+          },
+          "end": {
+            "line": 6,
+            "col": 91,
+            "offset": 537
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note|a|b]]",
+        "displayText": "a|b"
+      }
+    ],
+    "headings": [
+      {
+        "position": {
+          "start": {
+            "line": 8,
+            "col": 0,
+            "offset": 540
+          },
+          "end": {
+            "line": 8,
+            "col": 16,
+            "offset": 556
+          }
+        },
+        "heading": "Local Heading",
+        "level": 2
+      }
+    ],
+    "sections": [
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 6,
+            "col": 92,
+            "offset": 538
+          }
+        }
+      },
+      {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 8,
+            "col": 0,
+            "offset": 540
+          },
+          "end": {
+            "line": 8,
+            "col": 16,
+            "offset": 556
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 558
+          },
+          "end": {
+            "line": 10,
+            "col": 23,
+            "offset": 581
+          }
+        },
+        "id": "here"
+      }
+    ],
+    "blocks": {
+      "here": {
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 558
+          },
+          "end": {
+            "line": 10,
+            "col": 23,
+            "offset": 581
+          }
+        },
+        "id": "here"
+      }
+    },
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 11,
+    "01-wikilinks.md": 2,
+    "folder/Deep Note.md": 1
+  },
+  "unresolvedLinks": {
+    "No Such Note": 1
+  }
+}

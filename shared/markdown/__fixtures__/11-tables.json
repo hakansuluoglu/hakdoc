@@ -1,0 +1,178 @@
+{
+  "path": "11-tables.md",
+  "size": 263,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 2,
+            "offset": 88
+          },
+          "end": {
+            "line": 3,
+            "col": 24,
+            "offset": 110
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note\\|alias]]",
+        "displayText": "alias"
+      }
+    ],
+    "embeds": [
+      {
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 2,
+            "offset": 155
+          },
+          "end": {
+            "line": 4,
+            "col": 20,
+            "offset": 173
+          }
+        },
+        "link": "pixel.png",
+        "original": "![[pixel.png\\|20]]",
+        "displayText": "20"
+      }
+    ],
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 55,
+            "offset": 141
+          },
+          "end": {
+            "line": 3,
+            "col": 64,
+            "offset": 150
+          }
+        },
+        "tag": "#tabletag"
+      }
+    ],
+    "footnotes": [
+      {
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 241
+          },
+          "end": {
+            "line": 10,
+            "col": 21,
+            "offset": 262
+          }
+        },
+        "id": "1"
+      }
+    ],
+    "footnoteRefs": [
+      {
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 37,
+            "offset": 190
+          },
+          "end": {
+            "line": 4,
+            "col": 41,
+            "offset": 194
+          }
+        },
+        "id": "1"
+      }
+    ],
+    "sections": [
+      {
+        "type": "table",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 4,
+            "col": 43,
+            "offset": 196
+          }
+        }
+      },
+      {
+        "type": "table",
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 0,
+            "offset": 198
+          },
+          "end": {
+            "line": 8,
+            "col": 5,
+            "offset": 239
+          }
+        }
+      },
+      {
+        "type": "footnoteDefinition",
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 241
+          },
+          "end": {
+            "line": 10,
+            "col": 21,
+            "offset": 262
+          }
+        }
+      },
+      {
+        "type": "text",
+        "position": {
+          "start": {
+            "line": 11,
+            "col": 0,
+            "offset": 262
+          },
+          "end": {
+            "line": 11,
+            "col": 0,
+            "offset": 262
+          }
+        }
+      },
+      {
+        "type": "element",
+        "position": {
+          "start": {
+            "line": 11,
+            "col": 0,
+            "offset": 262
+          },
+          "end": {
+            "line": 11,
+            "col": 0,
+            "offset": 262
+          }
+        }
+      }
+    ],
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 1,
+    "pixel.png": 1
+  },
+  "unresolvedLinks": {}
+}

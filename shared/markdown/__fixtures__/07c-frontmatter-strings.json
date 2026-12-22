@@ -1,0 +1,44 @@
+{
+  "path": "07c-frontmatter-strings.md",
+  "size": 75,
+  "cache": {
+    "sections": [
+      {
+        "type": "yaml",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 4,
+            "col": 3,
+            "offset": 74
+          }
+        }
+      }
+    ],
+    "v": 1,
+    "frontmatter": {
+      "tags": "one, two three",
+      "aliases": "Comma One, Comma Two",
+      "cssclasses": "a b"
+    },
+    "frontmatterPosition": {
+      "start": {
+        "line": 0,
+        "col": 0,
+        "offset": 0
+      },
+      "end": {
+        "line": 4,
+        "col": 3,
+        "offset": 74
+      }
+    },
+    "frontmatterLinks": []
+  },
+  "resolvedLinks": {},
+  "unresolvedLinks": {}
+}

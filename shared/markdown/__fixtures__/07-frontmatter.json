@@ -1,0 +1,158 @@
+{
+  "path": "07-frontmatter.md",
+  "size": 430,
+  "cache": {
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 29,
+            "col": 10,
+            "offset": 420
+          },
+          "end": {
+            "line": 29,
+            "col": 18,
+            "offset": 428
+          }
+        },
+        "tag": "#bodytag"
+      }
+    ],
+    "headings": [
+      {
+        "position": {
+          "start": {
+            "line": 27,
+            "col": 0,
+            "offset": 394
+          },
+          "end": {
+            "line": 27,
+            "col": 14,
+            "offset": 408
+          }
+        },
+        "heading": "Body Heading",
+        "level": 1
+      }
+    ],
+    "sections": [
+      {
+        "type": "yaml",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 25,
+            "col": 3,
+            "offset": 392
+          }
+        }
+      },
+      {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 27,
+            "col": 0,
+            "offset": 394
+          },
+          "end": {
+            "line": 27,
+            "col": 14,
+            "offset": 408
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 29,
+            "col": 0,
+            "offset": 410
+          },
+          "end": {
+            "line": 29,
+            "col": 19,
+            "offset": 429
+          }
+        }
+      }
+    ],
+    "v": 1,
+    "frontmatter": {
+      "title": "Sample Properties",
+      "aliases": [
+        "First Alias",
+        "Second Alias"
+      ],
+      "tags": [
+        "project",
+        "area/home"
+      ],
+      "cssclasses": [
+        "wide-page",
+        "no-inline-title"
+      ],
+      "count": 42,
+      "ratio": 3.5,
+      "done": true,
+      "due": "2026-12-24",
+      "when": "2026-12-24T09:30:00",
+      "related": "[[Target Note]]",
+      "links": [
+        "[[Target Note#Second Section|sec]]",
+        "[[No Such Note]]",
+        "plain text"
+      ],
+      "url": "https://example.com",
+      "empty": null,
+      "nested": {
+        "key": "value"
+      }
+    },
+    "frontmatterPosition": {
+      "start": {
+        "line": 0,
+        "col": 0,
+        "offset": 0
+      },
+      "end": {
+        "line": 25,
+        "col": 3,
+        "offset": 392
+      }
+    },
+    "frontmatterLinks": [
+      {
+        "key": "related",
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      },
+      {
+        "key": "links.0",
+        "link": "Target Note#Second Section",
+        "original": "[[Target Note#Second Section|sec]]",
+        "displayText": "sec"
+      },
+      {
+        "key": "links.1",
+        "link": "No Such Note",
+        "original": "[[No Such Note]]",
+        "displayText": "No Such Note"
+      }
+    ]
+  },
+  "resolvedLinks": {
+    "Target Note.md": 2
+  },
+  "unresolvedLinks": {
+    "No Such Note": 1
+  }
+}
