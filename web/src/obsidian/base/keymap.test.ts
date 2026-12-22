@@ -224,16 +224,19 @@ describe('Scope', () => {
     expect(evt.defaultPrevented).toBe(true);
   });
 
-  it('any other return value claims the event without preventing the default action', () => {
+  it('only false consumes: true (or any other value) lets later handlers and the parent run', () => {
     const parent = new Scope();
     const scope = new Scope(parent);
-    const inParent = vi.fn(() => false);
+    const later = vi.fn(() => 0);
+    const inParent = vi.fn(() => 'whatever');
     scope.register(['Mod'], 'Enter', () => true);
+    scope.register(['Mod'], 'Enter', later);
     parent.register(['Mod'], 'Enter', inParent);
     const evt = keydown('Enter', { ctrlKey: true });
-    expect(scope.handleKey(evt, keymapContext(evt))).toBe(true);
+    expect(scope.handleKey(evt, keymapContext(evt))).toBeUndefined();
     expect(evt.defaultPrevented).toBe(false);
-    expect(inParent).not.toHaveBeenCalled();
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(inParent).toHaveBeenCalledTimes(1);
   });
 
   it('returns undefined when nothing claims the event', () => {

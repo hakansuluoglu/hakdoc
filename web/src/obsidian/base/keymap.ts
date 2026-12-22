@@ -121,19 +121,21 @@ export class Scope implements O.Scope {
 
   /**
    * Offers the event to this scope's matching handlers in registration order, then to the parent.
+   * Returns `false` when a handler consumed the event, otherwise `undefined`.
    *
-   * Return-value rule (the typings only define `false`): `false` means handled, the default action
-   * is prevented and the walk ends; any other value except `undefined` also ends the walk but
-   * leaves the default action alone ("claimed, let the browser do its thing"); `undefined` means
-   * the handler did not claim the event, so the next handler, and finally the parent, get it.
+   * Return-value rule: only `false` means "handled" (the default action is prevented and the walk
+   * ends). Every other value, `true` included, means "not mine": plugins return `true` exactly for
+   * that (Tasks' Tab handler when its popup is closed), so later handlers and the parent still run
+   * and the browser's default action stays.
    */
-  handleKey(evt: KeyboardEvent, ctx: O.KeymapContext): unknown {
+  handleKey(evt: KeyboardEvent, ctx: O.KeymapContext): false | undefined {
     // Snapshot: a handler may register or unregister handlers while it runs.
     for (const handler of this.keys.slice()) {
       if (!infoMatches(handler, ctx)) continue;
-      const result: unknown = handler.func(evt, ctx);
-      if (result === false) evt.preventDefault();
-      if (result !== undefined) return result;
+      if (handler.func(evt, ctx) === false) {
+        evt.preventDefault();
+        return false;
+      }
     }
     if (this.tabFocusContainerEl && ctx.key === 'Tab' && (ctx.modifiers === '' || ctx.modifiers === 'Shift')) {
       if (cycleFocus(this.tabFocusContainerEl, evt.shiftKey)) {
