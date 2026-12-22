@@ -68,6 +68,22 @@ describe('move Notes/Alpha.md -> Archive/Alpha.md', () => {
     expect(rewrite(text, 'Home.md', renames)).toBe(text);
   });
 
+  // vault-format.md 2.8 step 3: a reference changes only if it resolves to nothing or to other
+  // candidates. The moved note is still the same candidate, so however the link was spelled,
+  // and whatever the link format setting, it stays as the user wrote it.
+  it('leaves other spellings of a link to the moved note untouched', () => {
+    const text = '[[alpha]] [[Alpha.md]] [[ALPHA#Heading Two|x]] ![[alpha#^blk1]] [t](Alpha.md) [t](alpha.md#Heading%20Two)';
+    expect(rewrite(text, 'Home.md', renames)).toBe(text);
+  });
+
+  it('does not convert links that still resolve to another link format', () => {
+    const text = '[[Alpha]] and [md](Alpha.md)';
+    expect(rewrite(text, 'Home.md', renames, { newLinkFormat: 'absolute' })).toBe(text);
+    expect(rewrite(text, 'Home.md', renames, { newLinkFormat: 'relative' })).toBe(text);
+    // The link that named the old folder has to change, and then follows the setting.
+    expect(rewrite('[[Notes/Alpha]]', 'Home.md', renames, { newLinkFormat: 'absolute' })).toBe('[[Archive/Alpha]]');
+  });
+
   it('rewrites a Markdown link that named the old folder', () => {
     expect(rewrite('[md alpha](Notes/Alpha.md)', 'Home.md', renames)).toBe('[md alpha](Alpha.md)');
   });
@@ -112,6 +128,27 @@ describe('moving the note that contains the links', () => {
   it('rewrites relative links that no longer resolve from the new folder', () => {
     const renames = { 'Notes/Beta.md': 'Archive/Old/Beta.md' };
     expect(rewrite('[[./Alpha]] and [[Alpha]] and [[#Local]]', 'Notes/Beta.md', renames)).toBe('[[Alpha]] and [[Alpha]] and [[#Local]]');
+  });
+});
+
+describe('renaming the note that contains the links', () => {
+  const renames = { 'Notes/Beta.md': 'Notes/Gamma.md' };
+
+  it('leaves links into the same note alone and follows links that named it', () => {
+    expect(rewrite('[[#Local]] [[#^blk]] [here](#Local)', 'Notes/Beta.md', renames)).toBe('[[#Local]] [[#^blk]] [here](#Local)');
+    expect(rewrite('[[Beta#Local]] and [[Alpha]]', 'Notes/Beta.md', renames)).toBe('[[Gamma#Local]] and [[Alpha]]');
+  });
+});
+
+describe('a rename that changes which file a link reaches', () => {
+  it('keeps the link on the file it pointed to when a renamed file now shadows it', () => {
+    // `Target` from A/ resolved to A/Target.md; a root-level Target.md wins from every folder.
+    expect(rewrite('[[Target]]', 'A/Source.md', { 'Notes/Beta.md': 'Target.md' })).toBe('[[A/Target]]');
+  });
+
+  it('rewrites when the same candidates now rank in another order', () => {
+    // Before: A/Target.md, B/Target.md. After the move: B/Target.md, C/Target.md.
+    expect(rewrite('[[Target]]', 'Home.md', { 'A/Target.md': 'C/Target.md' })).toBe('[[C/Target]]');
   });
 });
 

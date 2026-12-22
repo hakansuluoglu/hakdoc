@@ -3,8 +3,9 @@
  * (design/compat/vault-format.md section 2.8).
  *
  * A reference is touched only when what it resolves to has changed: it now
- * resolves to nothing, or its ranked candidate list differs from the one
- * before the rename. The new text is generated with the current link format,
+ * resolves to nothing, or its ranked list of candidate files differs from the
+ * one before the rename (a renamed file counts as the same file under its new
+ * path). The new text is generated with the current link format,
  * so a link written in another style is converted when, and only when, it has
  * to change anyway.
  */
@@ -64,7 +65,10 @@ function retarget(link: string, isWikilink: boolean, context: RenameContext): Re
   const before = context.before.candidates(path, context.oldSourcePath ?? context.sourcePath);
   if (before.length === 0) return null;
   const after = context.after.candidates(path, context.sourcePath);
-  if (after.length > 0 && sameList(before, after)) return null;
+  // Candidates are compared as files, not as path strings: a file that was
+  // only moved or renamed is still the same candidate, so a link that keeps
+  // resolving to the same files in the same order is left exactly as written.
+  if (after.length > 0 && sameList(before.map((candidate) => context.renamed.get(candidate) ?? candidate), after)) return null;
   const oldTarget = before[0]!;
   const newTarget = context.renamed.get(oldTarget) ?? oldTarget;
   const next =
