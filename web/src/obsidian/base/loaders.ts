@@ -54,41 +54,10 @@ export function loadPrism(): Promise<any> {
   return prismOnce();
 }
 
-/** One module per Prism language component; each becomes its own small chunk, fetched on demand. */
-const prismLanguageFiles = import.meta.glob([
-  '../../../../node_modules/prismjs/components/prism-*.js',
-  '!../../../../node_modules/prismjs/components/prism-*.min.js',
-]);
+/** What `lazy/prism-languages.ts` provides: component files, aliases and prerequisites. */
+type PrismCatalog = typeof import('./lazy/prism-languages');
 
-interface PrismCatalog {
-  /** language id -> loader of its component file */
-  files: Map<string, () => Promise<unknown>>;
-  /** alias -> language id (`js` -> `javascript`, `py` -> `python`) */
-  aliases: Map<string, string>;
-  /** language id -> ids that must be loaded before it */
-  requires: Map<string, string[]>;
-}
-
-function toList(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
-}
-
-const prismCatalogOnce = once(async (): Promise<PrismCatalog> => {
-  const module: any = await import('prismjs/components.json');
-  const languages: Record<string, { alias?: unknown; require?: unknown }> = (module.default ?? module).languages ?? {};
-  const catalog: PrismCatalog = { files: new Map(), aliases: new Map(), requires: new Map() };
-  for (const [path, load] of Object.entries(prismLanguageFiles)) {
-    const id = /prism-([^/]+)\.js$/.exec(path)?.[1];
-    if (id && id !== 'core') catalog.files.set(id, load);
-  }
-  for (const [id, meta] of Object.entries(languages)) {
-    if (id === 'meta') continue;
-    for (const alias of toList(meta.alias)) catalog.aliases.set(alias, id);
-    catalog.requires.set(id, toList(meta.require));
-  }
-  return catalog;
-});
+const prismCatalogOnce = once((): Promise<PrismCatalog> => import('./lazy/prism-languages'));
 
 const prismLanguageLoads = new Map<string, Promise<boolean>>();
 
@@ -151,21 +120,9 @@ export async function loadPrismLanguage(language: string): Promise<boolean> {
  */
 const MATHJAX_FONT_PLACEHOLDER = 'https://mathjax-fonts.invalid';
 
-const mathJaxFontUrls: Record<string, string> = {};
-for (const [path, url] of Object.entries(
-  import.meta.glob('../../../../node_modules/mathjax/es5/output/chtml/fonts/woff-v2/*.woff', {
-    query: '?url',
-    import: 'default',
-    eager: true,
-  }) as Record<string, string>,
-)) {
-  mathJaxFontUrls[path.slice(path.lastIndexOf('/') + 1)] = url;
-}
-
-function rewriteMathJaxFontUrls(css: string): string {
-  return css.replaceAll(new RegExp(`${MATHJAX_FONT_PLACEHOLDER.replaceAll('.', '\\.')}/([^"')]+)`, 'g'), (whole, file: string) => {
-    return mathJaxFontUrls[file] ?? whole;
-  });
+function rewriteMathJaxFontUrls(css: string, fontUrls: Record<string, string>): string {
+  const pattern = new RegExp(`${MATHJAX_FONT_PLACEHOLDER.replaceAll('.', '\\.')}/([^"')]+)`, 'g');
+  return css.replaceAll(pattern, (whole, file: string) => fontUrls[file] ?? whole);
 }
 
 function isLoadedMathJax(value: any): boolean {
@@ -175,13 +132,16 @@ function isLoadedMathJax(value: any): boolean {
 /** The loaded library, once `loadMathJax()` has resolved. */
 let mathJax: any = null;
 
+/** Addresses of MathJax's font files, known once `loadMathJax()` has resolved. */
+let mathJaxFontUrls: Record<string, string> = {};
+
 /**
  * Creates MathJax's stylesheet with the real font URLs and puts it in the document. From then on
  * MathJax adds rules to this element in place (it only emits CSS for characters actually used).
  */
 function installMathJaxStyleSheet(library: any): void {
   const sheet: HTMLStyleElement = library.startup.output.styleSheet(library.startup.document);
-  sheet.textContent = rewriteMathJaxFontUrls(sheet.textContent ?? '');
+  sheet.textContent = rewriteMathJaxFontUrls(sheet.textContent ?? '', mathJaxFontUrls);
   document.head.appendChild(sheet);
 }
 
@@ -200,6 +160,7 @@ function flushMathJaxStyleSheet(library: any): void {
 const mathJaxOnce = once(async (): Promise<void> => {
   const g = globals();
   if (isLoadedMathJax(g.MathJax)) {
+    // Something else already loaded MathJax (with its own font setup): use it as it is.
     mathJax = g.MathJax;
     return;
   }
@@ -230,8 +191,12 @@ const mathJaxOnce = once(async (): Promise<void> => {
   };
 
   try {
-    // @ts-expect-error The component bundle has no typings; it is loaded for its effect on window.MathJax.
-    await import('mathjax/es5/tex-chtml-full.js');
+    const [fonts] = await Promise.all([
+      import('./lazy/mathjax-fonts'),
+      // @ts-expect-error The component bundle has no typings; it is loaded for its effect on window.MathJax.
+      import('mathjax/es5/tex-chtml-full.js'),
+    ]);
+    mathJaxFontUrls = fonts.fontUrls;
     await Promise.race([g.MathJax?.startup?.promise, failed]);
     if (!isLoadedMathJax(g.MathJax)) throw new Error('MathJax failed to start');
   } catch (error) {
@@ -291,6 +256,8 @@ export function renderMath(source: string, display: boolean): HTMLElement {
       const rendered = typesetMath(mathJax, source, !!display);
       for (const name of rendered.getAttributeNames()) placeholder.setAttribute(name, rendered.getAttribute(name) ?? '');
       placeholder.replaceChildren(...Array.from(rendered.childNodes));
+      // Nobody may call finishRenderMath for a render that predates the library.
+      flushMathJaxStyleSheet(mathJax);
     },
     () => undefined, // The placeholder keeps showing the source.
   );

@@ -1,7 +1,7 @@
 // MathJax cannot start under happy-dom (it does not recognise the document), so its tests live in
 // loaders.mathjax.test.ts, which runs under jsdom. Prism, Mermaid and PDF.js are the real libraries here.
 import { describe, expect, it } from 'vitest';
-import { loadMermaid, loadPdfJs, loadPixi, loadPrism, loadPrismLanguage } from './loaders';
+import { loadMathJax, loadMermaid, loadPdfJs, loadPixi, loadPrism, loadPrismLanguage } from './loaders';
 
 const g = window as unknown as Record<string, any>;
 
@@ -172,4 +172,20 @@ describe('loadPixi', () => {
     }).not.toThrow();
     await expect(promise).rejects.toThrow(/PixiJS is not available/);
   });
+});
+
+describe('loadMathJax under a DOM MathJax cannot use', () => {
+  it('settles instead of hanging, so a caller awaiting it is never stuck', async () => {
+    // Under happy-dom MathJax refuses the document. Whether a future happy-dom changes that or
+    // not, the promise must settle; left alone, MathJax would only log and never resolve.
+    const outcome = await Promise.race([
+      loadMathJax().then(
+        () => 'resolved',
+        (error: unknown) => `rejected: ${(error as Error).message}`,
+      ),
+      new Promise<string>((resolve) => setTimeout(() => resolve('hung'), 8000)),
+    ]);
+    expect(outcome).not.toBe('hung');
+    if (outcome !== 'resolved') expect(outcome).toMatch(/^rejected: MathJax failed to start/);
+  }, 15_000);
 });
