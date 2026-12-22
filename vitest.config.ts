@@ -11,6 +11,14 @@ export default defineConfig({
         },
       },
       {
+        // Client modules exercised against a real server instance.
+        test: {
+          name: 'integration',
+          environment: 'node',
+          include: ['test/integration/**/*.test.ts'],
+        },
+      },
+      {
         extends: './web/vite.config.ts',
         test: {
           name: 'web',

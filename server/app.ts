@@ -7,7 +7,7 @@ import { VaultFs } from './vault/vault-fs.ts';
 import { VaultWatcher } from './vault/watcher.ts';
 import { apiErrorHandler, fsRoutes } from './http/fs-routes.ts';
 import { apiGuard } from './http/security.ts';
-import { attachEvents } from './http/events.ts';
+import { attachEvents, type EventsHandle } from './http/events.ts';
 import { requestProxyRoutes } from './http/request-proxy.ts';
 
 export interface HakdocServer {
@@ -15,6 +15,7 @@ export interface HakdocServer {
   server: Server;
   vault: VaultFs;
   watcher: VaultWatcher;
+  events: EventsHandle;
   /** Extra API routers can be mounted here before `listen` (agent, settings…). */
   api: express.Router;
   listen(): Promise<{ port: number }>;
@@ -70,6 +71,7 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
     server,
     vault,
     watcher,
+    events,
     api,
     async listen() {
       await watcher.start();

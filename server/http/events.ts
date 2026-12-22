@@ -10,11 +10,17 @@ export type ServerEvent =
   | { type: 'hello'; version: string }
   | ({ type: 'change' } & VaultChange);
 
+export interface EventsHandle {
+  /** Drop every connected client; they are expected to reconnect. */
+  disconnectAll(): void;
+  close(): void;
+}
+
 /**
  * Pushes vault changes to every connected client over a WebSocket at /api/events.
  * Clients reconnect and re-read the tree if the socket drops; no history is kept.
  */
-export function attachEvents(server: Server, watcher: VaultWatcher, version: string): { close(): void } {
+export function attachEvents(server: Server, watcher: VaultWatcher, version: string): EventsHandle {
   const wss = new WebSocketServer({ noServer: true });
   const alive = new WeakSet<WebSocket>();
 
@@ -57,6 +63,9 @@ export function attachEvents(server: Server, watcher: VaultWatcher, version: str
   timer.unref();
 
   return {
+    disconnectAll() {
+      for (const ws of wss.clients) ws.terminate();
+    },
     close() {
       clearInterval(timer);
       watcher.off('change', onChange);
