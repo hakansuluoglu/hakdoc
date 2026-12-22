@@ -377,9 +377,12 @@ export interface WorkspaceBoot {
    * placeholders that keep their state. `layoutReady` stays `false` [PL §4.4, VF §1.6].
    *
    * The restore goes through the public methods plugins patch (`leaf.setViewState`,
-   * `workspace.setActiveLeaf`), but the workspace triggers none of its own events while
-   * `layoutReady` is `false`: no `active-leaf-change`, `file-open`, `layout-change` or `resize`
-   * reaches a listener before `markLayoutReady` [PL §4.1 event order].
+   * `workspace.setActiveLeaf`). Exactly four events are held back until `markLayoutReady`:
+   * `active-leaf-change`, `file-open`, `layout-change` and `resize`, because the two debounced
+   * notifiers that fire them (`requestActiveLeafEvents`, `requestLayoutChangeEvents`) do nothing
+   * while `layoutReady` is `false`. `trigger()` itself is never gated: `css-change`,
+   * `hover-link-sources-changed` and every plugin-defined name are delivered at any time, also
+   * during plugin `onload` [PL §4.1 event order, §5.3].
    */
   loadLayout(): Promise<void>;
   /**

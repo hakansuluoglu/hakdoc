@@ -576,7 +576,7 @@ export type SpecCoverage = [
   Assert<Extends<null, AppInternal['workspace']['onLayoutReadyCallbacks']>>,
   Assert<Extends<null, AppInternal['workspace']['activeLeaf']>>,
   Assert<Extends<null, AppInternal['dragManager']['draggable']>>,
-  // A disabled core plugin still answers `instance.options` with an object [PL §6.4].
+  // HakDoc decision (seams.md, Decisions 24): the manager gives every core plugin instance an `options` object.
   Assert<Not<Extends<undefined, InternalPluginInstance['options']>>>,
   // Shapes callers rely on [PS §4.5].
   Assert<Extends<AppInternal['plugins']['enabledPlugins'], { has(id: string): boolean }>>,

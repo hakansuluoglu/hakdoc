@@ -725,7 +725,7 @@ Phase 8
 | Phase 4, a core plugin's `onload` | As below for community plugins, except `app.plugins.manifests` and `app.plugins.plugins` are still `{}` and `enabledPlugins` is empty. Core plugins defer vault and layout work to `workspace.onLayoutReady` like everyone else. |
 | Phase 5, a community plugin's module evaluation, constructor and whole `onload` | `window.app === app`. `app.plugins.plugins[id] === this` and `app.plugins.loadingPluginId === id` (PL §9 item 4). `vault.getFiles()` is `[]`, `vault.getRoot()` is an empty root, `vault.getAbstractFileByPath(x)` is `null`. `metadataCache.getFileCache(f)` is `null`, `resolvedLinks` is `{}`. `workspace.layoutReady === false`; `rootSplit`, `leftSplit`, `rightSplit`, `floatingSplit` and `activeLeaf` are `null` (not `undefined`); `onLayoutReadyCallbacks` is an array; `leftRibbon` exists and takes buttons; `getLeavesOfType()` returns `[]`. `workspace.editorSuggest.suggests` holds the four built-ins (five with `slash-command`). `app.customCss.styleEl` is in `head`; the plugin's own `<style>` is not (it is inserted right before `styleEl` after `onload` settles). Every enabled core plugin has finished `onload`. Every plugin earlier in `community-plugins.json` is fully loaded, stylesheet included. `vault.getConfig` answers from the loaded config. |
 | Phase 6, vault `create` for pre-existing files | `layoutReady` false, splits `null`, file count growing; parents are created before children. |
-| Phase 7.2, view constructors and `onOpen` of visible leaves | Vault complete; `metadataCache.getFileCache` answers for every file whose cached entry was still valid; `layoutReady` still `false`, and no workspace event fires. Leaves that are not visible hold a deferred placeholder; unregistered view types hold an "unknown view" placeholder that keeps the state (PL §4.4). |
+| Phase 7.2, view constructors and `onOpen` of visible leaves | Vault complete; `metadataCache.getFileCache` answers for every file whose cached entry was still valid; `layoutReady` still `false`; `active-leaf-change`, `file-open`, `layout-change` and `resize` are held back (other workspace events are not). Leaves that are not visible hold a deferred placeholder; unregistered view types hold an "unknown view" placeholder that keeps the state (PL §4.4). |
 | Phase 8.1, `layout-ready` listeners and `onLayoutReady` callbacks | `layoutReady === true`; all files present; `rootSplit`, `leftSplit`, `rightSplit` set; `activeLeaf` non-null. `layout-ready` listeners run synchronously inside `markLayoutReady()`, before the first `active-leaf-change`. Callbacks run in registration order, one per macrotask; a callback registered from a `layout-ready` listener is queued with the rest, one registered from inside a draining callback runs synchronously. |
 | Any time after 7.1 | `metadataCache` `changed` / `resolve` per file, then the first `resolved` when the first full pass ends. This can be after layout-ready (see Decisions, 5). |
 | After layout load, whenever `file-open` fires | `activeLeaf` is non-null (Calendar destructures it; PL §7.3). |
@@ -738,10 +738,13 @@ Why this order (PL §4.4): `markLayoutReady()` arms the 0 ms active-leaf timer a
 `layout-change` timer, triggers `layout-ready` synchronously, and only then starts the drain, whose
 every callback is preceded by a zero-delay sleep. So `layout-ready` listeners run inside the call,
 `active-leaf-change` (and `file-open`) fire before the first `onLayoutReady` callback, and
-`layout-change` follows about 10 ms later, which is after the callbacks unless they are slow. The
-workspace triggers none of these while `layoutReady` is `false`: `loadLayout()` restores leaves and
-the active leaf through `leaf.setViewState` and `workspace.setActiveLeaf` (section 5) without any
-`active-leaf-change`, `file-open`, `layout-change` or `resize` reaching a listener.
+`layout-change` follows about 10 ms later, which is after the callbacks unless they are slow.
+Exactly these four are held back while `layoutReady` is `false`: `loadLayout()` restores leaves and
+the active leaf through `leaf.setViewState` and `workspace.setActiveLeaf` (section 5) without
+`active-leaf-change`, `file-open`, `layout-change` or `resize` reaching a listener, because the two
+debounced notifiers behind them do nothing before readiness. `workspace.trigger()` is never gated:
+`css-change` (from `customCss.load()` and from Style Settings), `hover-link-sources-changed` (Kanban
+registers a hover source in `onload`) and every plugin-defined name are delivered at any time.
 
 ### 2.4 Built-in registrars
 
@@ -1033,10 +1036,15 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     `lastSavedData`, `savePromise`, `isPlaintext`, `fileBeingRenamed`, `initialScope`,
     `canDropAnywhere`, `modeButtonEl`) stay on `MarkdownViewInternal`; no owner may rely on them
     across folders.
-23. **No workspace event before `markLayoutReady`.** `loadLayout()` goes through `setViewState`
+23. **Four layout events wait for `markLayoutReady`.** `loadLayout()` goes through `setViewState`
     and `setActiveLeaf`, but `active-leaf-change`, `file-open`, `layout-change` and `resize` are
-    held back while `layoutReady` is `false`; `markLayoutReady()` then produces the order of PL
-    §4.4 (`layout-ready` → `active-leaf-change` → callbacks → `layout-change`).
+    held back while `layoutReady` is `false` (their debounced notifiers check the flag);
+    `markLayoutReady()` then produces the order of PL §4.4 (`layout-ready` → `active-leaf-change`
+    → callbacks → `layout-change`). Nothing else is held back: `trigger()` is not gated.
+24. **`instance.options` of a core plugin is always an object.** PL §6.4 observed `options` on
+    configurable core plugins only. Here the manager assigns `{}` to every instance at
+    `loadPlugin(def)` and replaces it with the parsed data file before `onload`; a superset of the
+    observation, chosen so that one owner (the manager) writes the field.
 
 ## 7. Open requests
 

@@ -1117,6 +1117,15 @@ describe('boot contract', () => {
     expect(at('`active-leaf-change`')).toBeLessThan(at('`onLayoutReady`'));
     expect(at('`onLayoutReady`')).toBeLessThan(at('`layout-change`'));
   });
+
+  it('holds back only the four layout events before readiness', () => {
+    // Kanban registers a hover source in `onload` (plugin-surface §4.5) and customCss fires `css-change`
+    // before the layout exists, so "no event before layout-ready" would be wrong.
+    const held = /Exactly these four are held back while `layoutReady` is `false`[^]*?`workspace\.trigger\(\)` is never gated/.exec(SEAMS);
+    expect(held).not.toBeNull();
+    for (const name of ['active-leaf-change', 'file-open', 'layout-change', 'resize']) expect(held![0]).toContain(`\`${name}\``);
+    expect(SEAMS).not.toMatch(/no workspace event fires/);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
