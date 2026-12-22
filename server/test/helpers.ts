@@ -4,12 +4,15 @@ import path from 'node:path';
 import { createHakdocServer, type HakdocServer } from '../app.ts';
 import type { ServerConfig } from '../config.ts';
 
+/** A fetch Response whose JSON body is loosely typed, which keeps assertions readable. */
+export type ApiResponse = Omit<Response, 'json'> & { json(): Promise<any> };
+
 export interface TestServer {
   hakdoc: HakdocServer;
   vaultDir: string;
   base: string;
   /** JSON API call with the headers a real client sends. */
-  call(method: string, route: string, body?: unknown, headers?: Record<string, string>): Promise<Response>;
+  call(method: string, route: string, body?: unknown, headers?: Record<string, string>): Promise<ApiResponse>;
   stop(): Promise<void>;
 }
 
@@ -41,7 +44,7 @@ export async function startTestServer(overrides: Partial<ServerConfig> = {}): Pr
           ...(body !== undefined && !isRaw ? { 'content-type': 'application/json' } : {}),
           ...headers,
         },
-        body: body === undefined ? undefined : isRaw ? (body as BodyInit) : JSON.stringify(body),
+        body: body === undefined ? undefined : isRaw ? (body as string | Uint8Array<ArrayBuffer>) : JSON.stringify(body),
       });
     },
     async stop() {
