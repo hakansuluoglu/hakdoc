@@ -45,32 +45,44 @@ function visitInlines(children: InlineNode[], visit: Visitor): void {
   }
 }
 
-/** Calls `visit` for every inline node in document order. */
-function visitBlock(node: BlockNode, visit: Visitor): void {
-  switch (node.type) {
-    case 'paragraph':
-    case 'heading':
-    case 'comment':
-      visitInlines(node.children, visit);
-      break;
-    case 'callout':
-      visitInlines(node.title, visit);
-      for (const child of node.children) visitBlock(child, visit);
-      break;
-    case 'blockquote':
-    case 'footnoteDefinition':
-    case 'list':
-    case 'listItem':
-      for (const child of node.children) visitBlock(child, visit);
-      break;
-    case 'table':
-      for (const row of node.children as TableRow[]) {
-        for (const cell of row.children) visitInlines(cell.children, visit);
-      }
-      break;
-    default:
-      break;
+/**
+ * Calls `visit` for every inline node in document order. Block nesting is
+ * walked with an explicit stack: its depth is unbounded in the input.
+ */
+function visitBlock(block: BlockNode, visit: Visitor): void {
+  const stack: BlockNode[] = [block];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    switch (node.type) {
+      case 'paragraph':
+      case 'heading':
+      case 'comment':
+        visitInlines(node.children, visit);
+        break;
+      case 'callout':
+        visitInlines(node.title, visit);
+        pushReversed(stack, node.children);
+        break;
+      case 'blockquote':
+      case 'footnoteDefinition':
+      case 'list':
+      case 'listItem':
+        pushReversed(stack, node.children);
+        break;
+      case 'table':
+        for (const row of node.children as TableRow[]) {
+          for (const cell of row.children) visitInlines(cell.children, visit);
+        }
+        break;
+      default:
+        break;
+    }
   }
+}
+
+/** Queues `children` so that they come off the stack first to last. */
+function pushReversed(stack: BlockNode[], children: readonly BlockNode[]): void {
+  for (let index = children.length - 1; index >= 0; index--) stack.push(children[index]!);
 }
 
 /**
@@ -265,39 +277,51 @@ export function metadataFromTree(tree: MarkdownTree, text: string): NoteMetadata
     listItems.push(entry);
   }
 
-  /** `parent` is the line of the enclosing list item, or -1 outside any item. */
-  function block(node: BlockNode, parent: number): void {
-    switch (node.type) {
-      case 'paragraph':
-      case 'heading':
-      case 'comment':
-        visitInlines(node.children, inline);
-        break;
-      case 'callout':
-        visitInlines(node.title, inline);
-        for (const child of node.children) block(child, parent);
-        break;
-      case 'blockquote':
-      case 'footnoteDefinition':
-        for (const child of node.children) block(child, parent);
-        break;
-      case 'list': {
-        // Top-level items carry the negated line of their list; a list on line 0 uses -1.
-        const line = node.position.start.line;
-        const own = parent >= 0 ? parent : line === 0 ? -1 : -line;
-        for (const item of node.children) {
-          listItem(item, own);
-          for (const child of item.children) block(child, item.position.start.line);
+  /**
+   * Walks a block in document order. `parent` is the line of the enclosing
+   * list item, or -1 outside any item. An explicit stack keeps deeply nested
+   * quotes and lists from overflowing the call stack.
+   */
+  function block(top: BlockNode): void {
+    const stack: Array<{ node: BlockNode; parent: number }> = [{ node: top, parent: -1 }];
+    while (stack.length > 0) {
+      const { node, parent } = stack.pop()!;
+      switch (node.type) {
+        case 'paragraph':
+        case 'heading':
+        case 'comment':
+          visitInlines(node.children, inline);
+          break;
+        case 'callout':
+          visitInlines(node.title, inline);
+          queue(node.children, parent);
+          break;
+        case 'blockquote':
+        case 'footnoteDefinition':
+          queue(node.children, parent);
+          break;
+        case 'list': {
+          // Top-level items carry the negated line of their list; a list on line 0 uses -1.
+          const line = node.position.start.line;
+          queue(node.children, parent >= 0 ? parent : line === 0 ? -1 : -line);
+          break;
         }
-        break;
+        case 'listItem':
+          listItem(node, parent);
+          queue(node.children, node.position.start.line);
+          break;
+        case 'table':
+          for (const row of node.children) {
+            for (const cell of row.children) visitInlines(cell.children, inline);
+          }
+          break;
+        default:
+          break;
       }
-      case 'table':
-        for (const row of node.children) {
-          for (const cell of row.children) visitInlines(cell.children, inline);
-        }
-        break;
-      default:
-        break;
+    }
+
+    function queue(children: readonly BlockNode[], parent: number): void {
+      for (let index = children.length - 1; index >= 0; index--) stack.push({ node: children[index]!, parent });
     }
   }
 
@@ -327,7 +351,7 @@ export function metadataFromTree(tree: MarkdownTree, text: string): NoteMetadata
       default:
         break;
     }
-    block(node, -1);
+    block(node);
   }
 
   // Section ids come first, list item ids after them.
@@ -338,7 +362,9 @@ export function metadataFromTree(tree: MarkdownTree, text: string): NoteMetadata
 
   if (rendered > 0) {
     // The rendered footnote list leaves two zero-width artefacts behind the last block.
-    const length = text.replace(/[\r\n]+$/, '').length;
+    // Counted by hand: a regular expression anchored at the end retries every run of blank lines.
+    let length = text.length;
+    while (length > 0 && (text.charCodeAt(length - 1) === 10 || text.charCodeAt(length - 1) === 13)) length--;
     let line = 0;
     for (let index = 0; index < length; index++) {
       const code = text.charCodeAt(index);

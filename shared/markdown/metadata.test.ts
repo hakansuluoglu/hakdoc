@@ -49,6 +49,16 @@ describe('additional cache observations', () => {
     expect(cache.blocks).toStrictEqual({ alone: { position: pos(0, 0, 0, 0, 9, 9), id: 'alone' } });
   });
 
+  it('a standalone id never becomes a section, not even as the first block', () => {
+    // markdown.md 6.2: "A standalone ^id line never becomes a section."
+    const cache = extractMetadata('^first\n\ntext\n');
+    expect(cache.sections).toStrictEqual([{ type: 'paragraph', position: pos(2, 0, 8, 2, 4, 12) }]);
+    expect(cache.blocks).toBeUndefined();
+    expect(extractMetadata('^only\n')).toStrictEqual({ v: 1 });
+    // Indentation does not make it a block either.
+    expect(extractMetadata('  ^lead\n\n# H\n').sections).toStrictEqual([{ type: 'heading', position: pos(2, 0, 9, 2, 3, 12) }]);
+  });
+
   it('a heading inside a quote is not a heading, a tag inside it is a tag', () => {
     const cache = extractMetadata('> # Quoted #intag');
     expect(cache.headings).toBeUndefined();

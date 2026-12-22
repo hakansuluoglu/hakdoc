@@ -467,46 +467,55 @@ const highlight: Construct = {
 };
 
 function resolveAllHighlight(events: Event[], context: TokenizeContext): Event[] {
+  // Exit events of the sequences that can still open, nearest last. Looking
+  // back through all events for every closer instead would be quadratic on a
+  // line of closers that have nothing to close (`a== a== a== ...`).
+  const openers: number[] = [];
   let index = -1;
   while (++index < events.length) {
-    const closer = events[index]!;
-    if (closer[0] !== 'enter' || closer[1].type !== 'highlightSequenceTemporary' || !closer[1]._close) continue;
-    let open = index;
-    while (open--) {
-      const opener = events[open]!;
-      if (opener[0] !== 'exit' || opener[1].type !== 'highlightSequenceTemporary' || !opener[1]._open) continue;
-      closer[1].type = 'highlightSequence';
-      opener[1].type = 'highlightSequence';
-      const group = {
-        type: 'highlight' as const,
-        start: Object.assign({}, opener[1].start),
-        end: Object.assign({}, closer[1].end),
-      };
-      const text = {
-        type: 'highlightText' as const,
-        start: Object.assign({}, opener[1].end),
-        end: Object.assign({}, closer[1].start),
-      };
-      const nextEvents: Event[] = [
-        ['enter', group, context],
-        ['enter', opener[1], context],
-        ['exit', opener[1], context],
-        ['enter', text, context],
-      ];
-      const insideSpan = context.parser.constructs.insideSpan.null;
-      if (insideSpan) {
-        splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan, events.slice(open + 1, index), context));
-      }
-      splice(nextEvents, nextEvents.length, 0, [
-        ['exit', text, context],
-        ['enter', closer[1], context],
-        ['exit', closer[1], context],
-        ['exit', group, context],
-      ]);
-      splice(events, open - 1, index - open + 3, nextEvents);
-      index = open + nextEvents.length - 2;
-      break;
+    const event = events[index]!;
+    if (event[1].type !== 'highlightSequenceTemporary') continue;
+    if (event[0] === 'exit') {
+      // Still unpaired after its enter event was seen: it may open a later highlight.
+      if (event[1]._open) openers.push(index);
+      continue;
     }
+    if (!event[1]._close || openers.length === 0) continue;
+    // Everything spliced below lies at or after the opener, so the earlier
+    // entries of `openers` keep their positions.
+    const open = openers.pop()!;
+    const closer = event;
+    const opener = events[open]!;
+    closer[1].type = 'highlightSequence';
+    opener[1].type = 'highlightSequence';
+    const group = {
+      type: 'highlight' as const,
+      start: Object.assign({}, opener[1].start),
+      end: Object.assign({}, closer[1].end),
+    };
+    const text = {
+      type: 'highlightText' as const,
+      start: Object.assign({}, opener[1].end),
+      end: Object.assign({}, closer[1].start),
+    };
+    const nextEvents: Event[] = [
+      ['enter', group, context],
+      ['enter', opener[1], context],
+      ['exit', opener[1], context],
+      ['enter', text, context],
+    ];
+    const insideSpan = context.parser.constructs.insideSpan.null;
+    if (insideSpan) {
+      splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan, events.slice(open + 1, index), context));
+    }
+    splice(nextEvents, nextEvents.length, 0, [
+      ['exit', text, context],
+      ['enter', closer[1], context],
+      ['exit', closer[1], context],
+      ['exit', group, context],
+    ]);
+    splice(events, open - 1, index - open + 3, nextEvents);
+    index = open + nextEvents.length - 2;
   }
   for (const event of events) {
     if (event[1].type === 'highlightSequenceTemporary') event[1].type = 'data';
@@ -757,15 +766,30 @@ const footnoteReference: Construct = {
   },
 };
 
+/**
+ * Per parse: offsets of `^[` openers that are known to have no closing
+ * bracket. A failed attempt scans to the end of its line; without this, each
+ * of the `^[` it passed would scan the same tail again, which is quadratic on
+ * a long line of unclosed openers.
+ */
+const unclosedFootnotes = new WeakMap<object, Set<number>>();
+
 /** `^[text]` on one line; brackets inside must balance. */
 const inlineFootnote: Construct = {
   name: 'inlineFootnote',
   tokenize(effects, ok, nok) {
+    const self = this;
     let depth = 0;
     let inChunk = false;
+    // For every `[` that is open inside the content: the offset of the `^`
+    // right before it, or -1 for a plain bracket.
+    const open: number[] = [];
+    // Offset of the previous character when that was an unescaped `^`.
+    let caret = -1;
     return start;
 
     function start(code: Code): State | undefined {
+      if (unclosedFootnotes.get(self.parser)?.has(self.now().offset)) return nok(code);
       effects.enter('inlineFootnote');
       effects.enter('inlineFootnoteMarker');
       effects.consume(code);
@@ -780,7 +804,7 @@ const inlineFootnote: Construct = {
     }
 
     function content(code: Code): State | undefined {
-      if (isEnd(code)) return nok(code);
+      if (isEnd(code)) return unclosed(code);
       if (code === RIGHT_BRACKET && depth === 0) {
         if (!inChunk) return nok(code);
         effects.exit('chunkText');
@@ -794,16 +818,33 @@ const inlineFootnote: Construct = {
         effects.enter('chunkText', { contentType: 'text' });
         inChunk = true;
       }
-      if (code === LEFT_BRACKET) depth++;
-      else if (code === RIGHT_BRACKET) depth--;
+      if (code === LEFT_BRACKET) {
+        depth++;
+        open.push(caret);
+      } else if (code === RIGHT_BRACKET) {
+        depth--;
+        open.pop();
+      }
+      caret = code === CARET ? self.now().offset : -1;
       effects.consume(code);
       return code === BACKSLASH ? escaped : content;
     }
 
     function escaped(code: Code): State | undefined {
-      if (isEnd(code)) return nok(code);
+      if (isEnd(code)) return unclosed(code);
       effects.consume(code);
       return content;
+    }
+
+    /** The line ended first. The `^[` openers still open were scanned to the same end: they cannot close either. */
+    function unclosed(code: Code): State | undefined {
+      let known = unclosedFootnotes.get(self.parser);
+      for (const offset of open) {
+        if (offset === -1) continue;
+        if (known === undefined) unclosedFootnotes.set(self.parser, (known = new Set()));
+        known.add(offset);
+      }
+      return nok(code);
     }
   },
 };

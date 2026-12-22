@@ -72,7 +72,9 @@ Blocks:
 Any block can carry `blockId` (the id without the caret). A list item carries
 its own; an id inside a quote, callout, table cell or heading is lifted to the
 top-level block. A paragraph that consists only of `^id` is **not** in the
-tree: it sets `blockId` on the block before it.
+tree: it sets `blockId` on the block before it. As the very first block it
+names nothing and is dropped all the same (a standalone id never becomes a
+section).
 
 Inlines:
 
@@ -147,9 +149,32 @@ the link format and the wikilink / Markdown mode are parameters, not settings
 lookups. `rewriteLinksForRename(text, cache, context)` returns the note's text
 with the links that a rename affected rewritten; `context` carries the index
 before and after the rename and the map of renamed paths. A reference changes
-only when it now resolves to nothing or its candidate list differs. Links into
-the same note (`[[#Heading]]`) are never rewritten. Frontmatter links are
-rewritten where they are a quoted YAML value.
+only when it now resolves to nothing or its ranked list of candidate *files*
+differs: a file that was renamed or moved is still the same candidate under
+its new path. So moving a note leaves `[[note]]`, `[[Note.md]]` and
+`[x](Note.md)` exactly as written as long as they keep resolving to it,
+whatever the link format setting is; only a link that has to change is
+regenerated in the current format. Links into the same note (`[[#Heading]]`)
+are never rewritten. Frontmatter links are rewritten where they are a quoted
+YAML value.
+
+## Robustness and cost
+
+Block nesting is walked without recursion, so a line of thousands of `>` is
+parsed like any other. The Obsidian constructs are linear in the length of a
+paragraph: unclosed `^[`, `==` without a partner and long runs of name
+characters around an `@` do not rescan the line (`robustness.test.ts` holds
+budgets for these). What remains is the tokeniser's own behaviour: a single
+paragraph with tens of thousands of inline tokens (emphasis, strikethrough,
+brackets) resolves in quadratic time inside micromark, with or without our
+extensions, and the `yaml` package checks key uniqueness in quadratic time
+for frontmatter with thousands of keys. Neither occurs in ordinary notes.
+
+`resolveSubpath('#A#B')` follows vault-format.md 3.6 literally: `B` is the next
+heading after `A` that is deeper than `A` and has that text. A `B` that sits
+under a later sibling of `A` therefore still matches, which markdown.md 2.17
+words differently ("only when it lies under `A`"); the two documents disagree
+and no capture decides it.
 
 ## Running in a Web Worker
 

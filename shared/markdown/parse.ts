@@ -267,17 +267,61 @@ function lineStartsOf(text: string): number[] {
 }
 
 const BLOCK_ID = /(?:^|\s)\^([A-Za-z0-9-]+)$/;
-const MAIL = /[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/g;
 const MAIL_END = /[A-Za-z]$/;
 const TASK = /^\[(.)\][ \t]/u;
 const CALLOUT = /^\[!([^\]]*)\]([+-]?)([ \t]+|$)/;
 const YAML_OPEN = /^---[ \t]*(?:\r?\n|\r)?/;
 const YAML_CLOSE = /(?:\r?\n|\r)?---[ \t]*$/;
 
+/** `A-Z a-z 0-9 _ -`: what a label of an e-mail domain is made of. */
+function isMailLabelCode(code: number): boolean {
+  return (
+    (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || (code >= 48 && code <= 57) || code === 95 || code === 45
+  );
+}
+
+/** The local part also takes `.` and `+`. */
+function isMailLocalCode(code: number): boolean {
+  return isMailLabelCode(code) || code === 46 || code === 43;
+}
+
+/**
+ * The next `local@domain.tld` in `value` at or after `from`, as `[start, end]`,
+ * or `null`. Equivalent to the leftmost match of
+ * `[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+`, but found from the `@`
+ * outwards: a regular expression retries every start position of a long run
+ * of name characters, which is quadratic on a line without spaces.
+ */
+function nextMail(value: string, from: number): [number, number] | null {
+  for (let at = value.indexOf('@', from); at !== -1; at = value.indexOf('@', at + 1)) {
+    let start = at;
+    while (start > from && isMailLocalCode(value.charCodeAt(start - 1))) start--;
+    if (start === at) continue;
+    let end = at + 1;
+    while (isMailLabelCode(value.charCodeAt(end))) end++;
+    if (end === at + 1) continue;
+    let labels = 0;
+    while (value.charCodeAt(end) === 46 && isMailLabelCode(value.charCodeAt(end + 1))) {
+      end += 2;
+      while (isMailLabelCode(value.charCodeAt(end))) end++;
+      labels++;
+    }
+    if (labels > 0) return [start, end];
+  }
+  return null;
+}
+
 /** Who receives a block id found while walking: the top-level block, or the enclosing list item. */
 interface Owner {
   section: WorkNode | null;
   item: WorkNode | null;
+}
+
+/** A container whose children are being finished; `index` is the next child. */
+interface Frame {
+  node: WorkNode;
+  owner: Owner;
+  index: number;
 }
 
 function isSoftBreak(node: WorkNode): boolean {
@@ -337,10 +381,9 @@ function finish(root: WorkNode, text: string, shift: number): void {
       if (text.slice(start.offset, end.offset) !== node.value) continue;
       const parts: WorkNode[] = [];
       let from = 0;
-      MAIL.lastIndex = 0;
-      for (let match = MAIL.exec(node.value); match !== null; match = MAIL.exec(node.value)) {
-        const address = match[0];
-        const at = match.index;
+      for (let match = nextMail(node.value, 0); match !== null; match = nextMail(node.value, match[1])) {
+        const at = match[0];
+        const address = node.value.slice(at, match[1]);
         if (node.value.charCodeAt(at - 1) === 47 || !MAIL_END.test(address)) continue;
         if (at > from) parts.push(piece('text', node.value.slice(from, at), start, from, at));
         const link = piece('link', '', start, at, at + address.length);
@@ -478,17 +521,35 @@ function finish(root: WorkNode, text: string, shift: number): void {
     node.title = title;
   }
 
-  function blocks(container: WorkNode, owner: Owner): void {
-    const children = container.children;
-    for (let index = 0; index < children.length; index++) {
-      const node = children[index]!;
-      convert(node);
-      trimEnd(node);
-      block(node, container, index, owner);
+  /**
+   * Finishes one block and everything below it. Containers are walked with an
+   * explicit stack instead of recursion: how deep quotes and lists nest is up
+   * to the note, and a line of several thousand `>` must not overflow the
+   * call stack.
+   */
+  function block(node: WorkNode, container: WorkNode, index: number, owner: Owner): void {
+    const stack: Frame[] = [];
+    enter(node, container, index, owner, stack);
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!;
+      const children = frame.node.children;
+      if (frame.index < children.length) {
+        const at = frame.index++;
+        const child = children[at]!;
+        convert(child);
+        trimEnd(child);
+        enter(child, frame.node, at, frame.owner, stack);
+      } else {
+        // All children are done: the rules that look at a finished container.
+        stack.pop();
+        if (frame.node.type === 'blockquote') calloutOf(frame.node);
+        else if (frame.node.type === 'listItem') taskOf(frame.node);
+      }
     }
   }
 
-  function block(node: WorkNode, container: WorkNode, index: number, owner: Owner): void {
+  /** Finishes a leaf block in place, or queues a container's children on `stack`. */
+  function enter(node: WorkNode, container: WorkNode, index: number, owner: Owner, stack: Frame[]): void {
     switch (node.type) {
       case 'heading':
         inlines(node.children);
@@ -504,15 +565,18 @@ function finish(root: WorkNode, text: string, shift: number): void {
         break;
       case 'blockquote':
       case 'footnoteDefinition':
-        blocks(node, owner);
-        if (node.type === 'blockquote') calloutOf(node);
+        stack.push({ node, owner, index: 0 });
         break;
       case 'list': {
-        for (const item of node.children) {
+        const items = node.children;
+        for (const item of items) {
           convert(item);
           trimEnd(item);
-          blocks(item, { section: owner.section, item });
-          taskOf(item);
+        }
+        // Pushed last to first, so the items are walked in document order.
+        for (let at = items.length - 1; at >= 0; at--) {
+          const item = items[at]!;
+          stack.push({ node: item, owner: { section: owner.section, item }, index: 0 });
         }
         break;
       }
@@ -585,14 +649,10 @@ function finish(root: WorkNode, text: string, shift: number): void {
     convert(node);
     trimEnd(node);
     block(node, root, index, { section: node, item: null });
-    // A paragraph that is only `^id` names the block before it and is not a block itself.
-    if (
-      node.type === 'paragraph' &&
-      node.children.length === 1 &&
-      node.children[0]!.type === 'blockId' &&
-      kept.length > 0
-    ) {
-      kept[kept.length - 1]!.blockId = node.blockId;
+    // A paragraph that is only `^id` names the block before it and is never a block itself,
+    // not even when nothing precedes it: then the id names nothing.
+    if (node.type === 'paragraph' && node.children.length === 1 && node.children[0]!.type === 'blockId') {
+      if (kept.length > 0) kept[kept.length - 1]!.blockId = node.blockId;
       continue;
     }
     kept.push(node);
