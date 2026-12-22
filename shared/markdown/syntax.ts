@@ -308,7 +308,9 @@ const nonLazyContinuation: Construct = {
     };
 
     function lineStart(code: Code): State | undefined {
-      return self.parser.lazy[self.now().line] ? nok(code) : ok(code);
+      // At the end of the document there is no next line: leave the line ending to the caller,
+      // so an unclosed block ends at its last character like every other block.
+      return code === null || self.parser.lazy[self.now().line] ? nok(code) : ok(code);
     }
   },
 };
@@ -320,6 +322,8 @@ const nonLazyContinuation: Construct = {
  */
 const commentFlow: Construct = {
   name: 'commentFlow',
+  // Like fenced code: a new container on a later line cannot cut into the comment.
+  concrete: true,
   tokenize(effects, ok, nok) {
     const self = this;
     let inChunk = false;

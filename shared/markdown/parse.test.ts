@@ -156,6 +156,38 @@ describe('Markdown links and autolinks', () => {
     expect(out).toContain('text{"value":" ftp://x.y obsidian://open"}');
   });
 
+  it('links bare e-mail addresses with exact positions', () => {
+    const text = 'Mail me@example.com. Or first.last+tag@sub.example.org, thanks';
+    const paragraph = parseMarkdown(text).children[0] as Paragraph;
+    expect(paragraph.children.map(brief)).toStrictEqual([
+      'text{"value":"Mail "}',
+      'link{"title":null,"url":"mailto:me@example.com"}(text{"value":"me@example.com"})',
+      'text{"value":". Or "}',
+      'link{"title":null,"url":"mailto:first.last+tag@sub.example.org"}(text{"value":"first.last+tag@sub.example.org"})',
+      'text{"value":", thanks"}',
+    ]);
+    expect(paragraph.children.map((node) => span(node, text))).toStrictEqual([
+      'Mail ',
+      'me@example.com',
+      '. Or ',
+      'first.last+tag@sub.example.org',
+      ', thanks',
+    ]);
+  });
+
+  it('does not link an address after a slash, without a dot, ending in a non-letter, or inside a link or code', () => {
+    for (const text of ['a/b@c.de', 'x@y', 'x@y.co1', 'x@y.c-', '[me@example.com](https://x.y)', '`me@example.com`', 'me\\@example.com']) {
+      const links = inline(text).filter((node) => node.includes('mailto:'));
+      expect(links, text).toStrictEqual([]);
+    }
+  });
+
+  it('links e-mail addresses in headings, table cells and emphasis too', () => {
+    expect(blocks('# Ask me@example.com')[0]).toContain('mailto:me@example.com');
+    expect(blocks('| me@example.com |\n|---|')[0]).toContain('mailto:me@example.com');
+    expect(inline('*me@example.com*')[0]).toContain('mailto:me@example.com');
+  });
+
   it('does not see a tag in a URL fragment', () => {
     expect(inline('https://example.com/#fragment').join(' ')).not.toContain('tag{');
   });
@@ -637,6 +669,37 @@ describe('positions', () => {
     const tree = parseMarkdown(text);
     expect(position(tree.children[0]!)).toStrictEqual([0, 1, 1, 0, 10, 10]);
     expect(span((tree.children[1] as Paragraph).children[1]!, text)).toBe('#t');
+  });
+
+  it('ends a block that is still open at the end of the document at its last character', () => {
+    for (const [text, end] of [
+      ['```\nx\n', [1, 1, 5]],
+      ['$$\nx\n\n', [1, 1, 4]],
+      ['%%\nx\n\n\n', [1, 1, 4]],
+      ['- ```\n  x\n', [1, 3, 9]],
+      ['> $$\n> x\n', [1, 3, 8]],
+      ['```\r\nx\r\n', [1, 1, 6]],
+    ] as Array<[string, number[]]>) {
+      expect(position(parseMarkdown(text).children[0]!).slice(3), JSON.stringify(text)).toStrictEqual(end);
+    }
+  });
+
+  it('ends a fence inside a container where the container ends', () => {
+    const tree = parseMarkdown('[^1]: %%\n[^1]: x\n> $$\ny\n');
+    expect(tree.children.map(position)).toStrictEqual([
+      [0, 0, 0, 0, 8, 8],
+      [1, 0, 9, 1, 7, 16],
+      [2, 0, 17, 2, 4, 21],
+      [3, 0, 22, 3, 1, 23],
+    ]);
+  });
+
+  it('does not let a setext heading overlap the definitions above it', () => {
+    const tree = parseMarkdown('[x]: url\nTitle\n---\n');
+    expect(tree.children.map((node) => [node.type, ...position(node)])).toStrictEqual([
+      ['definition', 0, 0, 0, 0, 8, 8],
+      ['heading', 1, 0, 9, 2, 3, 18],
+    ]);
   });
 
   it('parses an empty document', () => {

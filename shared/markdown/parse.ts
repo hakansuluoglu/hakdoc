@@ -14,7 +14,9 @@ import { gfmAutolinkLiteral } from 'micromark-extension-gfm-autolink-literal';
 import { gfmFootnote } from 'micromark-extension-gfm-footnote';
 import { gfmStrikethrough } from 'micromark-extension-gfm-strikethrough';
 import { gfmTable } from 'micromark-extension-gfm-table';
+import { combineExtensions } from 'micromark-util-combine-extensions';
 import { normalizeIdentifier } from 'micromark-util-normalize-identifier';
+import type { Construct, Extension as SyntaxExtension } from 'micromark-util-types';
 import { parseEmbedDisplay, parseWikilinkInner } from './links.ts';
 import { obsidianSyntax } from './syntax.ts';
 import type { Loc, MarkdownTree, Pos } from './types.ts';
@@ -207,19 +209,42 @@ const compileExtension: CompileExtension = {
   },
 };
 
-const OPTIONS: Options = {
-  extensions: [
+/**
+ * Bare `http(s)://` and `www.` autolinks from the GFM extension, without its
+ * e-mail construct. That one fires at the start of every word, which splits
+ * all text into word-sized tokens; e-mail addresses are linked while
+ * finishing the tree instead (see `mailLinks`).
+ */
+function urlAutolinks(): SyntaxExtension {
+  const text: Record<string, Construct[]> = {};
+  for (const [code, value] of Object.entries(gfmAutolinkLiteral().text ?? {})) {
+    const constructs = (Array.isArray(value) ? value : [value]).filter(
+      (construct): construct is Construct => construct !== undefined && construct.name !== 'emailAutolink',
+    );
+    if (constructs.length > 0) text[code] = constructs;
+  }
+  return { text };
+}
+
+function options(tables: boolean): Options {
+  const extensions: SyntaxExtension[] = [
     frontmatter(),
-    gfmTable(),
     gfmStrikethrough({ singleTilde: false }),
-    gfmAutolinkLiteral(),
+    urlAutolinks(),
     // Only the definition half: references are tokenised by our own
     // construct, which does not require a definition to exist.
     { document: gfmFootnote().document },
     obsidianSyntax(),
-  ],
-  mdastExtensions: [compileExtension],
-};
+  ];
+  if (tables) extensions.push(gfmTable());
+  // Combined once here, so a parse does not merge six extensions again.
+  return { extensions: [combineExtensions(extensions)], mdastExtensions: [compileExtension] };
+}
+
+const WITH_TABLES = options(true);
+// The table construct scans every paragraph's first line a second time; a
+// note without a single pipe cannot contain a table.
+const WITHOUT_TABLES = options(false);
 
 // ------------------------------------------------------------- finishing ---
 
@@ -239,6 +264,8 @@ function lineStartsOf(text: string): number[] {
 }
 
 const BLOCK_ID = /(?:^|\s)\^([A-Za-z0-9-]+)$/;
+const MAIL = /[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/g;
+const MAIL_END = /[A-Za-z]$/;
 const TASK = /^\[(.)\][ \t]/u;
 const CALLOUT = /^\[!([^\]]*)\]([+-]?)([ \t]+|$)/;
 const YAML_OPEN = /^---[ \t]*(?:\r?\n|\r)?/;
@@ -278,12 +305,58 @@ function finish(root: WorkNode, text: string, shift: number): void {
     return { line: start.line, col: start.col + count, offset: start.offset + count };
   }
 
-  function inlines(children: WorkNode[]): void {
+  /** Converts positions below an inline run and links bare e-mail addresses. `linked`: already inside a link. */
+  function inlines(children: WorkNode[], linked = false): void {
+    let mail = false;
     for (const node of children) {
       convert(node);
-      if (node.type === 'eol') node.type = 'text';
-      else if (node.children !== undefined) inlines(node.children);
+      if (node.type === 'text') {
+        if (!linked && node.value.includes('@')) mail = true;
+      } else if (node.type === 'eol') {
+        node.type = 'text';
+      } else if (node.children !== undefined) {
+        inlines(node.children, linked || node.type === 'link' || node.type === 'linkReference');
+      }
     }
+    if (mail) mailLinks(children);
+  }
+
+  /**
+   * GFM's bare e-mail autolink: `local@domain.tld` becomes a `mailto:` link.
+   * The local part must not follow a `/` and the domain must end in a letter.
+   */
+  function mailLinks(children: WorkNode[]): void {
+    for (let index = 0; index < children.length; index++) {
+      const node = children[index]!;
+      if (node.type !== 'text' || !node.value.includes('@')) continue;
+      const { start, end } = node.position;
+      // Offsets inside the value are only source offsets when nothing was unescaped.
+      if (text.slice(start.offset, end.offset) !== node.value) continue;
+      const parts: WorkNode[] = [];
+      let from = 0;
+      MAIL.lastIndex = 0;
+      for (let match = MAIL.exec(node.value); match !== null; match = MAIL.exec(node.value)) {
+        const address = match[0];
+        const at = match.index;
+        if (node.value.charCodeAt(at - 1) === 47 || !MAIL_END.test(address)) continue;
+        if (at > from) parts.push(piece('text', node.value.slice(from, at), start, from, at));
+        const link = piece('link', '', start, at, at + address.length);
+        link.title = null;
+        link.url = 'mailto:' + address;
+        link.children = [piece('text', address, start, at, at + address.length)];
+        delete (link as { value?: string }).value;
+        parts.push(link);
+        from = at + address.length;
+      }
+      if (parts.length === 0) continue;
+      if (from < node.value.length) parts.push(piece('text', node.value.slice(from), start, from, node.value.length));
+      children.splice(index, 1, ...parts);
+      index += parts.length - 1;
+    }
+  }
+
+  function piece(type: string, value: string, base: Loc, from: number, to: number): WorkNode {
+    return { type, value, position: { start: forward(base, from), end: forward(base, to) } } as WorkNode;
   }
 
   /** The id written at the very end of an inline run, or `null`. */
@@ -407,23 +480,24 @@ function finish(root: WorkNode, text: string, shift: number): void {
     for (let index = 0; index < children.length; index++) {
       const node = children[index]!;
       convert(node);
+      trimEnd(node);
       block(node, container, index, owner);
     }
   }
 
   function block(node: WorkNode, container: WorkNode, index: number, owner: Owner): void {
     switch (node.type) {
-      case 'paragraph':
       case 'heading':
+        inlines(node.children);
+        setextStart(node, container.children[index - 1]);
+        claimBlockId(node, container, index, owner);
+        break;
+      case 'paragraph':
         inlines(node.children);
         claimBlockId(node, container, index, owner);
         break;
       case 'comment':
         inlines(node.children);
-        trimOpenEnd(node);
-        break;
-      case 'math':
-        trimOpenEnd(node);
         break;
       case 'blockquote':
       case 'footnoteDefinition':
@@ -433,6 +507,7 @@ function finish(root: WorkNode, text: string, shift: number): void {
       case 'list': {
         for (const item of node.children) {
           convert(item);
+          trimEnd(item);
           blocks(item, { section: owner.section, item });
           taskOf(item);
         }
@@ -461,14 +536,34 @@ function finish(root: WorkNode, text: string, shift: number): void {
     }
   }
 
-  /** An unclosed fence runs to the end of its container; its position stops at the last character. */
-  function trimOpenEnd(node: WorkNode): void {
-    const end = node.position.end;
-    if (end.col !== 0 || end.line === node.position.start.line) return;
-    let offset = starts[end.line]! - 1;
-    if (text.charCodeAt(offset) === 10 && text.charCodeAt(offset - 1) === 13) offset--;
-    const line = end.line - 1;
-    node.position = { start: node.position.start, end: { line, col: offset - starts[line]!, offset } };
+  /**
+   * A block's end excludes its trailing newline. The tokeniser ends a fence
+   * that is still open at the end of the document after the last line ending;
+   * pull such an end (and that of the containers around it) back to the last character.
+   */
+  function trimEnd(node: WorkNode): void {
+    let end = node.position.end;
+    if (end.col !== 0) return;
+    const first = node.position.start.line;
+    while (end.col === 0 && end.line > first) {
+      const line = end.line - 1;
+      let offset = starts[end.line]! - 1;
+      if (text.charCodeAt(offset) === 10 && text.charCodeAt(offset - 1) === 13) offset--;
+      end = { line, col: offset - starts[line]!, offset };
+    }
+    node.position = { start: node.position.start, end };
+  }
+
+  /**
+   * The tokeniser starts a setext heading where its content block starts,
+   * which includes link definitions written right above it. Blocks must not
+   * overlap, so such a heading starts at its own text.
+   */
+  function setextStart(node: WorkNode, before: WorkNode | undefined): void {
+    if (before === undefined || before.type !== 'definition') return;
+    const first = node.children[0];
+    if (first === undefined || node.position.start.offset >= before.position.end.offset) return;
+    node.position = { start: first.position.start, end: node.position.end };
   }
 
   /** Indented code is reported from the start of its line, indentation included. */
@@ -485,6 +580,7 @@ function finish(root: WorkNode, text: string, shift: number): void {
   for (let index = 0; index < children.length; index++) {
     const node = children[index]!;
     convert(node);
+    trimEnd(node);
     block(node, root, index, { section: node, item: null });
     // A paragraph that is only `^id` names the block before it and is not a block itself.
     if (
@@ -510,7 +606,7 @@ function finish(root: WorkNode, text: string, shift: number): void {
 export function parseMarkdown(text: string): MarkdownTree {
   // The tokeniser skips a byte-order mark without counting it.
   const shift = text.charCodeAt(0) === 0xfeff ? 1 : 0;
-  const root = fromMarkdown(text, OPTIONS) as unknown as WorkNode;
+  const root = fromMarkdown(text, text.includes('|') ? WITH_TABLES : WITHOUT_TABLES) as unknown as WorkNode;
   finish(root, text, shift);
   return root as unknown as MarkdownTree;
 }

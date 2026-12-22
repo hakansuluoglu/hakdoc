@@ -144,9 +144,6 @@ function rewriteReference(ref: Reference, context: RenameContext): string | null
   return next === null || next === ref.original ? null : next;
 }
 
-const BEFORE_VALUE = /["'\s]/;
-const AFTER_VALUE = /["'\s,\]]/;
-
 /**
  * The edits that make a note's links follow a rename. `cache` must be the
  * metadata of exactly `text`. Edits are ordered by position and do not overlap.
@@ -176,8 +173,10 @@ export function planLinkRewrites(text: string, cache: CachedMetadata, context: R
         const at = text.indexOf(ref.original, from);
         if (at === -1 || at + ref.original.length > frontmatter.end.offset) break;
         from = at + ref.original.length;
-        // Only a whole property value is a link; the same text inside a longer string is not.
-        if (BEFORE_VALUE.test(text.charAt(at - 1)) && (from === text.length || AFTER_VALUE.test(text.charAt(from)))) {
+        // Only a whole property value is a link, and a value starting with `[` has to be quoted in YAML:
+        // the same text inside a longer string is left alone.
+        const quote = text.charAt(at - 1);
+        if ((quote === '"' || quote === "'") && text.charAt(from) === quote) {
           edits.push({ start: at, end: from, text: next });
         }
       }
