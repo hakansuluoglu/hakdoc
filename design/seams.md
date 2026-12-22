@@ -624,7 +624,8 @@ Phase 3  boot.ts
       secretStorage = new SecretStorage(app)         plugin/
       cli           = new AppCli(app)                plugin/
       vault         = new Vault(app, new HttpAdapter(api), vaultName)   vault/   subscribes to app.events
-      body classes: obsidian-app, is-mobile, styled-scrollbars (non-macOS)                   [GD §12.2, §12.4]
+      body class obsidian-app; is-focused tracking. The platform classes (mod-<os>, is-mobile,
+      is-phone|is-tablet, is-ios|is-android, styled-scrollbars) come from base/'s platform module. [GD §12.2, §12.4]
   window.app = app
   await app.boot()
     3.1  adapter.prime(await configFiles)
@@ -648,6 +649,7 @@ Phase 3  boot.ts
          classes show-inline-title, is-floating-nav, auto-full-screen, show-ribbon, show-view-header   [GD §12.2, §12.4]
     3.5  customCss.load()                            NOT awaited; fires workspace css-change when done [PL §4.1 step 4]
     3.6  options.containerEl.appendChild(dom.appContainerEl)        "mount the app shell"; .app-container has no-transition
+         keymap.listen(window)                                      key events reach the scope stack from here on  [PL §6.12]
     3.7  await metadataTypeManager.load()
          await secretStorage.load()
          await hotkeyManager.load()                                                          [PL §4.1 step 5]
@@ -771,8 +773,8 @@ DC §9 (drawers, tab row on tablets), with both the old and the new spelling of 
 
 | Element | Created by | Parent | Filled by / notes |
 |---|---|---|---|
-| `body` classes `theme-dark`\|`theme-light`, `obsidian-app`, `is-mobile`, `styled-scrollbars`, `is-focused`, `show-inline-title`, `is-floating-nav`, `auto-full-screen`, `show-ribbon`, `show-view-header`; inline `--font-text-size`, `--indent-size`, accent properties | plugin/ (`App`) | — | GD §12.2. Unknown classes on `body` are never stripped (Style Settings, Minimal). |
-| `body` classes `mod-macos`\|`mod-windows`\|`mod-linux`, `is-phone`\|`is-tablet` | base/ (`Platform`, installed in phase 1) | — | GD §12.1-12.2; phone/tablet switch `(min-width: 600px) and (min-height: 600px)`. |
+| `body` classes `theme-dark`\|`theme-light`, `obsidian-app`, `is-focused`, `show-inline-title`, `is-floating-nav`, `auto-full-screen`, `show-ribbon`, `show-view-header`; inline `--font-text-size`, `--indent-size`, accent properties | plugin/ (`App`) | — | GD §12.2. Unknown classes on `body` are never stripped (Style Settings, Minimal). |
+| `body` classes `mod-macos`\|`mod-windows`\|`mod-linux`, `is-mobile`, `is-phone`\|`is-tablet`, `is-ios`\|`is-android`, `styled-scrollbars` | base/ (platform module; applied before `App` is constructed and kept live) | — | GD §12.1-12.2; phone/tablet switch `(min-width: 600px) and (min-height: 600px)`. |
 | `body.mod-toolbar-open` | editor/ (`MobileToolbar`) | — | While the toolbar is shown (DC §9). |
 | `body.is-grabbing` | workspace/ (`DragManager`) | — | During a drag; tooltips stay silent (GD §12.3). |
 | `div.app-container` (`app.dom.appContainerEl`) | plugin/ (`App`) | `options.containerEl` (`body`), attached in step 3.6 | Carries `no-transition` from 3.2 until 500 ms after 8.1 (GD §12.3). |
@@ -971,8 +973,10 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     display). Suggested: the page origin for `fs.uri` and the vault name for `basePath`.
 19. **`workspace.protocolHandlers`** (the pre-1.15 alias) is optional (PL §8).
 20. **base/ contracts** (`EventRefInternal`, `EventsInternal`, `ComponentState`, `ScopeInternal`,
-    `KeymapInternal`, `new Keymap(rootScope)`) are written down here because every owner relies on
-    them, although base/ was implemented in the previous stage; see "Open requests".
+    `KeymapInternal`, `new Keymap(rootScope)` + `keymap.listen(win)`) are written down here because
+    every owner relies on them, although base/ is implemented in a separate branch. They were
+    compared with that branch's `Events`, `Component`, `Scope` and `Keymap` as they stood when this
+    was written and match; `keymap.windowScopes` is optional because that implementation has none.
 
 ## 7. Open requests
 
@@ -982,9 +986,9 @@ Things outside these files that the contracts assume.
   dir) must be exposed, for example in `GET /api/health`, together with the vault name that
   `vault.getName()` returns. `secretStorage.load()` needs secret endpoints. The plugin manager needs
   the wrapped-script endpoint of PL §3.2 and the installer calls of PL §2.5 / VF §5.
-- **base/.** `Keymap`'s constructor takes the root scope; `Events.on` returns
-  `{ e, name, fn, ctx }`; `Component` keeps `_loaded`, `_events`, `_children`; `Scope` exposes `keys`
-  and `parent`. If the base branch chose differently, either side adapts at merge.
+- **base/.** `Keymap`'s constructor takes the root scope and `listen(win)` starts it; `Events.on`
+  returns `{ e, name, fn, ctx }`; `Component` keeps `_loaded`, `_events`, `_children`; `Scope`
+  exposes `keys` and `parent`. If the base branch changes any of these, either side adapts at merge.
 - **`export-parity.test.ts`.** The observed module exports `ViewRegistry`, `MarkdownPreviewSection`,
   `fuzzySearch` and `prepareQuery`, which the typings lack (PL Appendix A, §9 item 17); exporting
   them needs entries in `ALLOWED_EXTRA_EXPORTS`.

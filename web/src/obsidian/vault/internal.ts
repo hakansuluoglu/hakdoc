@@ -304,7 +304,7 @@ export type VaultConstructor = new (app: AppInternal, adapter: HttpAdapter, name
 /** `app.fileManager` beyond the public typings. */
 export interface FileManagerInternal extends O.FileManager {
   /** Kanban calls `(folder, basename)` and awaits the new `TFile` [PS §4.5]. LOAD PATH (Kanban, static inference). */
-  createNewMarkdownFile(folder: O.TFolder, filename?: string, content?: string): Promise<O.TFile>;
+  createNewMarkdownFile(folder: O.TFolder, filename?: string): Promise<O.TFile>;
   /** Older name of the public `promptForDeletion`; Calendar 1.5.10 calls it with one file and ignores the result [PL §7.3]. */
   promptForFileDeletion(file: O.TAbstractFile): Promise<unknown>;
 }

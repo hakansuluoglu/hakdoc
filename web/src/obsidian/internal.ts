@@ -163,8 +163,8 @@ export interface KeymapInternal extends O.Keymap {
   rootScope: O.Scope;
   /** Currently held modifiers, in the compiled string form; observed by name only [PL §6.12]. */
   modifiers: unknown;
-  /** Observed by name only [PL §6.12]. */
-  windowScopes: unknown;
+  /** Observed by name only; optional because HakDoc has a single window [PL §6.12]. */
+  windowScopes?: unknown;
   /** Returns `rootScope` [PL §6.12]. */
   getRootScope(): O.Scope;
   /** Whether a modifier is held [PL §6.12]. */
@@ -180,8 +180,14 @@ export interface KeymapInternal extends O.Keymap {
 /** `new Scope(parent?)` (public). */
 export type ScopeConstructor = new (parent?: O.Scope) => ScopeInternal;
 
-/** `new Keymap(rootScope)` with `app.scope`; installs the window key listeners itself. */
-export type KeymapConstructor = new (rootScope: O.Scope) => KeymapInternal;
+/** Boot-phase calls `App` makes on the keymap. */
+export interface KeymapBoot {
+  /** Phase 3, when the shell is mounted. Starts dispatching the window's `keydown` events (capture phase) to the scope stack and tracking modifiers; returns the function that stops it [PL §6.12]. */
+  listen(win?: Window): () => void;
+}
+
+/** `new Keymap(rootScope)` with `app.scope`. Nothing listens until `listen(win)` is called. */
+export type KeymapConstructor = new (rootScope: O.Scope) => KeymapInternal & KeymapBoot;
 
 // ---------------------------------------------------------------------------------------------
 // Internal (core) plugins
@@ -487,7 +493,7 @@ export interface AppParts {
   corePlugins: InternalPluginDefinition[];
 }
 
-/** `new App(options, parts)`: constructs the first group of {@link AppConstructors} and adds the body classes `obsidian-app`, `is-mobile`, `styled-scrollbars` (non-macOS) [GD §12.4]. */
+/** `new App(options, parts)`: constructs the first group of {@link AppConstructors} and adds the body class `obsidian-app`; the platform classes are base/'s [GD §12.4]. */
 export type AppConstructor = new (options: AppOptions, parts: AppParts) => AppInternal & AppBoot;
 
 // ---------------------------------------------------------------------------------------------
