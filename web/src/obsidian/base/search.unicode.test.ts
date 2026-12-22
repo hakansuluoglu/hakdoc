@@ -79,6 +79,42 @@ describe('search — decomposed (NFD) text', () => {
   });
 });
 
+describe('search — combining marks that are letters of their own', () => {
+  // In Devanagari and Thai the vowel signs are combining marks, but they are not diacritics that
+  // can be ignored: a different vowel sign is a different syllable.
+  it('does not treat a different vowel sign as the same character', () => {
+    expect(prepareFuzzySearch('\u0915\u093F')('\u0915\u093E')).toBeNull(); // कि in का
+    expect(prepareSimpleSearch('\u0915\u093F')('\u0915\u093E')).toBeNull();
+    expect(prepareSimpleSearch('\u0E01\u0E38')('\u0E01\u0E34\u0E19')).toBeNull(); // กุ in กิน
+    expect(prepareFuzzySearch('\u0E01\u0E38')('\u0E01\u0E34\u0E19')).toBeNull();
+  });
+
+  it('still finds such text by its own spelling, with code-unit ranges', () => {
+    const text = '\u0915\u093F\u0924\u093E\u092C'; // किताब
+    expect(prepareSimpleSearch('\u0915\u093F')(text)?.matches).toEqual([[0, 2]]);
+    expect(prepareFuzzySearch('\u0915\u093F\u0924')(text)?.matches).toEqual([[0, 3]]);
+    expect(prepareSimpleSearch('\u0E01\u0E34')('\u0E01\u0E34\u0E19')?.matches).toEqual([[0, 2]]);
+  });
+
+  it('joins a mark to its letter when the two compose to one character (Japanese voiced kana)', () => {
+    const composed = '\u304C\u304F'; // がく
+    const decomposed = composed.normalize('NFD');
+    expect(decomposed.length).toBe(3);
+    for (const prepare of [prepareSimpleSearch, prepareFuzzySearch]) {
+      expect(prepare(composed)(decomposed)?.matches).toEqual([[0, 3]]);
+      expect(prepare(decomposed)(composed)?.matches).toEqual([[0, 2]]);
+      expect(prepare(composed)(decomposed)?.score).toBeCloseTo(prepare(composed)(composed)?.score as number, 9);
+    }
+  });
+
+  it('joins Latin combining diacritics even where no composed character exists', () => {
+    const text = 'x\u0303y'; // x with a tilde has no precomposed form
+    expect(text.normalize('NFC')).toBe(text);
+    expect(prepareSimpleSearch('xy')(text)?.matches).toEqual([[0, 3]]);
+    expect(prepareFuzzySearch('xy')(text)?.matches).toEqual([[0, 3]]);
+  });
+});
+
 describe('search — Turkish file names', () => {
   const names = [
     'Işık hızı.md',

@@ -15,11 +15,14 @@ import type * as O from 'obsidian';
  * typed in lower case, file names start with capitals), so "not" finds "Not" and "not" equally
  * exact and the shorter name wins; `ı` counts `I` as its capital and `i` counts both `I` and `İ`.
  *
- * Text is matched by character, not by code unit: a letter followed by combining marks ("ö" stored
- * as "o" + U+0308, which is how macOS hands over file names created in Finder) is one character,
- * equal to its composed form in the query and in the text. Scores do not depend on which of the
- * two forms a text is stored in. Reported ranges are offsets into the text as given, and a range
- * always takes a letter's combining marks along.
+ * Text is matched by character, not by code unit: a letter followed by combining diacritics ("ö"
+ * stored as "o" + U+0308, which is how macOS hands over file names created in Finder) is one
+ * character, equal to its composed form in the query and in the text. Scores do not depend on which
+ * of the two forms a text is stored in. Reported ranges are offsets into the text as given, and a
+ * range always takes a letter's diacritics along. Only marks that are diacritics are joined this
+ * way: the Latin/Greek/Cyrillic block U+0300-U+036F, and any mark that composes with its letter
+ * into one character (Japanese voiced kana). Marks that are letters in their own right, such as
+ * Devanagari or Thai vowel signs, stay separate characters and must match.
  *
  * Fuzzy search (`prepareFuzzySearch`)
  *   The query is split at whitespace. Every word must match (in any order); a word matches when
@@ -103,7 +106,7 @@ function fold(text: string): string {
 const HAS_MARK = /\p{M}/u;
 const markCache = new Map<string, boolean>();
 
-/** Whether the code unit is a combining mark, which belongs to the character before it. */
+/** Whether the code unit is a combining mark. */
 function isMark(unit: string): boolean {
   // Nothing below U+0300 is a mark; this keeps the common case off the cache.
   if (unit.charCodeAt(0) < 0x300) return false;
@@ -115,16 +118,36 @@ function isMark(unit: string): boolean {
   return mark;
 }
 
+const composeCache = new Map<string, boolean>();
+
+/**
+ * Whether the mark at `at` is a diacritic of the character that started at `start`, to be ignored
+ * with it, rather than a letter of its own (a Devanagari or Thai vowel sign is a mark too).
+ */
+function joinsCharacter(text: string, start: number, at: number): boolean {
+  const code = text.charCodeAt(at);
+  // Combining Diacritical Marks: accents for Latin, Greek and Cyrillic letters.
+  if (code >= 0x300 && code <= 0x36f) return true;
+  // Elsewhere only what composes with its letter into one character, as "か" + U+3099 gives "が".
+  const cluster = text.slice(start, at + 1);
+  let composes = composeCache.get(cluster);
+  if (composes === undefined) {
+    composes = cluster.normalize('NFC').length === 1;
+    composeCache.set(cluster, composes);
+  }
+  return composes;
+}
+
 /**
  * A text split into characters for matching. A character is one UTF-16 code unit together with the
- * combining marks that follow it; every index below is a character index.
+ * combining diacritics that follow it; every index below is a character index.
  */
 interface Prepared {
   /** Case- and diacritic-insensitive form: one code unit per character. */
   folded: string;
-  /** The characters without their combining marks, in the case they were written in. */
+  /** The characters without their diacritics, in the case they were written in. */
   bases: string;
-  /** The characters as written; one with combining marks is composed (NFC) so both storage forms compare equal. */
+  /** The characters as written; one with diacritics is composed (NFC) so both storage forms compare equal. */
   spelled: ArrayLike<string>;
   /** Where each character starts in the text, then the text's length; `null` when every character is one code unit. */
   offsets: Int32Array | null;
@@ -137,9 +160,9 @@ function prepare(text: string): Prepared {
   const offsets: number[] = [];
   let start = 0;
   while (start < text.length) {
-    // A mark with nothing before it (at the very start) stands as a character of its own.
+    // A mark that joins nothing (at the very start, or a letter-like mark) is a character of its own.
     let end = start + 1;
-    while (end < text.length && isMark(text.charAt(end))) end++;
+    while (end < text.length && isMark(text.charAt(end)) && joinsCharacter(text, start, end)) end++;
     bases += text.charAt(start);
     spelled.push(end - start === 1 ? text.charAt(start) : text.slice(start, end).normalize('NFC'));
     offsets.push(start);
