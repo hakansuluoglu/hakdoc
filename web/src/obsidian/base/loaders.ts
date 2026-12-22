@@ -222,9 +222,41 @@ function createMathContainer(display: boolean): HTMLElement {
   return container;
 }
 
+/** Attributes whose value is a URL the browser may follow or load. */
+const MATH_URL_ATTRIBUTES = new Set(['href', 'xlink:href', 'src', 'action', 'formaction']);
+/** Characters a browser ignores inside a URL scheme, so `java\tscript:` is still a script URL. */
+const URL_PADDING = /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
+/** Same test as the HTML sanitiser: script and data URLs are out, unknown protocols stay. */
+const SCRIPT_OR_DATA_URL = /^(?:\w+script|data):/i;
+
+/**
+ * Math is typeset from note text and inserted as it is: nothing downstream sanitises it. TeX can
+ * put links on the output (`\href{url}{...}`, `\mmlToken{mi}[href=...]{...}`), so the element is
+ * held to the rules the HTML sanitiser applies (design/compat/markdown.md 2.15): no script or data
+ * URLs, no event handlers, and anchors open in a new browsing context without an opener.
+ */
+function hardenMath(root: HTMLElement): HTMLElement {
+  for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+    for (const name of el.getAttributeNames()) {
+      const lower = name.toLowerCase();
+      if (lower.startsWith('on')) {
+        el.removeAttribute(name);
+      } else if (MATH_URL_ATTRIBUTES.has(lower)) {
+        const url = (el.getAttribute(name) ?? '').replace(URL_PADDING, '');
+        if (SCRIPT_OR_DATA_URL.test(url)) el.removeAttribute(name);
+      }
+    }
+    if (el.localName === 'a') {
+      el.setAttribute('target', '_blank');
+      if (!el.hasAttribute('rel')) el.setAttribute('rel', 'noopener nofollow');
+    }
+  }
+  return root;
+}
+
 function typesetMath(library: any, source: string, display: boolean): HTMLElement {
   try {
-    return library.tex2chtml(source, { display }) as HTMLElement;
+    return hardenMath(library.tex2chtml(source, { display }) as HTMLElement);
   } catch (error) {
     // TeX errors come back as rendered error boxes; an exception here means MathJax wanted to
     // load something it cannot (an extension outside the bundle). Show the source instead.
