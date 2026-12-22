@@ -154,6 +154,39 @@ describe('Lucide coverage', () => {
     expect(getIcon('lucide-arrowleft')).toBeNull();
   });
 
+  it('resolves the remaining reference ids the package spells with one more hyphen', () => {
+    // Together with the nine above and `github` these are all the reference Lucide ids that are
+    // not file names of the package (observed list: 1919 same names, 6 aliases, 10 to map).
+    const irregular: Record<string, string> = {
+      'file-xcorner': 'file-x-corner',
+      'grid-2x-2check': 'grid-2x2-check',
+      'grid-2x-2plus': 'grid-2x2-plus',
+      'grid-2x-2x': 'grid-2x2-x',
+      'mouse-pointer-2off': 'mouse-pointer-2-off',
+      'navigation-2off': 'navigation-2-off',
+    };
+    for (const [name, packageName] of Object.entries(irregular)) {
+      for (const id of [`lucide-${name}`, name]) {
+        const svg = getIcon(id);
+        expect(svg?.getAttribute('class'), id).toBe(`svg-icon lucide-${name}`);
+        expect(svg?.innerHTML, id).toBe(getIcon(`lucide-${packageName}`)?.innerHTML);
+      }
+      // setIcon keeps an icon that is already there, also for these spellings.
+      const el = document.createElement('div');
+      setIcon(el, `lucide-${name}`);
+      const first = el.firstChild;
+      setIcon(el, `lucide-${name}`);
+      expect(el.firstChild, name).toBe(first);
+    }
+  });
+
+  it('never lets the hyphen-insensitive fallback override an exact name', () => {
+    // `letters` and `letter-s` differ only in a hyphen and are different drawings.
+    expect(getIcon('lucide-letters')?.innerHTML).not.toBe(getIcon('lucide-letter-s')?.innerHTML);
+    expect(getIcon('lucide-letters')?.getAttribute('class')).toBe('svg-icon lucide-letters');
+    expect(getIcon('lucide-letter-s')?.getAttribute('class')).toBe('svg-icon lucide-letter-s');
+  });
+
   it('has a stand-in for github, which the package no longer ships', () => {
     expectStroked(getIcon('lucide-github'), 'lucide-github');
     expect(getIcon('github')?.getAttribute('class')).toBe('svg-icon lucide-github');
