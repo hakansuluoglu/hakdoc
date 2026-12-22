@@ -12,6 +12,10 @@ export interface ServerConfig {
   /** Absolute path of the built web client. */
   webDir: string;
   version: string;
+  /** Follow symlinks that point outside the vault folder. Off by default. */
+  followSymlinks: boolean;
+  /** Private hosts (`name` or `name:port`) that plugins may reach through the request proxy. */
+  proxyAllowHosts: string[];
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -40,5 +44,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     vaultDir,
     webDir: path.resolve(env.HAKDOC_WEB_DIR ?? path.join(root, 'dist', 'web')),
     version,
+    followSymlinks: env.HAKDOC_FOLLOW_SYMLINKS === '1',
+    proxyAllowHosts: (env.HAKDOC_PROXY_ALLOW ?? '')
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
   };
 }

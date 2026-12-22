@@ -1,0 +1,89 @@
+import { createServer, type Server } from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import express, { type Express } from 'express';
+import type { ServerConfig } from './config.ts';
+import { VaultFs } from './vault/vault-fs.ts';
+import { VaultWatcher } from './vault/watcher.ts';
+import { apiErrorHandler, fsRoutes } from './http/fs-routes.ts';
+import { apiGuard } from './http/security.ts';
+import { attachEvents } from './http/events.ts';
+import { requestProxyRoutes } from './http/request-proxy.ts';
+
+export interface HakdocServer {
+  app: Express;
+  server: Server;
+  vault: VaultFs;
+  watcher: VaultWatcher;
+  /** Extra API routers can be mounted here before `listen` (agent, settings…). */
+  api: express.Router;
+  listen(): Promise<{ port: number }>;
+  close(): Promise<void>;
+}
+
+export function createHakdocServer(config: ServerConfig): HakdocServer {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('etag', false);
+
+  const vault = new VaultFs(config.vaultDir, { followSymlinks: config.followSymlinks });
+  const watcher = new VaultWatcher(config.vaultDir);
+
+  const api = express.Router();
+  api.use(apiGuard);
+  api.get('/health', (_req, res) => {
+    res.json({ ok: true, name: 'hakdoc', version: config.version, vault: path.basename(config.vaultDir) });
+  });
+  api.use('/fs', fsRoutes(vault, watcher));
+  api.use('/request', requestProxyRoutes({ allowHosts: config.proxyAllowHosts }));
+  app.use('/api', api);
+  // Mounted after `api` so routers added later still come before the 404 and error handlers.
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: { code: 'ENOENT', message: 'unknown API route' } });
+  });
+  app.use('/api', apiErrorHandler);
+
+  // Built web client. Hashed assets are immutable; the shell and service worker must revalidate.
+  if (fs.existsSync(config.webDir)) {
+    app.use(
+      express.static(config.webDir, {
+        setHeaders(res, filePath) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(config.webDir, 'index.html'));
+    });
+  }
+
+  const server = createServer(app);
+  const events = attachEvents(server, watcher, config.version);
+
+  return {
+    app,
+    server,
+    vault,
+    watcher,
+    api,
+    async listen() {
+      await watcher.start();
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(config.port, config.host, resolve);
+      });
+      const address = server.address();
+      return { port: typeof address === 'object' && address ? address.port : config.port };
+    },
+    async close() {
+      events.close();
+      await watcher.stop();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

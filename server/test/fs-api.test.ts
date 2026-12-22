@@ -1,0 +1,235 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { startTestServer, type TestServer } from './helpers.ts';
+
+let t: TestServer;
+
+beforeAll(async () => {
+  t = await startTestServer();
+});
+
+afterAll(async () => {
+  await t.stop();
+});
+
+const q = (value: string) => encodeURIComponent(value);
+
+describe('files', () => {
+  it('writes, reads back and stats a file, creating parent folders', async () => {
+    const put = await t.call('PUT', `/api/fs/file?path=${q('günlük/2026-12-23.md')}`, '# Merhaba\n');
+    expect(put.status).toBe(200);
+    const { stat } = await put.json();
+    expect(stat).toMatchObject({ type: 'file', size: 10 });
+
+    const get = await t.call('GET', `/api/fs/file?path=${q('günlük/2026-12-23.md')}`);
+    expect(get.status).toBe(200);
+    expect(await get.text()).toBe('# Merhaba\n');
+    expect(get.headers.get('x-hakdoc-mtime')).toBe(String(stat.mtime));
+
+    const statRes = await (await t.call('GET', `/api/fs/stat?path=${q('günlük')}`)).json();
+    expect(statRes.stat.type).toBe('folder');
+    const missing = await (await t.call('GET', `/api/fs/stat?path=nope.md`)).json();
+    expect(missing.stat).toBeNull();
+  });
+
+  it('round-trips binary data unchanged', async () => {
+    const bytes = new Uint8Array([0, 255, 1, 254, 13, 10, 0]);
+    await t.call('PUT', '/api/fs/file?path=bin/blob.bin', bytes);
+    const back = new Uint8Array(await (await t.call('GET', '/api/fs/file?path=bin/blob.bin')).arrayBuffer());
+    expect([...back]).toEqual([...bytes]);
+  });
+
+  it('honours the requested mtime', async () => {
+    const res = await t.call('PUT', '/api/fs/file?path=dated.md&mtime=1700000000000', 'x');
+    expect((await res.json()).stat.mtime).toBe(1700000000000);
+  });
+
+  it('rejects a write when the file changed since the client read it', async () => {
+    const first = await (await t.call('PUT', '/api/fs/file?path=conflict.md', 'one')).json();
+    await fs.writeFile(path.join(t.vaultDir, 'conflict.md'), 'changed elsewhere');
+    await fs.utimes(path.join(t.vaultDir, 'conflict.md'), new Date(), new Date(first.stat.mtime + 5000));
+
+    const stale = await t.call('PUT', `/api/fs/file?path=conflict.md&ifMtime=${first.stat.mtime}`, 'two');
+    expect(stale.status).toBe(409);
+    const body = await stale.json();
+    expect(body.error.code).toBe('ECONFLICT');
+    expect(await fs.readFile(path.join(t.vaultDir, 'conflict.md'), 'utf8')).toBe('changed elsewhere');
+
+    const fresh = await t.call('PUT', `/api/fs/file?path=conflict.md&ifMtime=${body.error.details.stat.mtime}`, 'two');
+    expect(fresh.status).toBe(200);
+  });
+
+  it('appends', async () => {
+    await t.call('PUT', '/api/fs/file?path=log.md', 'a');
+    await t.call('POST', '/api/fs/append?path=log.md', 'b');
+    expect(await fs.readFile(path.join(t.vaultDir, 'log.md'), 'utf8')).toBe('ab');
+  });
+
+  it('reads many files in one call and reports missing ones as null', async () => {
+    await t.call('PUT', '/api/fs/file?path=many/a.md', 'A');
+    const res = await (await t.call('POST', '/api/fs/read-many', { paths: ['many/a.md', 'many/zzz.md'] })).json();
+    expect(res.files['many/a.md'].data).toBe('A');
+    expect(res.files['many/zzz.md']).toBeNull();
+  });
+
+  it('returns 404 for a missing file', async () => {
+    const res = await t.call('GET', '/api/fs/file?path=missing.md');
+    expect(res.status).toBe(404);
+    expect((await res.json()).error.code).toBe('ENOENT');
+  });
+});
+
+describe('listing', () => {
+  it('tree hides dot entries, list shows them', async () => {
+    await t.call('PUT', '/api/fs/file?path=.obsidian/app.json', '{}');
+    await t.call('PUT', '/api/fs/file?path=notes/a.md', 'a');
+
+    const tree = await (await t.call('GET', '/api/fs/tree')).json();
+    const paths = tree.entries.map((entry: { path: string }) => entry.path);
+    expect(paths).toContain('notes');
+    expect(paths).toContain('notes/a.md');
+    expect(paths.some((p: string) => p.startsWith('.obsidian'))).toBe(false);
+    expect(paths.indexOf('notes')).toBeLessThan(paths.indexOf('notes/a.md'));
+
+    const root = await (await t.call('GET', '/api/fs/list?path=')).json();
+    expect(root.folders).toContain('.obsidian');
+    const config = await (await t.call('GET', `/api/fs/list?path=.obsidian`)).json();
+    expect(config.files).toEqual(['.obsidian/app.json']);
+  });
+});
+
+describe('moving and deleting', () => {
+  it('renames without overwriting', async () => {
+    await t.call('PUT', '/api/fs/file?path=mv/a.md', 'a');
+    await t.call('PUT', '/api/fs/file?path=mv/b.md', 'b');
+    const clash = await t.call('POST', '/api/fs/rename', { from: 'mv/a.md', to: 'mv/b.md' });
+    expect(clash.status).toBe(409);
+    const ok = await t.call('POST', '/api/fs/rename', { from: 'mv/a.md', to: 'mv/sub/c.md' });
+    expect(ok.status).toBe(200);
+    expect(await fs.readFile(path.join(t.vaultDir, 'mv/sub/c.md'), 'utf8')).toBe('a');
+  });
+
+  it('refuses to move a folder into itself', async () => {
+    await t.call('POST', '/api/fs/mkdir', { path: 'self/inner' });
+    const res = await t.call('POST', '/api/fs/rename', { from: 'self', to: 'self/inner/self' });
+    expect(res.status).toBe(400);
+  });
+
+  it('copies, removes files and folders', async () => {
+    await t.call('PUT', '/api/fs/file?path=rm/a.md', 'a');
+    expect((await t.call('POST', '/api/fs/copy', { from: 'rm/a.md', to: 'rm/b.md' })).status).toBe(200);
+    expect((await t.call('POST', '/api/fs/remove', { path: 'rm/a.md' })).status).toBe(200);
+    expect((await t.call('POST', '/api/fs/rmdir', { path: 'rm', recursive: false })).status).toBe(409);
+    expect((await t.call('POST', '/api/fs/rmdir', { path: 'rm', recursive: true })).status).toBe(200);
+    await expect(fs.stat(path.join(t.vaultDir, 'rm'))).rejects.toThrow();
+  });
+
+  it('moves deleted items to .trash without clobbering earlier ones', async () => {
+    await t.call('PUT', '/api/fs/file?path=t1/note.md', 'first');
+    await t.call('PUT', '/api/fs/file?path=t2/note.md', 'second');
+    const a = await (await t.call('POST', '/api/fs/trash', { path: 't1/note.md' })).json();
+    const b = await (await t.call('POST', '/api/fs/trash', { path: 't2/note.md' })).json();
+    expect(a.trashedTo).toBe('.trash/note.md');
+    expect(b.trashedTo).toBe('.trash/note 2.md');
+    expect(await fs.readFile(path.join(t.vaultDir, '.trash/note 2.md'), 'utf8')).toBe('second');
+  });
+});
+
+describe('confinement', () => {
+  it('rejects paths that climb out of the vault', async () => {
+    for (const bad of ['../outside.md', 'a/../../outside.md', '..\\outside.md']) {
+      const res = await t.call('PUT', `/api/fs/file?path=${q(bad)}`, 'x');
+      expect(res.status, bad).toBe(400);
+    }
+    // An absolute path is treated as vault-relative, never as a host path.
+    const abs = await t.call('PUT', `/api/fs/file?path=${q('/etc/hakdoc-test')}`, 'x');
+    expect(abs.status).toBe(200);
+    expect(await fs.readFile(path.join(t.vaultDir, 'etc/hakdoc-test'), 'utf8')).toBe('x');
+  });
+
+  it('does not follow a symlink that leaves the vault', async () => {
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hakdoc-outside-')));
+    await fs.writeFile(path.join(outside, 'secret.txt'), 'secret');
+    await fs.symlink(outside, path.join(t.vaultDir, 'escape'));
+
+    expect((await t.call('GET', '/api/fs/file?path=escape/secret.txt')).status).toBe(403);
+    expect((await t.call('PUT', '/api/fs/file?path=escape/new.txt', 'x')).status).toBe(403);
+    await expect(fs.stat(path.join(outside, 'new.txt'))).rejects.toThrow();
+    const tree = await (await t.call('GET', '/api/fs/tree')).json();
+    expect(tree.entries.some((entry: { path: string }) => entry.path.startsWith('escape'))).toBe(false);
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+});
+
+describe('request guard', () => {
+  it('refuses state-changing calls without the client header', async () => {
+    const res = await fetch(`${t.base}/api/fs/mkdir`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'forged' }),
+    });
+    expect(res.status).toBe(403);
+    await expect(fs.stat(path.join(t.vaultDir, 'forged'))).rejects.toThrow();
+  });
+
+  it('refuses requests another site made from the browser', async () => {
+    const crossSite = await t.call('GET', '/api/fs/tree', undefined, { 'sec-fetch-site': 'cross-site' });
+    expect(crossSite.status).toBe(403);
+    const foreignOrigin = await t.call('GET', '/api/fs/tree', undefined, { origin: 'https://evil.example' });
+    expect(foreignOrigin.status).toBe(403);
+    const sameOrigin = await t.call('GET', '/api/fs/tree', undefined, { origin: t.base, 'sec-fetch-site': 'same-origin' });
+    expect(sameOrigin.status).toBe(200);
+  });
+});
+
+describe('search', () => {
+  it('finds content and file-name matches, case-insensitively', async () => {
+    await t.call('PUT', '/api/fs/file?path=search/Alpha.md', 'first line\nThe Quick brown fox\n');
+    await t.call('PUT', '/api/fs/file?path=search/quick-notes.md', 'nothing here');
+    const res = await (await t.call('POST', '/api/fs/search', { query: 'quick' })).json();
+    const byPath = Object.fromEntries(res.results.map((r: { path: string }) => [r.path, r]));
+    expect(byPath['search/Alpha.md'].matches[0]).toMatchObject({ line: 1, col: 4 });
+    expect(byPath['search/quick-notes.md'].nameMatch).toBe(true);
+  });
+});
+
+describe('events', () => {
+  it('pushes changes over the WebSocket, attributed to the client that made them', async () => {
+    const ws = new WebSocket(`${t.base.replace('http', 'ws')}/api/events`);
+    const messages: Array<Record<string, unknown>> = [];
+    ws.on('message', (data) => messages.push(JSON.parse(String(data))));
+    await new Promise((resolve) => ws.once('open', resolve));
+
+    await t.call('PUT', '/api/fs/file?path=live/new.md', 'hi', { 'x-hakdoc-client': 'client-A' });
+    await fs.writeFile(path.join(t.vaultDir, 'live', 'external.md'), 'from disk');
+
+    const waitFor = async (predicate: (m: Record<string, unknown>) => boolean) => {
+      for (let i = 0; i < 100; i++) {
+        const hit = messages.find(predicate);
+        if (hit) return hit;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`event not received; got ${JSON.stringify(messages)}`);
+    };
+
+    expect(messages[0]).toMatchObject({ type: 'hello' });
+    const viaApi = await waitFor((m) => m.type === 'change' && m.path === 'live/new.md');
+    expect(viaApi).toMatchObject({ event: 'create', origin: 'client-A' });
+    const external = await waitFor((m) => m.type === 'change' && m.path === 'live/external.md');
+    expect(external.event).toBe('create');
+    expect(external.stat).toMatchObject({ type: 'file', size: 9 });
+    ws.close();
+  });
+
+  it('refuses a WebSocket opened from another site', async () => {
+    const ws = new WebSocket(`${t.base.replace('http', 'ws')}/api/events`, { origin: 'https://evil.example' });
+    const outcome = await new Promise<string>((resolve) => {
+      ws.once('open', () => resolve('open'));
+      ws.once('error', () => resolve('refused'));
+    });
+    expect(outcome).toBe('refused');
+  });
+});
