@@ -25,8 +25,10 @@ function lineAt(text: string, from: number): { end: number; next: number } {
  */
 export function getFrontMatterInfo(content: string): FrontMatterInfo {
   const none: FrontMatterInfo = { exists: false, frontmatter: '', from: 0, to: 0, contentStart: 0 };
-  const first = lineAt(content, 0);
-  if (first.next === first.end || !FENCE.test(content.slice(0, first.end))) return none;
+  // A byte-order mark before the fence is skipped, as the parser does; offsets still count it.
+  const top = content.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const first = lineAt(content, top);
+  if (first.next === first.end || !FENCE.test(content.slice(top, first.end))) return none;
   const from = first.next;
   let start = from;
   while (start <= content.length) {

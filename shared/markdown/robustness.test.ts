@@ -141,8 +141,9 @@ describe('positions on real notes', () => {
     expect(crlf.problems).toStrictEqual([]);
     expect(cr.problems).toStrictEqual([]);
 
-    // CRLF changes offsets only: same entries, same lines and columns ...
+    // Line endings change offsets only: same entries, same lines and columns ...
     expect(shape(crlf.cache)).toBe(shape(lf.cache));
+    expect(shape(cr.cache)).toBe(shape(lf.cache));
     // ... and every offset moves by one per line ending before it. (The two artefact
     // sections behind a footnote sit one line below the last text, hence `line - 1`.)
     const plain = locs(lf.cache);

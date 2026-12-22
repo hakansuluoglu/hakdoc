@@ -169,7 +169,9 @@ function collectFrontmatterLinks(value: unknown, key: string, out: FrontmatterLi
 function parseFrontmatterMapping(yaml: string): Record<string, unknown> | null {
   let value: unknown;
   try {
-    value = parseYaml(yaml);
+    // A lone CR ends a line for the tokeniser (and for every position reported here), but
+    // not for the YAML parser: without this, a note with CR line endings loses its frontmatter.
+    value = parseYaml(yaml.includes('\r') ? yaml.replace(/\r(?!\n)/g, '\n') : yaml);
   } catch {
     return null;
   }

@@ -7,6 +7,7 @@ import {
   parseFrontMatterStringArray,
   parseFrontMatterTags,
 } from './frontmatter.ts';
+import { extractMetadata } from './metadata.ts';
 import { parseYaml } from './yaml.ts';
 
 describe('getFrontMatterInfo', () => {
@@ -36,6 +37,34 @@ describe('getFrontMatterInfo', () => {
     for (const content of ['', 'text', '\n---\na: 1\n---\n', '---\na: 1\n', '----\na: 1\n----\n', ' ---\na: 1\n---\n', '---']) {
       expect(getFrontMatterInfo(content), JSON.stringify(content)).toStrictEqual(none);
     }
+  });
+});
+
+describe('getFrontMatterInfo and the parser agree', () => {
+  it.each([
+    ['LF', '---\na: 1\nb: two\n---\nbody'],
+    ['CRLF', '---\r\na: 1\r\nb: two\r\n---\r\nbody'],
+    ['lone CR', '---\ra: 1\rb: two\r---\rbody'],
+    ['byte-order mark', '\ufeff---\na: 1\nb: two\n---\nbody'],
+    ['trailing blanks on the fences', '--- \na: 1\nb: two\n---\t\nbody'],
+  ])('%s: same block, same YAML', (_name, text) => {
+    const info = getFrontMatterInfo(text);
+    const cache = extractMetadata(text);
+    expect(info.exists).toBe(true);
+    expect(cache.frontmatter).toStrictEqual({ a: 1, b: 'two' });
+    // The YAML the helper reports lies inside the yaml section; the body starts right after it.
+    const position = cache.frontmatterPosition!;
+    expect(info.frontmatter.split(/\r\n|\r|\n/)).toStrictEqual(['a: 1', 'b: two', '']);
+    expect(text.slice(info.from, info.to)).toBe(info.frontmatter);
+    expect(info.from).toBeGreaterThan(position.start.offset);
+    expect(info.to).toBeLessThan(position.end.offset);
+    expect(text.slice(info.contentStart)).toBe('body');
+  });
+
+  it.each(['---\na: 1\nbody', 'x\n---\na: 1\n---\n', '----\na: 1\n----\n'])('no frontmatter for either: %j', (text) => {
+    expect(getFrontMatterInfo(text).exists).toBe(false);
+    expect(extractMetadata(text).frontmatter).toBeUndefined();
+    expect(extractMetadata(text).sections?.[0]?.type).not.toBe('yaml');
   });
 });
 

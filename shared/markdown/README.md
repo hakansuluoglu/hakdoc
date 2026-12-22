@@ -41,7 +41,9 @@ The closed set is `yaml`, `heading`, `paragraph`, `list`, `blockquote`,
 UTF-16 code units, `end` exclusive. A block's end excludes its trailing
 newline. With CRLF every `\r` counts in `offset` and is left out of line-end
 columns. A byte-order mark counts as one unit (the first block then starts at
-offset 1).
+offset 1); frontmatter behind it is still frontmatter, for the parser and for
+`getFrontMatterInfo` alike. A lone CR ends a line everywhere, the YAML of the
+frontmatter included.
 
 Differences from stock mdast that a renderer must know:
 
@@ -161,14 +163,18 @@ YAML value.
 ## Robustness and cost
 
 Block nesting is walked without recursion, so a line of thousands of `>` is
-parsed like any other. The Obsidian constructs are linear in the length of a
-paragraph: unclosed `^[`, `==` without a partner and long runs of name
-characters around an `@` do not rescan the line (`robustness.test.ts` holds
-budgets for these). What remains is the tokeniser's own behaviour: a single
-paragraph with tens of thousands of inline tokens (emphasis, strikethrough,
-brackets) resolves in quadratic time inside micromark, with or without our
-extensions, and the `yaml` package checks key uniqueness in quadratic time
-for frontmatter with thousands of keys. Neither occurs in ordinary notes.
+parsed like any other. Three shapes that used to rescan their line no longer
+do: unclosed `^[`, `==` closers without a partner, and long runs of name
+characters around an `@` (`robustness.test.ts` holds budgets for these).
+
+Still quadratic, and only for input far from ordinary notes: a single
+paragraph with tens of thousands of inline tokens. Paired highlights behave
+like emphasis and strikethrough there (32 000 `==a==` on one line take
+seconds, as do 32 000 `*a*` in the stock tokeniser), and so do thousands of
+highlights nested in each other. Many block quotes separated by blank lines
+and very deep lists are slow inside micromark itself, and the `yaml` package
+checks key uniqueness in quadratic time for frontmatter with thousands of
+keys.
 
 `resolveSubpath('#A#B')` follows vault-format.md 3.6 literally: `B` is the next
 heading after `A` that is deeper than `A` and has that text. A `B` that sits
