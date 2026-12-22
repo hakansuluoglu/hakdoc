@@ -426,6 +426,15 @@ describe('inline formatting', () => {
     ]);
   });
 
+  it('combines highlight with emphasis in both orders and leaves CommonMark flanking alone', () => {
+    expect(inline('**==x==** and ==**y**==')).toStrictEqual([
+      'strong(highlight(text{"value":"x"}))',
+      'text{"value":" and "}',
+      'highlight(strong(text{"value":"y"}))',
+    ]);
+    expect(inline('a*=b*')).toStrictEqual(['text{"value":"a*=b*"}']);
+  });
+
   it('needs two tildes for strikethrough', () => {
     expect(inline('~no~ ~~yes~~')).toStrictEqual(['text{"value":"~no~ "}', 'delete(text{"value":"yes"})']);
   });

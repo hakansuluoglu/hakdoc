@@ -827,6 +827,5 @@ export function obsidianSyntax(): Extension {
       [CARET]: inlineFootnote,
     },
     insideSpan: { null: [highlight] },
-    attentionMarkers: { null: [EQUALS] },
   };
 }
