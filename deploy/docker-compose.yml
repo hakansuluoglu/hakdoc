@@ -19,3 +19,5 @@ services:
       - "127.0.0.1:${HAKDOC_PORT:-14296}:14296"
     volumes:
       - ./vault:/vault
+      # Server-side state kept out of the vault: agent sessions, snapshots, stored secrets.
+      - ./data:/data

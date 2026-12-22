@@ -34,12 +34,19 @@ Related: [design summary](2026-12-22-hakdoc-v2-design.md) (Turkish),
    property *names* follow [compat/dom-and-css.md](compat/dom-and-css.md) so
    community themes and plugin styles apply. Every value and rule is written by
    us. Nothing from Obsidian's bundle (code, CSS, icons) enters this repo.
-7. **Honest host.** With no Node or Electron available, the host presents itself
-   the way a mobile-capable host does: `Platform.isDesktopApp` is false,
-   `window.require` and `process` are absent, and the vault adapter is not a
-   `FileSystemAdapter`. Plugins that feature-test correctly then take their
-   browser-safe paths. `Platform.isMobile` and `isPhone`/`isTablet` follow the
-   actual device.
+7. **Mobile-class host, everywhere.** There is no Node and no Electron, so the
+   host reports the profile of a mobile-capable host on every device, the Mac
+   included: `Platform.isMobile` and `isMobileApp` are true, `isDesktop` and
+   `isDesktopApp` are false, `window.require`, `process`, `Buffer` and
+   `electron` are undefined, and `vault.adapter` is not a `FileSystemAdapter`.
+   This is not a preference: acceptance plugins gate their Node code on exactly
+   these flags (Templater on `Platform.isDesktop`, Copilot on
+   `isDesktopApp && !isMobile`) and fail during load otherwise. The layout
+   follows the flags so plugin and theme CSS stay consistent with them: wide
+   screens are the *tablet* profile (`body.is-mobile.is-tablet`, tab row,
+   sidebars as pinned drawers), narrow screens the *phone* profile
+   (`body.is-mobile.is-phone`, drawers, bottom navigation). The phone/tablet
+   threshold is the observed one: `(min-width: 600px) and (min-height: 600px)`.
 
 ## Layout
 
@@ -58,8 +65,8 @@ web/src/
                           components, tooltips, popovers
     vault/                HttpAdapter (DataAdapter over ServerApi), Vault, TFile,
                           TFolder, FileManager
-    metadata/             Markdown → CachedMetadata parser, MetadataCache, link
-                          resolution, property types
+    metadata/             MetadataCache over the shared parser, IndexedDB cache,
+                          link maps, property types
     workspace/            Workspace, splits, tabs, leaves, sidebars, ribbon,
                           status bar, View classes, view registry, layout
                           persistence, mobile drawers
@@ -76,6 +83,9 @@ web/src/
   core/<id>/              internal plugins, one folder each
   agent/                  agent side pane (client half; server half in server/agent/)
   styles/                 tokens.css, base.css, one file per area
+shared/                   DOM-free code used by client and server
+  markdown/               Obsidian-flavoured Markdown parser, CachedMetadata
+                          extraction, link resolution
 test/
   fixtures/vault/         sample vault used by tests (our own text)
   integration/            client modules against a real server
@@ -88,32 +98,33 @@ the official types.
 
 ## Start-up sequence (`boot.ts`)
 
-1. Install globals and DOM/prototype extensions ([compat/globals-and-dom.md](compat/globals-and-dom.md)).
-   Nothing else may run before this.
-2. Create `ServerApi` and `ServerEvents`.
-3. Construct `App`. It owns, in construction order: adapter → `vault` →
-   `metadataCache` → `fileManager` → `keymap`/`scope` → `workspace` →
-   `commands` → `hotkeyManager` → `viewRegistry` → `customCss` →
-   `internalPlugins` → `plugins` → `setting`. Publish it as `window.app`.
-4. Load the vault tree and the vault config (`.obsidian/app.json`,
-   `appearance.json`); apply appearance (body classes, theme, snippets).
-5. Mount the app shell into `document.body`.
-6. Enable internal plugins (they register views and commands).
-7. Restore the workspace layout from `.obsidian/workspace.json`
-   (`workspace-mobile.json` on phones); unknown view types become placeholder
-   leaves until a plugin registers them.
-8. Load and enable community plugins that are listed in
-   `community-plugins.json`.
-9. Mark the layout ready (`workspace.onLayoutReady` callbacks run) and start
-   the metadata index in the background; `metadataCache` fires `resolved` when
-   the first full pass ends.
+The order below is the observed one and plugins depend on it; details and
+evidence are in [compat/plugin-loader.md](compat/plugin-loader.md) §4.
 
-Where [compat/plugin-loader.md](compat/plugin-loader.md) documents a different
-ordering detail than this list, the compat doc wins: plugins depend on the
-observed order.
+1. Install globals and DOM/prototype extensions
+   ([compat/globals-and-dom.md](compat/globals-and-dom.md)), including the
+   legacy `window.CodeMirror` mode registry. Nothing else may run before this.
+2. Create `ServerApi` and `ServerEvents`; start fetching the vault tree and
+   the config files in the background (data only, nothing is published yet).
+3. Construct `App` and publish it as `window.app`. Load the vault config
+   (`app.json` + `appearance.json`) and apply appearance (body classes, theme,
+   snippets). Mount the app shell.
+4. Enable internal plugins (they register views and commands).
+5. Load community plugins listed in `community-plugins.json`, strictly one at
+   a time in list order, awaiting each `onload`. **At this point the vault is
+   still empty and the workspace has no layout**: `vault.getFiles()` is `[]`,
+   `workspace.layoutReady` is false, `rootSplit` is null. Plugins are written
+   for this and defer their work to `workspace.onLayoutReady`.
+6. Populate the vault from the fetched tree, firing `create` for every file.
+7. Start the metadata cache (IndexedDB-backed), then restore the workspace
+   layout from `workspace.json` (`workspace-mobile.json` on phones). Leaves of
+   an unregistered view type stay as placeholders that keep their state.
+8. Fire `layout-ready` and drain `onLayoutReady` callbacks in order. The
+   metadata index continues in the background and fires `resolved` when its
+   first full pass ends.
 
-A failure in any one plugin's `onload` disables that plugin, records the error
-for the settings screen, and never stops the boot.
+A failure in any one plugin's `onload` disables that plugin, rolls back what it
+registered, records the error for the settings screen, and never stops the boot.
 
 ## Data flow
 
@@ -135,6 +146,44 @@ for the settings screen, and never stops the boot.
 - **Settings.** `.obsidian/*.json` files are read and written through the
   adapter with the exact Obsidian shapes ([compat/vault-format.md](compat/vault-format.md)),
   so the same folder opens in Obsidian.
+
+## Decisions from the compatibility study
+
+- **Declared app version: `1.15.1`** (the release that was observed). It is
+  what `apiVersion` / `requireApiVersion` report and what the plugin installer
+  compares `minAppVersion` against.
+- **Plugin code is evaluated the observed way**: the source becomes the body of
+  a `(require, module, exports)` function with a `//# sourceURL=plugin:<id>`
+  trailer; the class is `module.exports.default || module.exports`. `require`
+  returns our module instances for `obsidian`, the `@codemirror/*` and
+  `@lezer/*` ids (deprecated aliases included) and **`undefined`, without
+  throwing, for anything else**. The `obsidian` module object is a plain object
+  with own properties and no `default` key.
+- **Markdown in the editor is a CodeMirror-5-style stream mode named
+  `hypermd`**, run through our own variant of `StreamLanguage` that produces
+  the composite node names and `cm-*` / `HyperMD-*` classes themes and plugins
+  look for ([compat/editor.md](compat/editor.md)). The `@codemirror/language`
+  object handed to plugins is the stock module plus the four extra exports the
+  host adds (`tokenClassNodeProp`, `lineClassNodeProp`,
+  `ignoreSpellcheckToken`, `lineHighlighter`). CodeMirror 5 (the MIT `codemirror`
+  package) is bundled for its mode registry and language modes and is exposed
+  as `window.CodeMirror`, which Templater needs before its `main.js` runs.
+- **One Markdown parser for everything.** `shared/markdown/` holds a DOM-free
+  parser whose top-level blocks are both the reading view's sections and the
+  metadata cache's `sections`. The server-side agent uses the same parser and
+  link resolver.
+- **Per-device state** (restricted-mode switch, base font size, the vault's
+  app id) lives in `localStorage` under the observed key names, never in the
+  vault. The app id is minted once per vault and kept in the server's data dir.
+- **Stylesheets are injected as `<style>` elements with their original text**,
+  in the observed order (base, plugins, theme, snippets), followed by a
+  `css-change` workspace event; Style Settings reads them back from the DOM.
+- **Interface identifiers are part of the contract** even when they contain the
+  reference app's name: the `obsidian` module id, the `.obsidian` config
+  folder, `body.obsidian-app`, `.cm-s-obsidian`, the `obsidian://` scheme. The
+  name is not used for branding anywhere.
+- **Server-side state** that must not be in the vault (agent sessions and
+  snapshots, stored secrets) lives in `HAKDOC_DATA_DIR`.
 
 ## Styling
 

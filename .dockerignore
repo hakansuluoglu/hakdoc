@@ -7,3 +7,5 @@ dist
 design
 test-results
 playwright-report
+.worktrees
+test

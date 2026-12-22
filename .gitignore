@@ -26,3 +26,6 @@ src-tauri/server-dist/
 dist/
 test-results/
 playwright-report/
+
+# Parallel work areas
+.worktrees/

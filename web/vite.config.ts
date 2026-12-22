@@ -10,7 +10,7 @@ export default defineConfig({
   publicDir: path.join(here, 'public'),
   resolve: {
     // Keep in sync with "paths" in web/tsconfig.json.
-    alias: { '@obsidian': path.join(here, 'src/obsidian') },
+    alias: { '@obsidian': path.join(here, 'src/obsidian'), '@shared': path.resolve(here, '../shared') },
   },
   build: {
     outDir: path.resolve(here, '../dist/web'),

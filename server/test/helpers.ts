@@ -23,6 +23,7 @@ export async function startTestServer(overrides: Partial<ServerConfig> = {}): Pr
     host: '127.0.0.1',
     port: 0,
     vaultDir,
+    dataDir: await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hakdoc-data-'))),
     webDir: path.join(vaultDir, '__no_web__'),
     version: 'test',
     followSymlinks: false,

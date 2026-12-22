@@ -9,6 +9,8 @@ export interface ServerConfig {
   port: number;
   /** Absolute path of the vault folder (plain Markdown files plus `.obsidian/`). */
   vaultDir: string;
+  /** Absolute path for server-side state that must not live in the vault (agent sessions, secrets). */
+  dataDir: string;
   /** Absolute path of the built web client. */
   webDir: string;
   version: string;
@@ -38,10 +40,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   const vaultDir = path.resolve(env.HAKDOC_VAULT ?? path.join(os.homedir(), 'Documents', 'hakdoc-vault'));
   fs.mkdirSync(vaultDir, { recursive: true });
+  const dataDir = path.resolve(env.HAKDOC_DATA_DIR ?? path.join(os.homedir(), '.local', 'share', 'hakdoc'));
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   return {
     host: env.HAKDOC_HOST ?? '127.0.0.1',
     port: Number(env.HAKDOC_PORT ?? 14296),
     vaultDir,
+    dataDir,
     webDir: path.resolve(env.HAKDOC_WEB_DIR ?? path.join(root, 'dist', 'web')),
     version,
     followSymlinks: env.HAKDOC_FOLLOW_SYMLINKS === '1',

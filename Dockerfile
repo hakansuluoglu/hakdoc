@@ -9,7 +9,8 @@ FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     HAKDOC_HOST=0.0.0.0 \
     HAKDOC_PORT=14296 \
-    HAKDOC_VAULT=/vault
+    HAKDOC_VAULT=/vault \
+    HAKDOC_DATA_DIR=/data
 WORKDIR /app
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules

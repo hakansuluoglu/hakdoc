@@ -38,8 +38,10 @@ v1'in sorunları ve v2'deki karşılığı:
    değiştirilebilir.
 5. **Disk biçimi Obsidian ile aynı.** Ayarlar `.obsidian/` altında aynı dosya
    adlarıyla durur; aynı klasör gerçek Obsidian ile de açılabilir.
-6. **Temiz uygulama.** Obsidian'ın paketlenmiş kodu, CSS'i, ikonları ve adı repoya
-   girmez. rea ile gözlenen şey davranış ve arayüz sözleşmesidir (yükleyici
+6. **Temiz uygulama.** Obsidian'ın paketlenmiş kodu, CSS'i ve ikonları repoya
+   girmez; adı marka olarak kullanılmaz. Uyumluluğun gerektirdiği arayüz
+   tanımlayıcıları (`obsidian` modül adı, `.obsidian` klasörü, tema sınıf adları)
+   bunun dışındadır. rea ile gözlenen şey davranış ve arayüz sözleşmesidir (yükleyici
    sözleşmesi, global'ler, sınıf adları, CSS değişken adları, dosya biçimleri);
    bunlar kendi kodumuzla yeniden uygulanır. Ham kanıt `.research/` altında,
    git dışında kalır.

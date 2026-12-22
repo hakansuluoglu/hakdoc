@@ -7,6 +7,7 @@
 # Layout on the server (everything under one folder, nothing else is touched):
 #   ~/hakdoc/app/                 source, synced from this checkout
 #   ~/hakdoc/vault/               the vault (never overwritten by a deploy)
+#   ~/hakdoc/data/                server-side state (agent sessions, stored secrets)
 #   ~/hakdoc/.env                 optional secrets (API keys), never synced
 #   ~/hakdoc/docker-compose.yml
 set -euo pipefail
@@ -18,10 +19,10 @@ HTTPS_PORT="${HAKDOC_HTTPS_PORT:-8443}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "→ syncing source to ${SSH_HOST}:~/${REMOTE_DIR}/app"
-ssh "$SSH_HOST" "mkdir -p ~/${REMOTE_DIR}/app ~/${REMOTE_DIR}/vault"
+ssh "$SSH_HOST" "mkdir -p ~/${REMOTE_DIR}/app ~/${REMOTE_DIR}/vault ~/${REMOTE_DIR}/data && chmod 700 ~/${REMOTE_DIR}/data"
 rsync -az --delete \
   --exclude node_modules --exclude dist --exclude .git --exclude .research \
-  --exclude .env --exclude .claude --exclude test-results --exclude playwright-report \
+  --exclude .env --exclude .claude --exclude .worktrees --exclude test-results --exclude playwright-report \
   "$ROOT/" "${SSH_HOST}:${REMOTE_DIR}/app/"
 rsync -az "$ROOT/deploy/docker-compose.yml" "${SSH_HOST}:${REMOTE_DIR}/docker-compose.yml"
 
