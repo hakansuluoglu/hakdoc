@@ -548,10 +548,10 @@ const inlineMath: Construct = {
           effects.consume(code);
           return closeSecond;
         }
-        if (!isBlank(previous)) {
-          effects.consume(code);
-          return afterSingleClose;
-        }
+        // A `$` after a blank cannot close, and it ends the attempt: the opening `$` was literal.
+        if (isBlank(previous)) return nok(code);
+        effects.consume(code);
+        return afterSingleClose;
       }
       previous = code;
       size++;
@@ -569,11 +569,7 @@ const inlineMath: Construct = {
     }
 
     function afterSingleClose(code: Code): State | undefined {
-      if (code !== null && code >= DIGIT_0 && code <= DIGIT_9) {
-        previous = DOLLAR;
-        size++;
-        return content(code);
-      }
+      if (code !== null && code >= DIGIT_0 && code <= DIGIT_9) return nok(code);
       effects.exit('inlineMath');
       return ok(code);
     }

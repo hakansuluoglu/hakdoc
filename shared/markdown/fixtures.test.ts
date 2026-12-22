@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { extractMetadata } from './metadata.ts';
 import { parseMarkdown } from './parse.ts';
+import { LinkResolver, resolveNoteLinks } from './resolver.ts';
 
 const dir = fileURLToPath(new URL('./__fixtures__/', import.meta.url));
 
@@ -103,5 +104,27 @@ describe('extractMetadata matches the observed getFileCache output', () => {
       for (const child of node.title instanceof Array ? node.title : []) check(child);
     };
     check(parseMarkdown(text));
+  });
+});
+
+describe('extraction and resolution together match resolvedLinks / unresolvedLinks', () => {
+  // The capture vault: every fixture note at the root plus the files they link to.
+  const vault = new LinkResolver([
+    ...names.map((name) => name + '.md'),
+    'Target Note.md',
+    'folder/Deep Note.md',
+    'pixel.png',
+    'doc.pdf',
+    'clip.wav',
+    'movie.mp4',
+    'data.csv',
+    'board.canvas',
+  ]);
+
+  it.each(names)('%s', (name) => {
+    const { text, fixture } = load(name);
+    const links = resolveNoteLinks(vault, extractMetadata(text), fixture.path);
+    expect(links.resolved).toStrictEqual(fixture.resolvedLinks);
+    expect(links.unresolved).toStrictEqual(fixture.unresolvedLinks);
   });
 });
