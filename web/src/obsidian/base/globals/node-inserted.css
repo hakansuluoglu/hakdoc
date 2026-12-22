@@ -1,0 +1,18 @@
+/*
+ * Support for HTMLElement.onNodeInserted / onWindowMigrated: an element carrying the marker class
+ * starts this animation whenever it becomes rendered, and the resulting `animationstart` event is
+ * the insertion signal. The animated property is visually inert.
+ */
+@keyframes node-inserted {
+  from {
+    outline-color: #fff;
+  }
+  to {
+    outline-color: #000;
+  }
+}
+
+.node-insert-event {
+  animation-duration: 0.01s;
+  animation-name: node-inserted;
+}
