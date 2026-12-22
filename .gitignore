@@ -21,3 +21,8 @@ src-tauri/server-dist/
 
 # Local reverse-engineering evidence and downloaded third-party plugins (never commit)
 .research/
+
+# Build output and test artifacts
+dist/
+test-results/
+playwright-report/

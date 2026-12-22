@@ -1,0 +1,44 @@
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export interface ServerConfig {
+  /** Interface to bind. Keep it on loopback; HTTPS is terminated by `tailscale serve`. */
+  host: string;
+  port: number;
+  /** Absolute path of the vault folder (plain Markdown files plus `.obsidian/`). */
+  vaultDir: string;
+  /** Absolute path of the built web client. */
+  webDir: string;
+  version: string;
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function findRepoRoot(): string {
+  // Source layout: <root>/server/config.ts. Bundled layout: <root>/dist/server/index.mjs.
+  for (const candidate of [path.resolve(here, '..'), path.resolve(here, '../..')]) {
+    if (fs.existsSync(path.join(candidate, 'package.json'))) return candidate;
+  }
+  return path.resolve(here, '..');
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const root = findRepoRoot();
+  let version = '0.0.0';
+  try {
+    version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  } catch {
+    // Version is informational only.
+  }
+  const vaultDir = path.resolve(env.HAKDOC_VAULT ?? path.join(os.homedir(), 'Documents', 'hakdoc-vault'));
+  fs.mkdirSync(vaultDir, { recursive: true });
+  return {
+    host: env.HAKDOC_HOST ?? '127.0.0.1',
+    port: Number(env.HAKDOC_PORT ?? 14296),
+    vaultDir,
+    webDir: path.resolve(env.HAKDOC_WEB_DIR ?? path.join(root, 'dist', 'web')),
+    version,
+  };
+}

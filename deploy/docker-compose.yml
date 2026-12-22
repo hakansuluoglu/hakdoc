@@ -1,0 +1,21 @@
+# HakDoc on the home server. Additive by design: its own compose project, one
+# loopback-only port, and no shared networks with anything else on the host.
+name: hakdoc
+
+services:
+  hakdoc:
+    build:
+      context: ./app
+    image: hakdoc:local
+    container_name: hakdoc
+    restart: unless-stopped
+    # The container runs as this uid:gid so files in the vault stay owned by the host user.
+    user: "${HAKDOC_UID:-1000}:${HAKDOC_GID:-1000}"
+    env_file:
+      - path: ./.env
+        required: false
+    ports:
+      # Loopback only. `tailscale serve` terminates HTTPS and is the only way in.
+      - "127.0.0.1:${HAKDOC_PORT:-14296}:14296"
+    volumes:
+      - ./vault:/vault
