@@ -196,12 +196,10 @@ const compileExtension: CompileExtension = {
         return;
       }
       if (this.data.setextHeadingSlurpLineEnding) return;
-      if (context.type === 'fragment') {
-        this.config.enter.data!.call(this, token);
-        this.config.exit.data!.call(this, token);
-        return;
-      }
-      if (this.config.canContainEols.includes(context.type)) {
+      // A fragment is either link text (its nodes are kept) or a buffer that
+      // is flattened to a string (code, HTML, image alt); the node's value
+      // serves both.
+      if (context.type === 'fragment' || this.config.canContainEols.includes(context.type)) {
         open(this, { type: 'eol', value: '\n' }, token);
         this.exit(token);
       }
@@ -242,9 +240,14 @@ function options(tables: boolean): Options {
 }
 
 const WITH_TABLES = options(true);
-// The table construct scans every paragraph's first line a second time; a
-// note without a single pipe cannot contain a table.
+// The table construct scans every paragraph's first line a second time, so
+// it is left out for notes that cannot contain a table: a delimiter row needs
+// a pipe or, in the pipe-less one-column form, a colon next to a dash.
 const WITHOUT_TABLES = options(false);
+
+function mayHaveTable(text: string): boolean {
+  return text.includes('|') || text.includes(':-') || text.includes('-:');
+}
 
 // ------------------------------------------------------------- finishing ---
 
@@ -606,7 +609,7 @@ function finish(root: WorkNode, text: string, shift: number): void {
 export function parseMarkdown(text: string): MarkdownTree {
   // The tokeniser skips a byte-order mark without counting it.
   const shift = text.charCodeAt(0) === 0xfeff ? 1 : 0;
-  const root = fromMarkdown(text, text.includes('|') ? WITH_TABLES : WITHOUT_TABLES) as unknown as WorkNode;
+  const root = fromMarkdown(text, mayHaveTable(text) ? WITH_TABLES : WITHOUT_TABLES) as unknown as WorkNode;
   finish(root, text, shift);
   return root as unknown as MarkdownTree;
 }

@@ -634,6 +634,26 @@ describe('blocks', () => {
     expect(types('a | b\n--- | ---\nx | y')).toStrictEqual(['table']);
   });
 
+  it('parses the same with and without other table-like text in the note', () => {
+    // The table construct is only switched on when a table is possible; the result must not depend on that.
+    expect(types('a\n:-:')).toStrictEqual(['table']);
+    expect(types('a\n--:\n\ntext')).toStrictEqual(['table', 'paragraph']);
+    for (const text of ['Title\n---\n\npara\n- item', 'a\n-\n\nb']) {
+      expect(types(text + '\n\n| x |\n|---|').slice(0, -1), text).toStrictEqual(types(text));
+    }
+  });
+
+  it('keeps soft breaks separate inside link text and normalises line endings in literal values', () => {
+    expect(inline('[a\nb](x.md)')).toStrictEqual([
+      'link{"title":null,"url":"x.md"}(text{"value":"a"} text{"value":"\\n"} text{"value":"b"})',
+    ]);
+    expect(blocks('```\r\na\r\nb\r\n```\r\n\r\n<div>\r\nx\r\n</div>')).toStrictEqual([
+      'code{"lang":null,"meta":null,"value":"a\\nb"}',
+      'html{"value":"<div>\\nx\\n</div>"}',
+    ]);
+    expect(inline('![a\nb](x.png)')).toStrictEqual(['image{"title":null,"url":"x.png","alt":"a\\nb"}']);
+  });
+
   it('follows CommonMark for HTML blocks', () => {
     expect(types('<div>x</div>\n\ninline <b>x</b>\n\n<img src="p.png">\n\n<!-- c -->\n\n<br>')).toStrictEqual([
       'html',

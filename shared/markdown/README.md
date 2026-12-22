@@ -49,7 +49,8 @@ Differences from stock mdast that a renderer must know:
   CRLF sources). Every other text node therefore lies on one line. A hard break
   is a `break` node, as usual.
 - `text` values have escapes and character references resolved, as in mdast.
-  `code`, `math` and `html` values keep the source's line endings.
+  Line endings inside `code`, `math`, `html` and `inlineCode` values and in an
+  image's `alt` are always `\n`; only `yaml.value` is the verbatim source.
 - `listItem.checked` is `null` for a non-task; for a task the marker `[c] ` is
   removed from the text and `listItem.task` holds the character as written.
 - Inline code in a table cell keeps the backslash of `\|` (observed behaviour).
@@ -124,9 +125,9 @@ next to each note; `resolvedLinks` / `unresolvedLinks` are checked too, through
 frontmatter ones first; the captures have them last, after `v`, and that is the
 order used here.
 
-`node shared/markdown/benchmark.run.ts` prints the throughput (the benchmark
-test runs it in a fresh process, because the test runner loads the tokeniser's
-slower development build).
+`benchmark.test.ts` prints the throughput of `parseMarkdown` and
+`extractMetadata`. It measures in a fresh Node process, because the test
+runner loads the tokeniser's slower development build.
 
 ## Links
 
@@ -149,6 +150,15 @@ before and after the rename and the map of renamed paths. A reference changes
 only when it now resolves to nothing or its candidate list differs. Links into
 the same note (`[[#Heading]]`) are never rewritten. Frontmatter links are
 rewritten where they are a quoted YAML value.
+
+## Running in a Web Worker
+
+The code itself never touches the DOM, but one transitive dependency does in
+browser bundles: `decode-named-character-reference` ships a `browser` entry
+that decodes entities through `document.createElement`. That is fine on the
+main thread and fails in a worker. A bundle that runs the parser in a worker
+must resolve that package to its plain entry (`index.js`), for example with a
+`resolve.alias` in the Vite config or the `worker` export condition.
 
 ## Dependencies
 
