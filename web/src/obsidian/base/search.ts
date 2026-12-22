@@ -9,7 +9,17 @@ import type * as O from 'obsidian';
  * `sortSearchResults` orders best first. Scores of different queries are not comparable.
  *
  * Comparison is case-insensitive and ignores diacritics ("ogrenci" finds "Öğrenci", "sinif" finds
- * "sınıf"); a character that matches exactly gets a small bonus so the exact spelling still wins.
+ * "sınıf"); a character that is spelled as it was typed gets a small bonus so the exact spelling
+ * still wins. "Spelled as typed" means the same letter with the same diacritics, and the same case
+ * when the query character is a capital. A lower-case query character states no case (queries are
+ * typed in lower case, file names start with capitals), so "not" finds "Not" and "not" equally
+ * exact and the shorter name wins; `ı` counts `I` as its capital and `i` counts both `I` and `İ`.
+ *
+ * Text is matched by character, not by code unit: a letter followed by combining marks ("ö" stored
+ * as "o" + U+0308, which is how macOS hands over file names created in Finder) is one character,
+ * equal to its composed form in the query and in the text. Scores do not depend on which of the
+ * two forms a text is stored in. Reported ranges are offsets into the text as given, and a range
+ * always takes a letter's combining marks along.
  *
  * Fuzzy search (`prepareFuzzySearch`)
  *   The query is split at whitespace. Every word must match (in any order); a word matches when
@@ -20,7 +30,7 @@ import type * as O from 'obsidian';
  *     +0.90  at the very start of the text or right after a path separator (`/`, `\`)
  *     +0.80  at the start of a word (after space, `-`, `_`, `.`, `,` and similar punctuation)
  *     +0.70  at a camelCase hump or where a digit run starts
- *     +0.05  when the character is identical (same case, same diacritics)
+ *     +0.05  when the character is spelled as typed (see above)
  *     -0.005 per text character before the first match (leading gap)
  *     -0.02  per text character skipped between two matches (inner gap)
  *     -0.005 per text character after the last match (trailing gap)
@@ -90,6 +100,74 @@ function fold(text: string): string {
   return out;
 }
 
+const HAS_MARK = /\p{M}/u;
+const markCache = new Map<string, boolean>();
+
+/** Whether the code unit is a combining mark, which belongs to the character before it. */
+function isMark(unit: string): boolean {
+  // Nothing below U+0300 is a mark; this keeps the common case off the cache.
+  if (unit.charCodeAt(0) < 0x300) return false;
+  let mark = markCache.get(unit);
+  if (mark === undefined) {
+    mark = COMBINING_MARKS.test(unit);
+    markCache.set(unit, mark);
+  }
+  return mark;
+}
+
+/**
+ * A text split into characters for matching. A character is one UTF-16 code unit together with the
+ * combining marks that follow it; every index below is a character index.
+ */
+interface Prepared {
+  /** Case- and diacritic-insensitive form: one code unit per character. */
+  folded: string;
+  /** The characters without their combining marks, in the case they were written in. */
+  bases: string;
+  /** The characters as written; one with combining marks is composed (NFC) so both storage forms compare equal. */
+  spelled: ArrayLike<string>;
+  /** Where each character starts in the text, then the text's length; `null` when every character is one code unit. */
+  offsets: Int32Array | null;
+}
+
+function prepare(text: string): Prepared {
+  if (!HAS_MARK.test(text)) return { folded: fold(text), bases: text, spelled: text, offsets: null };
+  let bases = '';
+  const spelled: string[] = [];
+  const offsets: number[] = [];
+  let start = 0;
+  while (start < text.length) {
+    // A mark with nothing before it (at the very start) stands as a character of its own.
+    let end = start + 1;
+    while (end < text.length && isMark(text.charAt(end))) end++;
+    bases += text.charAt(start);
+    spelled.push(end - start === 1 ? text.charAt(start) : text.slice(start, end).normalize('NFC'));
+    offsets.push(start);
+    start = end;
+  }
+  offsets.push(text.length);
+  return { folded: fold(bases), bases, spelled, offsets: Int32Array.from(offsets) };
+}
+
+/** Character ranges to offsets into the text as it was given. */
+function toTextOffsets(ranges: O.SearchMatches, offsets: Int32Array | null): O.SearchMatches {
+  if (!offsets) return ranges;
+  return ranges.map(([start, end]): O.SearchMatchPart => [offsets[start] ?? 0, offsets[end] ?? 0]);
+}
+
+/**
+ * Whether the text character is spelled the way the query character was typed: identical, or the
+ * capital of a lower-case query character (which states no case). Turkish pairs the letters as
+ * i/İ and ı/I; `I` also stays the capital of `i`, as everywhere else.
+ */
+function spelledAsTyped(typed: string, written: string): boolean {
+  if (typed === written) return true;
+  if (written === 'I') return typed === 'i' || typed === 'ı';
+  if (written === 'İ') return typed === 'i';
+  // Never true for a capital `typed`: lower-casing cannot produce a capital.
+  return written.toLowerCase() === typed;
+}
+
 function splitWords(query: string): string[] {
   return query.split(/\s+/).filter((word) => word.length > 0);
 }
@@ -140,16 +218,26 @@ function isSubsequence(word: string, text: string): boolean {
   return true;
 }
 
-function charScore(rawWord: string, text: string, i: number, j: number, bonuses: Float64Array): number {
-  const exact = rawWord.charAt(i) === text.charAt(j) ? BONUS_EXACT : 0;
+function charScore(typed: ArrayLike<string>, written: ArrayLike<string>, i: number, j: number, bonuses: Float64Array): number {
+  const exact = spelledAsTyped(typed[i] as string, written[j] as string) ? BONUS_EXACT : 0;
   return SCORE_MATCH + (bonuses[j] ?? 0) + exact;
 }
 
-function fuzzyWord(word: string, rawWord: string, text: string, folded: string, bonuses: Float64Array): WordMatch | null {
+/**
+ * Best alignment of one query word in a text. `word` and `folded` are the folded forms that are
+ * compared, `typed` and `written` the same characters as spelled. All indices are character indices.
+ */
+function fuzzyWord(
+  word: string,
+  typed: ArrayLike<string>,
+  written: ArrayLike<string>,
+  folded: string,
+  bonuses: Float64Array,
+): WordMatch | null {
   const m = word.length;
   const n = folded.length;
   if (m > n || !isSubsequence(word, folded)) return null;
-  if (m * n > MAX_DP_CELLS) return greedyWord(word, rawWord, text, folded, bonuses);
+  if (m * n > MAX_DP_CELLS) return greedyWord(word, typed, written, folded, bonuses);
 
   // D[i][j]: best score of aligning word[0..i] with word[i] matched exactly at text[j].
   // M[i][j]: best score of aligning word[0..i] within text[0..j].
@@ -169,7 +257,7 @@ function fuzzyWord(word: string, rawWord: string, text: string, folded: string, 
     for (let j = 0; j < n; j++) {
       let here = NONE;
       if (folded.charAt(j) === ch) {
-        const own = charScore(rawWord, text, i, j, bonuses);
+        const own = charScore(typed, written, i, j, bonuses);
         if (i === 0) {
           here = own - j * GAP_LEADING;
         } else if (j > 0) {
@@ -212,13 +300,19 @@ function fuzzyWord(word: string, rawWord: string, text: string, folded: string, 
 }
 
 /** Linear-time stand-in for very long texts: first possible position for each character. */
-function greedyWord(word: string, rawWord: string, text: string, folded: string, bonuses: Float64Array): WordMatch {
+function greedyWord(
+  word: string,
+  typed: ArrayLike<string>,
+  written: ArrayLike<string>,
+  folded: string,
+  bonuses: Float64Array,
+): WordMatch {
   const positions: number[] = [];
   let score = 0;
   let from = 0;
   for (let i = 0; i < word.length; i++) {
     const at = folded.indexOf(word.charAt(i), from);
-    score += charScore(rawWord, text, i, at, bonuses);
+    score += charScore(typed, written, i, at, bonuses);
     if (i === 0) score -= at * GAP_LEADING;
     else if (at === from) score += BONUS_CONSECUTIVE;
     else score -= (at - from) * GAP_INNER;
@@ -248,33 +342,30 @@ function computeBonuses(text: string): Float64Array {
 }
 
 export function prepareFuzzySearch(query: string): (text: string) => O.SearchResult | null {
-  const rawWords = splitWords(String(query ?? ''));
-  const words = rawWords.map(fold);
+  const words = splitWords(String(query ?? '')).map(prepare);
 
   return (text: string): O.SearchResult | null => {
     if (words.length === 0) return { score: 0, matches: [] };
-    text = String(text ?? '');
-    const folded = fold(text);
-    const bonuses = computeBonuses(text);
+    const { folded, bases, spelled, offsets } = prepare(String(text ?? ''));
+    const bonuses = computeBonuses(bases);
     let score = 0;
     const ranges: O.SearchMatchPart[] = [];
-    for (let w = 0; w < words.length; w++) {
-      const match = fuzzyWord(words[w] as string, rawWords[w] as string, text, folded, bonuses);
+    for (const word of words) {
+      const match = fuzzyWord(word.folded, word.spelled, spelled, folded, bonuses);
       if (!match) return null;
       score += match.score;
       for (const position of match.positions) ranges.push([position, position + 1]);
     }
-    return { score, matches: mergeRanges(ranges) };
+    return { score, matches: toTextOffsets(mergeRanges(ranges), offsets) };
   };
 }
 
 export function prepareSimpleSearch(query: string): (text: string) => O.SearchResult | null {
-  const words = splitWords(String(query ?? '')).map(fold);
+  const words = splitWords(String(query ?? '')).map((word) => prepare(word).folded);
 
   return (text: string): O.SearchResult | null => {
     if (words.length === 0) return { score: 0, matches: [] };
-    text = String(text ?? '');
-    const folded = fold(text);
+    const { folded, bases, offsets } = prepare(String(text ?? ''));
     let score = 0;
     const ranges: O.SearchMatchPart[] = [];
     for (const word of words) {
@@ -283,7 +374,7 @@ export function prepareSimpleSearch(query: string): (text: string) => O.SearchRe
       let bonus = 0;
       while (at !== -1) {
         ranges.push([at, at + word.length]);
-        bonus = Math.max(bonus, startBonus(text, at));
+        bonus = Math.max(bonus, startBonus(bases, at));
         at = folded.indexOf(word, at + word.length);
       }
       score += word.length * SCORE_MATCH + bonus;
@@ -291,8 +382,8 @@ export function prepareSimpleSearch(query: string): (text: string) => O.SearchRe
     const matches = mergeRanges(ranges);
     let covered = 0;
     for (const [start, end] of matches) covered += end - start;
-    score -= (text.length - covered) * GAP_TRAILING;
-    return { score, matches };
+    score -= (folded.length - covered) * GAP_TRAILING;
+    return { score, matches: toTextOffsets(matches, offsets) };
   };
 }
 

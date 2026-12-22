@@ -148,7 +148,10 @@ describe('prepareFuzzySearch — scoring model', () => {
   const scoreOf = (query: string, text: string, positions: number[]): number => {
     let total = 0;
     positions.forEach((j, i) => {
-      total += 1 + bonusAt(text, j) + (query.charAt(i) === text.charAt(j) ? 0.05 : 0);
+      // Spelled as typed: identical, or the capital of a lower-case query character.
+      const typed = query.charAt(i);
+      const written = text.charAt(j);
+      total += 1 + bonusAt(text, j) + (typed === written || written.toLowerCase() === typed ? 0.05 : 0);
       const prev = positions[i - 1];
       if (prev === undefined) total -= j * 0.005;
       else if (j === prev + 1) total += 1;
