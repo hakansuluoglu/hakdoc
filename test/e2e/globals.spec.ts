@@ -689,6 +689,15 @@ test.describe('second realm (§2, §13)', () => {
       const event = new fw.MouseEvent('click', { view: fw });
       out.frameEvent = [event.win === fw, event.doc === fw.document, event.instanceOf(MouseEvent), event instanceof MouseEvent];
 
+      // isActiveElement walks up through the enclosing iframe to the window that is `activeWindow`.
+      const input = createEl('input'); fw.document.body.appendChild(input); const idle = createEl('input'); fw.document.body.appendChild(idle);
+      input.focus();
+      out.activeInFrame = [fw.document.activeElement === input, document.activeElement === frame, input.isActiveElement(), idle.isActiveElement()];
+      // Once focus moves to the main document, the element in the frame is no longer the active one.
+      const outside = document.body.createEl('input'); outside.focus();
+      out.activeAfterLeaving = [input.isActiveElement(), outside.isActiveElement()];
+      outside.remove();
+
       // onWindowMigrated needs the node-inserted rule in the destination document too.
       const style = fw.document.head.appendChild(fw.document.createElement('style'));
       style.textContent = '@keyframes node-inserted{from{outline-color:#fff}to{outline-color:#000}}.node-insert-event{animation-duration:.01s;animation-name:node-inserted}';
@@ -709,6 +718,8 @@ test.describe('second realm (§2, §13)', () => {
       foreign: [true, true, false, true],
       delegation: true,
       frameEvent: [true, true, true, false],
+      activeInFrame: [true, true, true, false],
+      activeAfterLeaving: [false, true],
       migrated: ['frame', 'main'],
     });
   });

@@ -30,6 +30,14 @@ describe('normalizePath', () => {
     expect(normalizePath(input)).toBe(expected);
   });
 
+  it('replaces both kinds of non-breaking space (written as escapes so the test cannot hide them)', () => {
+    expect(normalizePath('foo\u00A0bar')).toBe('foo\u0020bar');
+    expect(normalizePath('foo\u202Fbar')).toBe('foo\u0020bar');
+    expect(normalizePath('a\u00A0\u202F/b')).toBe('a\u0020\u0020/b');
+    // Other Unicode spaces are left alone.
+    expect(normalizePath('a\u2009b')).toBe('a\u2009b');
+  });
+
   it('applies Unicode NFC', () => {
     const nfd = 'über/café.md';
     expect(normalizePath(nfd)).toBe('über/café.md');
