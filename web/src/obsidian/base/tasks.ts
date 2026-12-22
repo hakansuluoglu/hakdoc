@@ -1,18 +1,25 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
 import type * as O from 'obsidian';
-import { notImplemented } from '../not-implemented';
 
 export class Tasks implements O.Tasks {
+  private promises: Array<Promise<unknown>>;
+
+  constructor() {
+    this.promises = [];
+  }
+
   add(callback: () => Promise<any>): void {
-    throw notImplemented('Tasks.add');
+    this.addPromise(callback());
   }
+
   addPromise(promise: Promise<any>): void {
-    throw notImplemented('Tasks.addPromise');
+    this.promises.push(promise);
   }
+
   isEmpty(): boolean {
-    throw notImplemented('Tasks.isEmpty');
+    return this.promises.length === 0;
   }
+
   promise(): Promise<any> {
-    throw notImplemented('Tasks.promise');
+    return Promise.all(this.promises);
   }
 }
