@@ -454,7 +454,7 @@ export interface MarkdownEmbed extends ComponentInternal, MarkdownEditorOwner {
   state: Record<string, unknown>;
   /** Own property [ED §3.6]. */
   hoverPopover: O.HoverPopover | null;
-  /** Default `false`; `showEditor` is a no-op unless it is `true` [ED §3.6]. */
+  /** Default `false`; `showEditor` is a no-op unless it is `true` [ED §3.6]. LOAD PATH (Kanban sets it). */
   editable: boolean;
   /** Current text of the embedded note [ED §3.6]. */
   text: string;
@@ -464,7 +464,7 @@ export interface MarkdownEmbed extends ComponentInternal, MarkdownEditorOwner {
   editorEl: HTMLElement;
   /** The display side; shape not observed [ED §3.6]. */
   previewMode: unknown;
-  /** `null` until `showEditor` [ED §3.6]. */
+  /** `null` until `showEditor` [ED §3.6]. LOAD PATH (Kanban takes the class two prototype steps up from it). */
   editMode: MarkdownEditorComponent | null;
   /** `editMode?.editor` [ED §3.6]. */
   readonly editor: O.Editor | undefined;
@@ -472,7 +472,7 @@ export interface MarkdownEmbed extends ComponentInternal, MarkdownEditorOwner {
   readonly path: string;
   /** Observed by name only [ED §3.6]. */
   readonly scroll: number;
-  /** Creates `editMode` if absent and calls `editMode.set(text, true)` [ED §3.6]. */
+  /** Creates `editMode` if absent and calls `editMode.set(text, true)` [ED §3.6]. LOAD PATH (Kanban). */
   showEditor(coords?: unknown): void;
   /** Back to the display side, optionally saving first [ED §3.6]. */
   showPreview(save?: boolean): void;

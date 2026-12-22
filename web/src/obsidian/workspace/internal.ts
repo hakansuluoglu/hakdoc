@@ -135,7 +135,7 @@ export interface RibbonItem {
 export interface WorkspaceRibbonInternal extends O.WorkspaceRibbon {
   /** In ribbon order; entries of removed actions stay [PL §5.3]. */
   items: RibbonItem[];
-  /** `div.workspace-ribbon.side-dock-ribbon.mod-primary` (right ribbon: `.mod-secondary`, empty) [PL §6.11]. */
+  /** Observed on desktop: `div.workspace-ribbon.side-dock-ribbon.mod-primary`; on the mobile profile the strip is `div.side-dock-ribbon.mod-primary.workspace-drawer-ribbon` inside the left drawer [PL §6.11, DC §9]. */
   containerEl: HTMLElement;
   /** `div.side-dock-actions` [PL §6.11]. */
   ribbonItemsEl: HTMLElement;
@@ -357,8 +357,9 @@ export interface WorkspaceParts {
 
 /**
  * `new Workspace(app, parts)`. Runs after the vault config is loaded, so it may read
- * `app.vault.getConfig`; it creates both ribbons inside `containerEl`, `protocolHandler`, an empty
- * `editorExtensions`, the callback queue, and leaves the four splits `null`.
+ * `app.vault.getConfig`; it creates both ribbons (usable at once, placed in the drawer when the layout
+ * loads), `protocolHandler`, an empty `editorExtensions`, the callback queue, and leaves the four
+ * splits `null`.
  */
 export type WorkspaceConstructor = new (app: AppInternal, parts: WorkspaceParts) => WorkspaceInternal & WorkspaceBoot;
 

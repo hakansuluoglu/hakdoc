@@ -34,7 +34,7 @@ export interface SuggestChooser<T> {
  * LOAD PATH (Kanban constructs two suggests in `onload`).
  */
 export interface PopoverSuggestInternal<T> extends O.PopoverSuggest<T> {
-  /** `div.suggestion-container`, appended to `body` while open [DC §7.3]. */
+  /** `div.suggestion-container`, appended to `body` while open [DC §7.3]. LOAD PATH (Kanban adds a class to it in its suggest's constructor). */
   suggestEl: HTMLElement;
   /** `div.suggestion` inside `suggestEl` [ED §4.3]. */
   suggestInnerEl: HTMLElement;

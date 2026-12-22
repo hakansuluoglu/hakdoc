@@ -103,7 +103,7 @@ export type EmbedCreator = (context: EmbedContext, file: O.TFile | null, subpath
 
 /** `app.embedRegistry` [PL §6.7]. LOAD PATH (Kanban reads `embedByExtension.md` in `onload`). */
 export interface EmbedRegistry {
-  /** Extension without dot → creator [PL §6.7]. */
+  /** Extension without dot → creator [PL §6.7]. LOAD PATH (Kanban calls `embedByExtension.md(…)` in `onload`). */
   embedByExtension: Record<string, EmbedCreator>;
   /** Throws on a duplicate extension [PL §6.7]. */
   registerExtension(extension: string, creator: EmbedCreator): void;
@@ -152,6 +152,10 @@ export interface MarkdownPreviewViewInternal extends O.MarkdownPreviewView, Mark
   containerEl: HTMLElement;
   /** 16 hex digits, constant for the instance; `ctx.docId` of every processor call of this view [MD §5.2]. */
   docId: string;
+  /** The prepended level-0 section `div.mod-header.mod-ui`, created empty; the owner puts the inline title and the properties editor into it. Our contract [MD §3, DC §5]. */
+  headerEl: HTMLElement;
+  /** The appended level-0 section `div.mod-footer.mod-ui`, created empty; in-document backlinks go here. Our contract [MD §3, DC §5]. */
+  footerEl: HTMLElement;
   /** Drops every section and unloads all render children [MD §5.2]. */
   clear(): void;
 }

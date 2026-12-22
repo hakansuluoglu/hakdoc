@@ -128,7 +128,7 @@ export interface MetadataTypeManager extends O.Events {
   /** Widget id → widget [PL §6.8]. */
   registeredTypeWidgets: Record<string, PropertyTypeWidget>;
 
-  /** Returns `properties`; Tasks reads `[name]?.type` on the result [PL §6.8, PS §3.5]. */
+  /** Returns `properties`; Tasks reads `[name]?.type` on the result [PL §6.8, PS §3.5]. LOAD PATH (Tasks, inside a try/catch). */
   getAllProperties(): Record<string, PropertyInfo>;
   /** Info for one key [PL §6.8]. */
   getPropertyInfo(name: string): PropertyInfo | undefined;
@@ -138,7 +138,7 @@ export interface MetadataTypeManager extends O.Events {
   getWidget(type: string): PropertyTypeWidget | undefined;
   /** `{expected, inferred}` widgets for a property and a sample value [PL §6.8]. */
   getTypeInfo(name: string, value: unknown): { expected: PropertyTypeWidget; inferred: PropertyTypeWidget };
-  /** Assigns a widget id, saves `types.json`, fires `changed` [PL §6.8]. */
+  /** Assigns a widget id, saves `types.json`, fires `changed` [PL §6.8]. LOAD PATH (Tasks, inside a try/catch). */
   setType(name: string, type: string): void | Promise<void>;
   /** Removes the assignment, saves, fires `changed` [PL §6.8]. */
   unsetType(name: string): void | Promise<void>;

@@ -108,7 +108,7 @@ export interface EventsOn<M> {
 
 /** What `Events.on` really returns; `Component.registerEvent(ref)` registers `ref.e.offref(ref)` [PL §5.1]. LOAD PATH (`registerEvent`: five plugins). */
 export interface EventRefInternal extends O.EventRef {
-  /** The `Events` object it was registered on [PL §5.1]. */
+  /** The `Events` object it was registered on [PL §5.1]. LOAD PATH (`Component.registerEvent` calls `ref.e.offref(ref)`: five plugins). */
   e: O.Events;
   /** Event name [PL §5.1]. */
   name: string;
@@ -147,7 +147,7 @@ export interface KeymapEventHandlerInternal extends O.KeymapEventHandler {
 
 /** `Scope` beyond the typings; `app.scope` is the root one [PL §6.12]. */
 export interface ScopeInternal extends O.Scope {
-  /** Registered handlers in order [PL §6.12]. */
+  /** Registered handlers in order [PL §6.12]. LOAD PATH (Kanban's suggest constructor unregisters every entry of `this.scope.keys`; plugins: call site). */
   keys: KeymapEventHandlerInternal[];
   /** Constructor argument [PL §6.12]. */
   parent: O.Scope | undefined;

@@ -535,7 +535,7 @@ export interface CliHandlerEntry {
 export interface AppCli {
   /** Command id → entry [PL §6.9]. */
   handlers: Map<string, CliHandlerEntry>;
-  /** Throws `Command "<cmd>" is already registered as a handler.` on a duplicate id [PL §6.9]. */
+  /** Throws `Command "<cmd>" is already registered as a handler.` on a duplicate id [PL §6.9]. LOAD PATH (`Plugin.registerCliHandler`: Templater). */
   registerHandler(cmd: string, description: string, flags: O.CliFlags | null, handler: O.CliHandler): void;
   /** Deletes the entry when no handler is given or the stored handler is the same function [PL §6.9]. */
   unregisterHandler(cmd: string, handler?: O.CliHandler): void;
