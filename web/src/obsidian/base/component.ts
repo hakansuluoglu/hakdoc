@@ -1,39 +1,100 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
 import type * as O from 'obsidian';
-import { notImplemented } from '../not-implemented';
+import type { EventRefInternal } from './events';
 
 export class Component implements O.Component {
-  load(): void {
-    throw notImplemented('Component.load');
+  /** Read by plugins (`if (this._loaded)`); cleared before any unload work starts. */
+  _loaded: boolean;
+  /** Cleanup callbacks, run last-registered-first on unload. */
+  _events: Array<() => unknown>;
+  /** Child components, unloaded last-added-first. */
+  _children: Component[];
+
+  constructor() {
+    this._loaded = false;
+    this._events = [];
+    this._children = [];
   }
-  onload(): void {
-    throw notImplemented('Component.onload');
+
+  /**
+   * Typed `void` upstream, but when `onload` or a child's `load` returns something truthy the result
+   * is a promise for all of them, which is what lets callers await an async `onload`.
+   */
+  load(): void | Promise<unknown> {
+    if (this._loaded) return;
+    this._loaded = true;
+    const pending: unknown[] = [];
+    const own = this.onload() as unknown;
+    if (own) pending.push(own);
+    for (const child of this._children.slice()) {
+      const result = child.load() as unknown;
+      if (result) pending.push(result);
+    }
+    if (pending.length > 0) return Promise.all(pending);
   }
+
+  onload(): void {}
+
   unload(): void {
-    throw notImplemented('Component.unload');
+    if (!this._loaded) return;
+    this._loaded = false;
+    let child: Component | undefined;
+    while ((child = this._children.pop())) guarded(() => child!.unload());
+    let cleanup: (() => unknown) | undefined;
+    while ((cleanup = this._events.pop())) guarded(cleanup);
+    this.onunload();
   }
-  onunload(): void {
-    throw notImplemented('Component.onunload');
-  }
+
+  onunload(): void {}
+
   addChild<T extends O.Component>(component: T): T {
-    throw notImplemented('Component.addChild');
+    this._children.push(component as unknown as Component);
+    if (this._loaded) component.load();
+    return component;
   }
+
   removeChild<T extends O.Component>(component: T): T {
-    throw notImplemented('Component.removeChild');
+    const index = this._children.indexOf(component as unknown as Component);
+    if (index !== -1) {
+      this._children.splice(index, 1);
+      component.unload();
+    }
+    return component;
   }
+
   register(cb: () => any): void {
-    throw notImplemented('Component.register');
+    this._events.push(cb);
   }
+
   registerEvent(eventRef: O.EventRef): void {
-    throw notImplemented('Component.registerEvent');
+    const ref = eventRef as EventRefInternal;
+    this.register(() => ref.e.offref(ref));
   }
+
   registerDomEvent<K extends keyof WindowEventMap>(el: Window, type: K, callback: (this: HTMLElement, ev: WindowEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
   registerDomEvent<K extends keyof DocumentEventMap>(el: Document, type: K, callback: (this: HTMLElement, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
   registerDomEvent<K extends keyof HTMLElementEventMap>(el: HTMLElement, type: K, callback: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
-  registerDomEvent(...args: any[]): any {
-    throw notImplemented('Component.registerDomEvent');
+  registerDomEvent(el: EventTarget, type: string, callback: EventListener, options?: boolean | AddEventListenerOptions): void {
+    el.addEventListener(type, callback, options);
+    this.register(() => el.removeEventListener(type, callback, options));
   }
+
+  /** Not in the typings: unregisters a `Scope.register` handler on unload (plugin-loader §5.1). */
+  registerScopeEvent(handler: O.KeymapEventHandler): void {
+    this.register(() => handler.scope.unregister(handler));
+  }
+
   registerInterval(id: number): number {
-    throw notImplemented('Component.registerInterval');
+    this.register(() => clearInterval(id));
+    return id;
+  }
+}
+
+// Deliberate deviation (plugin-loader §8): upstream lets a throwing cleanup abort the rest of the
+// unload, which leaks every listener registered before it. We log and carry on, still strictly LIFO.
+function guarded(step: () => unknown): void {
+  try {
+    step();
+  } catch (error) {
+    console.error(error);
   }
 }
