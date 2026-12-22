@@ -188,4 +188,55 @@ describe('Component', () => {
     c.unload();
     expect(unregister).toHaveBeenCalledWith(handler);
   });
+
+  it('a child added during onload is loaded right there, once (plugin-loader §5.2)', () => {
+    const log: string[] = [];
+    class Parent extends Component {
+      override onload(): void {
+        log.push('parent start');
+        this.addChild(new Probe(log, 'child'));
+        log.push('parent end');
+      }
+    }
+    new Parent().load();
+    // Loaded at addChild because _loaded is already set; the pass over the children afterwards is a no-op.
+    expect(log).toEqual(['parent start', 'load child', 'parent end']);
+  });
+
+  it('a throwing child does not disturb the order: remaining children LIFO, then the callbacks, then onunload', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log: string[] = [];
+    class Bad extends Component {
+      override onunload(): void {
+        log.push('unload bad');
+        throw new Error('bad child');
+      }
+    }
+    const parent = new Probe(log, 'parent');
+    parent.load();
+    parent.addChild(new Probe(log, 'a'));
+    parent.addChild(new Bad());
+    parent.addChild(new Probe(log, 'c'));
+    parent.register(() => log.push('cb'));
+    log.length = 0;
+    parent.unload();
+    expect(log).toEqual(['unload c', 'unload bad', 'unload a', 'cb', 'unload parent']);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a cleanup that was registered while unloading, and can be loaded again afterwards', () => {
+    const log: string[] = [];
+    const c = new Probe(log, 'c');
+    c.load();
+    c.register(() => {
+      log.push('first');
+      c.register(() => log.push('late'));
+    });
+    c.unload();
+    expect(log).toEqual(['load c', 'first', 'late', 'unload c']);
+    expect(c._events).toEqual([]);
+    c.load();
+    expect(c._loaded).toBe(true);
+    expect(log.slice(-1)).toEqual(['load c']);
+  });
 });
