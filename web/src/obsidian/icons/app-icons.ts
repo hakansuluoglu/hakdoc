@@ -35,7 +35,7 @@ export const APP_ICONS: Readonly<Record<string, AppIcon>> = {
     body: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M5 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   },
   // The fold arrow of every tree and heading. Points down (expanded); CSS rotates it when collapsed.
-  'right-triangle': { body: '<path d="M3 8l9 9 9-9"/>' },
+  'right-triangle': { lucide: 'chevron-down' },
   'left-arrow': { lucide: 'chevron-left' },
   'right-arrow': { lucide: 'chevron-right' },
   vault: { lucide: 'vault' },
