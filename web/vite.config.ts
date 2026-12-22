@@ -8,6 +8,10 @@ const serverPort = Number(process.env.HAKDOC_PORT ?? 14296);
 export default defineConfig({
   root: here,
   publicDir: path.join(here, 'public'),
+  resolve: {
+    // Keep in sync with "paths" in web/tsconfig.json.
+    alias: { '@obsidian': path.join(here, 'src/obsidian') },
+  },
   build: {
     outDir: path.resolve(here, '../dist/web'),
     emptyOutDir: true,

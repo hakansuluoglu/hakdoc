@@ -17,11 +17,13 @@
     "start": "node dist/server/index.mjs",
     "typecheck": "tsc --noEmit -p server && tsc --noEmit -p web",
     "test": "vitest run",
+    "gen:skeleton": "node tools/gen/gen-obsidian-skeleton.mjs",
     "deploy:pi": "deploy/pi.sh"
   },
   "dependencies": {
     "chokidar": "^4.0.3",
     "express": "^4.21.2",
+    "moment": "2.31.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

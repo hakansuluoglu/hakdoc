@@ -5,9 +5,13 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"],
     "types": ["vite/client"],
+    "paths": {
+      "@obsidian": ["./src/obsidian/index.ts"],
+      "@obsidian/*": ["./src/obsidian/*"]
+    },
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "useDefineForClassFields": true,
+    "useDefineForClassFields": false,
     "isolatedModules": true,
     "noEmit": true,
     "skipLibCheck": true
