@@ -11,7 +11,9 @@ import { installShims } from './shims';
 // Keyframes + marker class that onNodeInserted relies on.
 import './node-inserted.css';
 
-const installed = new WeakSet<object>();
+// Kept on the window itself (not in module state) so a second copy of this module, e.g. after a hot
+// reload, still sees that the realm is done and does not reset `activeWindow` and friends.
+const INSTALLED = Symbol.for('hakdoc.globals-installed');
 
 /**
  * Installs every helper on the given window's prototypes and globals. Idempotent per window. Run it
@@ -22,8 +24,8 @@ const installed = new WeakSet<object>();
  * lazy libraries) are not defined here.
  */
 export function installGlobals(win: Window = window): void {
-  if (installed.has(win)) return;
-  installed.add(win);
+  if ((win as unknown as Record<symbol, unknown>)[INSTALLED]) return;
+  Object.defineProperty(win, INSTALLED, { value: true });
   const realm = win as Realm;
 
   installShims(realm);
