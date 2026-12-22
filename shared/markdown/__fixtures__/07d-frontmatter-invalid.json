@@ -1,0 +1,58 @@
+{
+  "path": "07d-frontmatter-invalid.md",
+  "size": 74,
+  "cache": {
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 29,
+            "offset": 63
+          },
+          "end": {
+            "line": 5,
+            "col": 38,
+            "offset": 72
+          }
+        },
+        "tag": "#stilltag"
+      }
+    ],
+    "sections": [
+      {
+        "type": "yaml",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 3,
+            "col": 3,
+            "offset": 32
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 34
+          },
+          "end": {
+            "line": 5,
+            "col": 39,
+            "offset": 73
+          }
+        }
+      }
+    ],
+    "v": 1
+  },
+  "resolvedLinks": {},
+  "unresolvedLinks": {}
+}

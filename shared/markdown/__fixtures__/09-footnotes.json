@@ -1,0 +1,246 @@
+{
+  "path": "09-footnotes.md",
+  "size": 289,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 75,
+            "offset": 75
+          },
+          "end": {
+            "line": 0,
+            "col": 90,
+            "offset": 90
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      }
+    ],
+    "footnotes": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 51,
+            "offset": 51
+          },
+          "end": {
+            "line": 0,
+            "col": 91,
+            "offset": 91
+          }
+        },
+        "id": "[inline2"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 0,
+            "offset": 144
+          },
+          "end": {
+            "line": 4,
+            "col": 21,
+            "offset": 165
+          }
+        },
+        "id": "1"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 166
+          },
+          "end": {
+            "line": 8,
+            "col": 33,
+            "offset": 259
+          }
+        },
+        "id": "note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 9,
+            "col": 0,
+            "offset": 260
+          },
+          "end": {
+            "line": 9,
+            "col": 28,
+            "offset": 288
+          }
+        },
+        "id": "unused"
+      }
+    ],
+    "footnoteRefs": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 12,
+            "offset": 12
+          },
+          "end": {
+            "line": 0,
+            "col": 16,
+            "offset": 16
+          }
+        },
+        "id": "1"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 30,
+            "offset": 30
+          },
+          "end": {
+            "line": 0,
+            "col": 37,
+            "offset": 37
+          }
+        },
+        "id": "note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 19,
+            "offset": 113
+          },
+          "end": {
+            "line": 2,
+            "col": 23,
+            "offset": 117
+          }
+        },
+        "id": "1"
+      }
+    ],
+    "sections": [
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 0,
+            "col": 92,
+            "offset": 92
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 0,
+            "offset": 94
+          },
+          "end": {
+            "line": 2,
+            "col": 48,
+            "offset": 142
+          }
+        }
+      },
+      {
+        "type": "footnoteDefinition",
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 0,
+            "offset": 144
+          },
+          "end": {
+            "line": 4,
+            "col": 21,
+            "offset": 165
+          }
+        }
+      },
+      {
+        "type": "footnoteDefinition",
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 166
+          },
+          "end": {
+            "line": 8,
+            "col": 33,
+            "offset": 259
+          }
+        }
+      },
+      {
+        "type": "footnoteDefinition",
+        "position": {
+          "start": {
+            "line": 9,
+            "col": 0,
+            "offset": 260
+          },
+          "end": {
+            "line": 9,
+            "col": 28,
+            "offset": 288
+          }
+        }
+      },
+      {
+        "type": "text",
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 288
+          },
+          "end": {
+            "line": 10,
+            "col": 0,
+            "offset": 288
+          }
+        }
+      },
+      {
+        "type": "element",
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 288
+          },
+          "end": {
+            "line": 10,
+            "col": 0,
+            "offset": 288
+          }
+        }
+      }
+    ],
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 1
+  },
+  "unresolvedLinks": {}
+}

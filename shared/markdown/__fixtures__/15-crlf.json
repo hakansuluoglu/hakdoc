@@ -1,0 +1,147 @@
+{
+  "path": "15-crlf.md",
+  "size": 89,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 6,
+            "offset": 24
+          },
+          "end": {
+            "line": 2,
+            "col": 21,
+            "offset": 39
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      }
+    ],
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 12,
+            "offset": 59
+          },
+          "end": {
+            "line": 3,
+            "col": 20,
+            "offset": 67
+          }
+        },
+        "tag": "#crlftag"
+      }
+    ],
+    "headings": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 0,
+            "col": 14,
+            "offset": 14
+          }
+        },
+        "heading": "CRLF Heading",
+        "level": 1
+      }
+    ],
+    "sections": [
+      {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 0,
+            "col": 14,
+            "offset": 14
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 0,
+            "offset": 18
+          },
+          "end": {
+            "line": 3,
+            "col": 21,
+            "offset": 68
+          }
+        }
+      },
+      {
+        "type": "list",
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 72
+          },
+          "end": {
+            "line": 5,
+            "col": 15,
+            "offset": 87
+          }
+        }
+      }
+    ],
+    "listItems": [
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 72
+          },
+          "end": {
+            "line": 5,
+            "col": 15,
+            "offset": 87
+          }
+        },
+        "parent": -5,
+        "id": "crlf-id"
+      }
+    ],
+    "blocks": {
+      "crlf-id": {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 72
+          },
+          "end": {
+            "line": 5,
+            "col": 15,
+            "offset": 87
+          }
+        },
+        "id": "crlf-id"
+      }
+    },
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 1
+  },
+  "unresolvedLinks": {}
+}

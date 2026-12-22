@@ -1,0 +1,116 @@
+{
+  "path": "20-long.md",
+  "size": 20417,
+  "cache": {
+    "links": {
+      "count": 400,
+      "first": {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 26,
+            "offset": 39
+          },
+          "end": {
+            "line": 2,
+            "col": 41,
+            "offset": 54
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      },
+      "last": {
+        "position": {
+          "start": {
+            "line": 814,
+            "col": 28,
+            "offset": 20380
+          },
+          "end": {
+            "line": 814,
+            "col": 43,
+            "offset": 20395
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      }
+    },
+    "headings": {
+      "count": 9,
+      "first": {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 0,
+            "col": 11,
+            "offset": 11
+          }
+        },
+        "heading": "Long Note",
+        "level": 1
+      },
+      "last": {
+        "position": {
+          "start": {
+            "line": 816,
+            "col": 0,
+            "offset": 20403
+          },
+          "end": {
+            "line": 816,
+            "col": 12,
+            "offset": 20415
+          }
+        },
+        "heading": "Section 8",
+        "level": 2
+      }
+    },
+    "sections": {
+      "count": 409,
+      "first": {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 0,
+            "col": 11,
+            "offset": 11
+          }
+        }
+      },
+      "last": {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 816,
+            "col": 0,
+            "offset": 20403
+          },
+          "end": {
+            "line": 816,
+            "col": 12,
+            "offset": 20415
+          }
+        }
+      }
+    },
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 400
+  },
+  "unresolvedLinks": {}
+}

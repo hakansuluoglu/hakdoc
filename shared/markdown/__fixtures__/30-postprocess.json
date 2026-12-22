@@ -1,0 +1,209 @@
+{
+  "path": "30-postprocess.md",
+  "size": 177,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 12,
+            "offset": 50
+          },
+          "end": {
+            "line": 6,
+            "col": 28,
+            "offset": 66
+          }
+        },
+        "link": "No Such Note",
+        "original": "[[No Such Note]]",
+        "displayText": "No Such Note"
+      }
+    ],
+    "embeds": [
+      {
+        "position": {
+          "start": {
+            "line": 18,
+            "col": 7,
+            "offset": 145
+          },
+          "end": {
+            "line": 18,
+            "col": 21,
+            "offset": 159
+          }
+        },
+        "link": "pixel.png",
+        "original": "![[pixel.png]]",
+        "displayText": "pixel.png"
+      }
+    ],
+    "headings": [
+      {
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 0,
+            "offset": 21
+          },
+          "end": {
+            "line": 4,
+            "col": 15,
+            "offset": 36
+          }
+        },
+        "heading": "Probe heading",
+        "level": 1
+      }
+    ],
+    "sections": [
+      {
+        "type": "yaml",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 2,
+            "col": 3,
+            "offset": 19
+          }
+        }
+      },
+      {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 4,
+            "col": 0,
+            "offset": 21
+          },
+          "end": {
+            "line": 4,
+            "col": 15,
+            "offset": 36
+          }
+        }
+      },
+      {
+        "type": "list",
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 0,
+            "offset": 38
+          },
+          "end": {
+            "line": 6,
+            "col": 28,
+            "offset": 66
+          }
+        }
+      },
+      {
+        "type": "code",
+        "position": {
+          "start": {
+            "line": 8,
+            "col": 0,
+            "offset": 68
+          },
+          "end": {
+            "line": 10,
+            "col": 3,
+            "offset": 88
+          }
+        }
+      },
+      {
+        "type": "code",
+        "position": {
+          "start": {
+            "line": 12,
+            "col": 0,
+            "offset": 90
+          },
+          "end": {
+            "line": 15,
+            "col": 3,
+            "offset": 123
+          }
+        }
+      },
+      {
+        "type": "callout",
+        "position": {
+          "start": {
+            "line": 17,
+            "col": 0,
+            "offset": 125
+          },
+          "end": {
+            "line": 18,
+            "col": 21,
+            "offset": 159
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 20,
+            "col": 0,
+            "offset": 161
+          },
+          "end": {
+            "line": 20,
+            "col": 15,
+            "offset": 176
+          }
+        }
+      }
+    ],
+    "listItems": [
+      {
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 0,
+            "offset": 38
+          },
+          "end": {
+            "line": 6,
+            "col": 28,
+            "offset": 66
+          }
+        },
+        "parent": -6
+      }
+    ],
+    "v": 1,
+    "frontmatter": {
+      "kind": "probe"
+    },
+    "frontmatterPosition": {
+      "start": {
+        "line": 0,
+        "col": 0,
+        "offset": 0
+      },
+      "end": {
+        "line": 2,
+        "col": 3,
+        "offset": 19
+      }
+    },
+    "frontmatterLinks": []
+  },
+  "resolvedLinks": {
+    "pixel.png": 1
+  },
+  "unresolvedLinks": {
+    "No Such Note": 1
+  }
+}

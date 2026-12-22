@@ -1,0 +1,424 @@
+{
+  "path": "06-tags.md",
+  "size": 566,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 6,
+            "col": 8,
+            "offset": 317
+          },
+          "end": {
+            "line": 6,
+            "col": 38,
+            "offset": 347
+          }
+        },
+        "link": "Target Note#Second Section",
+        "original": "[[Target Note#Second Section]]",
+        "displayText": "Target Note > Second Section"
+      }
+    ],
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 8,
+            "offset": 8
+          },
+          "end": {
+            "line": 0,
+            "col": 14,
+            "offset": 14
+          }
+        },
+        "tag": "#alpha"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 26,
+            "offset": 26
+          },
+          "end": {
+            "line": 0,
+            "col": 43,
+            "offset": 43
+          }
+        },
+        "tag": "#beta/gamma/delta"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 45,
+            "offset": 45
+          },
+          "end": {
+            "line": 0,
+            "col": 61,
+            "offset": 61
+          }
+        },
+        "tag": "#with_underscore"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 63,
+            "offset": 63
+          },
+          "end": {
+            "line": 0,
+            "col": 73,
+            "offset": 73
+          }
+        },
+        "tag": "#with-dash"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 75,
+            "offset": 75
+          },
+          "end": {
+            "line": 0,
+            "col": 85,
+            "offset": 85
+          }
+        },
+        "tag": "#CamelCase"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 1,
+            "col": 29,
+            "offset": 116
+          },
+          "end": {
+            "line": 1,
+            "col": 35,
+            "offset": 122
+          }
+        },
+        "tag": "#y2026"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 1,
+            "col": 40,
+            "offset": 127
+          },
+          "end": {
+            "line": 1,
+            "col": 43,
+            "offset": 130
+          }
+        },
+        "tag": "#1a"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 8,
+            "offset": 143
+          },
+          "end": {
+            "line": 2,
+            "col": 16,
+            "offset": 151
+          }
+        },
+        "tag": "#çalışma"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 27,
+            "offset": 162
+          },
+          "end": {
+            "line": 2,
+            "col": 35,
+            "offset": 170
+          }
+        },
+        "tag": "#🎉party"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 18,
+            "offset": 190
+          },
+          "end": {
+            "line": 3,
+            "col": 22,
+            "offset": 194
+          }
+        },
+        "tag": "#end"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 24,
+            "offset": 196
+          },
+          "end": {
+            "line": 3,
+            "col": 30,
+            "offset": 202
+          }
+        },
+        "tag": "#comma"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 32,
+            "offset": 204
+          },
+          "end": {
+            "line": 3,
+            "col": 38,
+            "offset": 210
+          }
+        },
+        "tag": "#paren"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 51,
+            "offset": 223
+          },
+          "end": {
+            "line": 3,
+            "col": 56,
+            "offset": 228
+          }
+        },
+        "tag": "#semi"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 58,
+            "offset": 230
+          },
+          "end": {
+            "line": 3,
+            "col": 63,
+            "offset": 235
+          }
+        },
+        "tag": "#bang"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 65,
+            "offset": 237
+          },
+          "end": {
+            "line": 3,
+            "col": 67,
+            "offset": 239
+          }
+        },
+        "tag": "#q"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 277
+          },
+          "end": {
+            "line": 5,
+            "col": 12,
+            "offset": 289
+          }
+        },
+        "tag": "#startofline"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 8,
+            "col": 15,
+            "offset": 461
+          },
+          "end": {
+            "line": 8,
+            "col": 22,
+            "offset": 468
+          }
+        },
+        "tag": "#trail/"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 8,
+            "col": 34,
+            "offset": 480
+          },
+          "end": {
+            "line": 8,
+            "col": 39,
+            "offset": 485
+          }
+        },
+        "tag": "#a//b"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 14,
+            "col": 3,
+            "offset": 508
+          },
+          "end": {
+            "line": 14,
+            "col": 13,
+            "offset": 518
+          }
+        },
+        "tag": "#incomment"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 16,
+            "col": 6,
+            "offset": 529
+          },
+          "end": {
+            "line": 16,
+            "col": 13,
+            "offset": 536
+          }
+        },
+        "tag": "#inhtml"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 18,
+            "col": 2,
+            "offset": 547
+          },
+          "end": {
+            "line": 18,
+            "col": 10,
+            "offset": 555
+          }
+        },
+        "tag": "#inquote"
+      }
+    ],
+    "sections": [
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 8,
+            "col": 40,
+            "offset": 486
+          }
+        }
+      },
+      {
+        "type": "code",
+        "position": {
+          "start": {
+            "line": 10,
+            "col": 0,
+            "offset": 488
+          },
+          "end": {
+            "line": 12,
+            "col": 3,
+            "offset": 503
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 14,
+            "col": 0,
+            "offset": 505
+          },
+          "end": {
+            "line": 14,
+            "col": 16,
+            "offset": 521
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 16,
+            "col": 0,
+            "offset": 523
+          },
+          "end": {
+            "line": 16,
+            "col": 20,
+            "offset": 543
+          }
+        }
+      },
+      {
+        "type": "blockquote",
+        "position": {
+          "start": {
+            "line": 18,
+            "col": 0,
+            "offset": 545
+          },
+          "end": {
+            "line": 18,
+            "col": 15,
+            "offset": 560
+          }
+        }
+      }
+    ],
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 1
+  },
+  "unresolvedLinks": {}
+}

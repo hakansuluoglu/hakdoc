@@ -1,0 +1,163 @@
+{
+  "path": "14-unicode-pos.md",
+  "size": 209,
+  "cache": {
+    "links": [
+      {
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 4,
+            "offset": 4
+          },
+          "end": {
+            "line": 0,
+            "col": 19,
+            "offset": 19
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 1,
+            "col": 3,
+            "offset": 42
+          },
+          "end": {
+            "line": 1,
+            "col": 18,
+            "offset": 57
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 2,
+            "col": 3,
+            "offset": 84
+          },
+          "end": {
+            "line": 2,
+            "col": 18,
+            "offset": 99
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      },
+      {
+        "position": {
+          "start": {
+            "line": 3,
+            "col": 1,
+            "offset": 125
+          },
+          "end": {
+            "line": 3,
+            "col": 16,
+            "offset": 140
+          }
+        },
+        "link": "Target Note",
+        "original": "[[Target Note]]",
+        "displayText": "Target Note"
+      }
+    ],
+    "tags": [
+      {
+        "position": {
+          "start": {
+            "line": 7,
+            "col": 4,
+            "offset": 181
+          },
+          "end": {
+            "line": 7,
+            "col": 13,
+            "offset": 190
+          }
+        },
+        "tag": "#etiket🎉"
+      }
+    ],
+    "headings": [
+      {
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 155
+          },
+          "end": {
+            "line": 5,
+            "col": 20,
+            "offset": 175
+          }
+        },
+        "heading": "Başlık 🎉 heading",
+        "level": 2
+      }
+    ],
+    "sections": [
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 0,
+            "col": 0,
+            "offset": 0
+          },
+          "end": {
+            "line": 3,
+            "col": 29,
+            "offset": 153
+          }
+        }
+      },
+      {
+        "type": "heading",
+        "position": {
+          "start": {
+            "line": 5,
+            "col": 0,
+            "offset": 155
+          },
+          "end": {
+            "line": 5,
+            "col": 20,
+            "offset": 175
+          }
+        }
+      },
+      {
+        "type": "paragraph",
+        "position": {
+          "start": {
+            "line": 7,
+            "col": 0,
+            "offset": 177
+          },
+          "end": {
+            "line": 7,
+            "col": 19,
+            "offset": 196
+          }
+        }
+      }
+    ],
+    "v": 1
+  },
+  "resolvedLinks": {
+    "Target Note.md": 4
+  },
+  "unresolvedLinks": {}
+}
