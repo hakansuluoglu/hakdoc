@@ -108,6 +108,32 @@ describe('Events', () => {
     expect(() => vi.runAllTimers()).toThrow(boom);
   });
 
+  it('treats event names that Object.prototype also has like any other name', () => {
+    // The store is a plain object, so `_['toString']` is inherited. That must not be taken for a
+    // listener list: triggering an event nobody listens to is a no-op, whatever its name.
+    const events = new Events();
+    expect(() => events.trigger('toString')).not.toThrow();
+    expect(() => events.trigger('constructor', 1)).not.toThrow();
+    expect(() => (events.off as (name: string) => void)('hasOwnProperty')).not.toThrow();
+    expect(() => events.offref({ e: events, name: 'valueOf', fn: () => {}, ctx: undefined } as EventRefInternal)).not.toThrow();
+
+    const calls: unknown[] = [];
+    const ref = events.on('constructor', (value) => calls.push(value));
+    events.on('__proto__', () => calls.push('proto'));
+    events.trigger('constructor', 5);
+    events.trigger('__proto__');
+    expect(calls).toEqual([5, 'proto']);
+    // Still a plain object with the lists as own properties.
+    expect(Object.getPrototypeOf(events._)).toBe(Object.prototype);
+    expect(Object.keys(events._).sort()).toEqual(['__proto__', 'constructor']);
+
+    events.offref(ref);
+    events.off('__proto__', undefined as never);
+    expect(Object.keys(events._)).toEqual([]);
+    events.trigger('constructor', 6);
+    expect(calls).toEqual([5, 'proto']);
+  });
+
   it('works for objects that borrow the prototype without running the constructor', () => {
     const borrowed = Object.create(Events.prototype) as Events;
     const fn = vi.fn();
