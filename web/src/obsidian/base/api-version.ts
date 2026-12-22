@@ -22,9 +22,15 @@ function compareVersions(current: string, wanted: string): number {
   return 0;
 }
 
+/**
+ * The numeric parts of a version. A pre-release or build suffix (`2.0.0-beta`, `1.16.0+build`) is
+ * cut off and the numbers before it still count: answering "yes" to a newer version just because
+ * it carries a suffix would send a plugin down a code path this host does not implement. A part
+ * that is not a number at all makes the whole version unparseable (`null`).
+ */
 function parseVersion(version: unknown): number[] | null {
   if (typeof version !== 'string') return null;
-  const parts = version.trim().split('.');
-  const numbers = parts.map((part) => (/^\d+$/.test(part) ? Number(part) : NaN));
+  const core = version.trim().split(/[-+]/)[0] as string;
+  const numbers = core.split('.').map((part) => (/^\d+$/.test(part) ? Number(part) : NaN));
   return numbers.some(Number.isNaN) ? null : numbers;
 }
