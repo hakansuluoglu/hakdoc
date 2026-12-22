@@ -20,23 +20,30 @@ import type {
   CustomCss,
   EditorBuiltins,
   EditorInternal,
+  EditorStatics,
   EditorSuggestInternal,
   EditorSuggestManager,
   EmbedComponent,
   EmbedCreator,
+  EventArgs,
   EventRefInternal,
   EventsInternal,
   FileManagerInternal,
   HotkeyManagerBoot,
+  HoverLinkEvent,
   HttpAdapter,
   HttpAdapterBoot,
   InternalPluginDefinition,
   InternalPluginInstance,
   InternalPluginManagerBoot,
   InternalPluginWrapper,
+  ItemViewHeader,
+  ItemViewInternal,
   KeymapBoot,
+  KeymapConstructor,
   KeymapEventHandlerInternal,
   KeymapInternal,
+  KeymapStatics,
   MarkdownBuiltins,
   MarkdownEditorComponent,
   MarkdownEditorConstructor,
@@ -51,6 +58,7 @@ import type {
   MarkdownViewMode,
   MenuInternal,
   MetadataCacheBoot,
+  MetadataCacheEventMap,
   MetadataCacheInternal,
   MetadataTypeManagerBoot,
   ModalInternal,
@@ -67,11 +75,13 @@ import type {
   SettingTabInternal,
   UiBuiltins,
   VaultBoot,
+  VaultEventMap,
   VaultInternal,
   WorkspaceAnyPhase,
   WorkspaceBeforeLayout,
   WorkspaceBoot,
   WorkspaceBuiltins,
+  WorkspaceEventMap,
   WorkspaceInternal,
   WorkspaceLeafInternal,
   WorkspaceParts,
@@ -143,6 +153,7 @@ export type OfficialAssignability = [
   Assert<Extends<MarkdownEditorComponent, O.MarkdownSubView>>,
   Assert<Extends<MarkdownPostProcessorContextInternal, O.MarkdownPostProcessorContext>>,
   Assert<Extends<InternalPluginInstance, O.Plugin>>,
+  Assert<Extends<ItemViewInternal, O.ItemView>>,
   Assert<Extends<InternalPluginWrapper, O.Component>>,
   Assert<Extends<CustomCss, O.Component>>,
   Assert<Extends<AppInternal['secretStorage'], O.SecretStorage>>,
@@ -157,17 +168,49 @@ export type OfficialAssignability = [
 
 type OnCall<Name extends string, Args extends unknown[]> = (name: Name, callback: (...args: Args) => unknown, ctx?: unknown) => O.EventRef;
 
+/** Workspace event names registered at runtime that the typings lack [PL §6.11, ED §3.4]. */
+type UndocumentedWorkspaceEvents =
+  | 'leaf-menu'
+  | 'tab-group-menu'
+  | 'markdown-viewport-menu'
+  | 'receive-text-menu'
+  | 'receive-files-menu'
+  | 'search:results-menu'
+  | 'layout-ready'
+  | 'window-frame-change'
+  | 'hover-link'
+  | 'hover-link-sources-changed'
+  | 'editor-selection-change'
+  | 'post-processor-change'
+  | 'swipe'
+  | 'markdown-scroll';
+
+/** Vault event names registered at runtime that the typings lack [PL §6.10]. */
+type UndocumentedVaultEvents = 'closed' | 'unreadable' | 'config-changed' | 'raw' | 'external-watch';
+
 export type EventSurface = [
   Assert<Extends<WorkspaceInternal['on'], O.Workspace['on']>>,
   Assert<Extends<VaultInternal['on'], O.Vault['on']>>,
   Assert<Extends<MetadataCacheInternal['on'], O.MetadataCache['on']>>,
-  // Undocumented host events [PL §6.10-6.11, PS §4.6].
-  Assert<Extends<WorkspaceInternal['on'], OnCall<'layout-ready', []>>>,
-  Assert<Extends<WorkspaceInternal['on'], OnCall<'css-change', [info?: { source?: string }]>>>,
-  Assert<Extends<WorkspaceInternal['on'], OnCall<'editor-change', [editor: O.Editor, info: O.MarkdownView | O.MarkdownFileInfo]>>>,
-  Assert<Extends<WorkspaceInternal['on'], OnCall<'post-processor-change', []>>>,
-  Assert<Extends<VaultInternal['on'], OnCall<'config-changed', [key: string]>>>,
-  Assert<Extends<VaultInternal['on'], OnCall<'raw', [path: string]>>>,
+  // Undocumented host events [PL §6.10-6.11, ED §3.4, PS §4.6]: asserted on the event maps. An
+  // assertion through `on` (`Extends<…['on'], OnCall<'layout-ready', []>>`) proves nothing, because
+  // the catch-all overload accepts every name with every argument list.
+  Assert<Equal<Exclude<UndocumentedWorkspaceEvents, keyof WorkspaceEventMap>, never>>,
+  Assert<Equal<Exclude<UndocumentedVaultEvents, keyof VaultEventMap>, never>>,
+  Assert<Equal<Exclude<'changed' | 'deleted' | 'resolve' | 'resolved', keyof MetadataCacheEventMap>, never>>,
+  Assert<Equal<WorkspaceEventMap['layout-ready'], []>>,
+  Assert<Equal<WorkspaceEventMap['css-change'], [info?: { source?: string }]>>,
+  Assert<Equal<WorkspaceEventMap['editor-change'], [editor: O.Editor, info: O.MarkdownView | O.MarkdownFileInfo]>>,
+  Assert<Equal<WorkspaceEventMap['editor-selection-change'], [editor: O.Editor, info: O.MarkdownView | O.MarkdownFileInfo]>>,
+  Assert<Equal<WorkspaceEventMap['post-processor-change'], []>>,
+  Assert<Equal<WorkspaceEventMap['hover-link-sources-changed'], []>>,
+  Assert<Equal<WorkspaceEventMap['hover-link'], [info: HoverLinkEvent]>>,
+  Assert<Equal<VaultEventMap['config-changed'], [key: string]>>,
+  Assert<Equal<VaultEventMap['raw'], [path: string]>>,
+  Assert<Equal<MetadataCacheEventMap['changed'], [file: O.TFile, data: string, cache: O.CachedMetadata]>>,
+  // The keyed overload of `EventsOn` hands a listener exactly the map's tuple.
+  Assert<Equal<EventArgs<WorkspaceEventMap, 'file-open'>, [file: O.TFile | null]>>,
+  Assert<Equal<EventArgs<VaultEventMap, 'rename'>, [file: O.TAbstractFile, oldPath: string]>>,
   // Plugin-defined names must be accepted on every host Events object.
   Assert<Extends<WorkspaceInternal['on'], OnCall<'parse-style-settings', []>>>,
   Assert<Extends<WorkspaceInternal['on'], OnCall<'dataview:refresh-views', unknown[]>>>,
@@ -203,6 +246,20 @@ export type WorkspacePhases = [
 // 4. Owners' contracts fit each other
 // ---------------------------------------------------------------------------------------------
 
+/** `{app, showSearch, toggleMode, onMarkdownScroll, getMode: () => "source", scroll: 0, editMode: null, get editor(), get file(), get path()}` [ED §3.6]. */
+interface KanbanEditorOwner {
+  app: O.App;
+  showSearch: () => void;
+  toggleMode: () => void;
+  onMarkdownScroll: () => void;
+  getMode: () => 'source';
+  scroll: number;
+  editMode: MarkdownEditorComponent | null;
+  readonly editor: O.Editor | undefined;
+  readonly file: O.TFile | null;
+  readonly path: string;
+}
+
 export type CrossOwnerConsistency = [
   // workspace/ ↔ editor/: the suggest manager the workspace exposes is the one editor/ builds.
   Assert<Equal<WorkspaceInternal['editorSuggest'], EditorSuggestManager>>,
@@ -227,6 +284,12 @@ export type CrossOwnerConsistency = [
   Assert<Extends<MarkdownEmbed, MarkdownEditorOwner>>,
   Assert<Extends<(context: Parameters<EmbedCreator>[0], file: O.TFile | null, subpath: string) => MarkdownEmbed, EmbedCreator>>,
   Assert<Extends<NonNullable<MarkdownEmbed['editMode']>, InstanceType<MarkdownEditorConstructor>>>,
+  // The owner object Kanban passes to the edit class and its call of the `md` embed creator [ED §3.6].
+  Assert<Extends<KanbanEditorOwner, MarkdownEditorOwner>>,
+  Assert<Extends<[ctx: { app: O.App; containerEl: HTMLDivElement; state: {} }, file: null, subpath: ''], Parameters<EmbedCreator>>>,
+  // workspace/ ↔ editor/: MarkdownView reads its header elements from workspace/'s ItemView.
+  Assert<Extends<MarkdownViewInternal, ItemViewHeader>>,
+  Assert<Extends<ItemViewInternal, ItemViewHeader>>,
   // ui/ ↔ editor/: EditorSuggest builds on the popover base.
   Assert<Extends<EditorSuggestInternal<string>, PopoverSuggestInternal<string>>>,
   // plugin/ ↔ everyone: what the manager stores is what a plugin instance is.
@@ -245,6 +308,15 @@ export type CrossOwnerConsistency = [
   Assert<Extends<AppInternal['dom']['workspaceEl'], WorkspaceParts['containerEl']>>,
   Assert<Extends<AppInternal['dom']['statusBarEl'], ConstructorParameters<AppConstructors['StatusBar']>[1]>>,
   Assert<Extends<AppInternal['scope'], ConstructorParameters<AppConstructors['Keymap']>[0]>>,
+  // base/: the Keymap class carries the statics, the public two with their official signatures [PL §6.12].
+  Assert<Extends<typeof O.Keymap, Pick<KeymapStatics, 'isModifier' | 'isModEvent'>>>,
+  Assert<Extends<KeymapConstructor, KeymapStatics>>,
+  Assert<Equal<AppConstructors['Keymap'], KeymapConstructor>>,
+  // base/: what `Scope.register` returns is what `registerScopeEvent` takes [PL §5.1].
+  Assert<Extends<ReturnType<ScopeInternal['register']>, Parameters<ComponentInternal['registerScopeEvent']>[0]>>,
+  Assert<Extends<PluginInternal['registerScopeEvent'], ComponentInternal['registerScopeEvent']>>,
+  // editor/: the `exec` table covers every public command name [ED §2.4, §2.7].
+  Assert<Equal<keyof EditorStatics['commands'], O.EditorCommandName>>,
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -434,9 +506,38 @@ export type SpecCoverage = [
   // Instance-level internals [PS §5].
   Assert<Equal<MissingPaths<EditorInternal, 'cm' | 'editorComponent' | 'activeCM' | 'containerEl'>, never>>,
   Assert<Equal<MissingPaths<WorkspaceLeafInternal, 'id' | 'rebuildView' | 'detach' | 'setViewState'>, never>>,
-  Assert<Equal<MissingPaths<ComponentInternal, '_loaded' | '_events' | '_children'>, never>>,
+  Assert<Equal<MissingPaths<ComponentInternal, '_loaded' | '_events' | '_children' | 'registerScopeEvent'>, never>>,
   Assert<Equal<MissingPaths<EditorSuggestInternal<unknown>, 'suggestEl' | 'updatePosition' | 'context'>, never>>,
   Assert<Equal<MissingPaths<MarkdownViewInternal, 'editMode' | 'sourceMode' | 'modes' | 'currentMode' | 'previewMode' | 'editor'>, never>>,
+  // Own properties of a MarkdownView beyond the typings [ED §3.1].
+  Assert<
+    Equal<
+      MissingPaths<
+        MarkdownViewInternal,
+        | 'headerEl'
+        | 'titleEl'
+        | 'titleContainerEl'
+        | 'titleParentEl'
+        | 'actionsEl'
+        | 'backButtonEl'
+        | 'forwardButtonEl'
+        | 'moreOptionsButtonEl'
+        | 'modeButtonEl'
+        | 'dirty'
+        | 'lastSavedData'
+        | 'savePromise'
+        | 'isPlaintext'
+        | 'fileBeingRenamed'
+        | 'initialScope'
+        | 'inlineTitleEl'
+        | 'metadataEditor'
+        | 'backlinksEl'
+        | 'canDropAnywhere'
+        | 'leftSidebarToggleEl'
+      >,
+      never
+    >
+  >,
   Assert<Equal<MissingPaths<MarkdownPostProcessorContextInternal, 'el' | 'containerEl' | 'promises' | 'replace' | 'replaceCode' | 'displayMode'>, never>>,
   Assert<Equal<MissingPaths<CommandInternal, 'showOnMobileToolbar' | 'allowPreview' | 'allowProperties' | 'checkCallback'>, never>>,
   Assert<
@@ -459,6 +560,24 @@ export type SpecCoverage = [
       never
     >
   >,
+  // What "not there" looks like, as observed [PL §4.2, §4.4, §6.1-6.7, ED §4.5].
+  Assert<Extends<null | undefined, Awaited<ReturnType<AppInternal['plugins']['loadPlugin']>>>>,
+  Assert<Extends<null, ReturnType<AppInternal['plugins']['getPlugin']>>>,
+  Assert<Extends<null, ReturnType<AppInternal['plugins']['getPluginManifest']>>>,
+  Assert<Extends<null, AppInternal['plugins']['loadingPluginId']>>,
+  Assert<Extends<undefined, ReturnType<AppInternal['commands']['findCommand']>>>,
+  Assert<Extends<undefined, ReturnType<AppInternal['hotkeyManager']['getHotkeys']>>>,
+  Assert<Extends<null, ReturnType<AppInternal['internalPlugins']['getPluginById']>>>,
+  Assert<Extends<null, ReturnType<AppInternal['internalPlugins']['getEnabledPluginById']>>>,
+  Assert<Extends<null, ReturnType<AppInternal['setting']['openTabById']>>>,
+  Assert<Extends<null, AppInternal['setting']['activeTab']>>,
+  Assert<Extends<null, ReturnType<AppInternal['embedRegistry']['getEmbedCreator']>>>,
+  Assert<Extends<null, ReturnType<AppInternal['foldManager']['load']>>>,
+  Assert<Extends<null, AppInternal['workspace']['onLayoutReadyCallbacks']>>,
+  Assert<Extends<null, AppInternal['workspace']['activeLeaf']>>,
+  Assert<Extends<null, AppInternal['dragManager']['draggable']>>,
+  // A disabled core plugin still answers `instance.options` with an object [PL §6.4].
+  Assert<Not<Extends<undefined, InternalPluginInstance['options']>>>,
   // Shapes callers rely on [PS §4.5].
   Assert<Extends<AppInternal['plugins']['enabledPlugins'], { has(id: string): boolean }>>,
   Assert<Extends<InternalPluginWrapper, { enabled: boolean; instance: object }>>,
