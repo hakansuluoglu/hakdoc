@@ -136,8 +136,11 @@ export interface ComponentState {
   _children: O.Component[];
 }
 
-/** A `Component` with its own state visible. */
-export interface ComponentInternal extends O.Component, ComponentState {}
+/** A `Component` with its own state and its one undocumented method visible. */
+export interface ComponentInternal extends O.Component, ComponentState {
+  /** Registers `handler.scope.unregister(handler)` as a cleanup; `handler` is what `Scope.register` returned [PL §5.1]. */
+  registerScopeEvent(handler: O.KeymapEventHandler): void;
+}
 
 /** A handler returned by `Scope.register` [PL §6.12]. */
 export interface KeymapEventHandlerInternal extends O.KeymapEventHandler {
@@ -177,6 +180,32 @@ export interface KeymapInternal extends O.Keymap {
   onKeyEvent(evt: KeyboardEvent): void;
 }
 
+/**
+ * Statics of the exported `Keymap` class [PL §6.12]. `isModifier` and `isModEvent` are public; the
+ * rest is observed by name only, so the parameter lists are ours. `init` and `global` are optional
+ * because nothing in the specs says what they are.
+ */
+export interface KeymapStatics {
+  /** Public (typings) [PL §6.12]. */
+  isModifier(evt: MouseEvent | TouchEvent | KeyboardEvent, modifier: O.Modifier): boolean;
+  /** Public (typings); Tasks, Kanban and Copilot call it [PL §6.12, PS §3]. */
+  isModEvent(evt?: O.UserEvent | null): O.PaneType | boolean;
+  /** Observed by name only: whether a handler's `{modifiers, key}` matches a key context [PL §6.12]. */
+  isMatch(info: O.KeymapInfo, ctx: O.KeymapContext): boolean;
+  /** Observed by name only: the compiled modifier string of an event [PL §6.12]. */
+  getModifiers(evt: KeyboardEvent | MouseEvent | TouchEvent): string;
+  /** Observed by name only: `Modifier[]` to the compiled string form stored in `handler.modifiers` (`Mod` becomes `Meta` on macOS) [PL §6.12]. */
+  compileModifiers(modifiers: O.Modifier[]): string;
+  /** Observed by name only: the inverse of `compileModifiers` [PL §6.12]. */
+  decompileModifiers(modifiers: string): O.Modifier[];
+  /** Observed by name only: whether a key name is itself a modifier key [PL §6.12]. */
+  isModifierKey(key: string): boolean;
+  /** Observed by name only [PL §6.12]. */
+  init?(...args: unknown[]): unknown;
+  /** Observed by name only [PL §6.12]. */
+  global?: unknown;
+}
+
 /** `new Scope(parent?)` (public). */
 export type ScopeConstructor = new (parent?: O.Scope) => ScopeInternal;
 
@@ -186,8 +215,8 @@ export interface KeymapBoot {
   listen(win?: Window): () => void;
 }
 
-/** `new Keymap(rootScope)` with `app.scope`. Nothing listens until `listen(win)` is called. */
-export type KeymapConstructor = new (rootScope: O.Scope) => KeymapInternal & KeymapBoot;
+/** `new Keymap(rootScope)` with `app.scope`. Nothing listens until `listen(win)` is called. The class also carries {@link KeymapStatics}. */
+export type KeymapConstructor = (new (rootScope: O.Scope) => KeymapInternal & KeymapBoot) & KeymapStatics;
 
 // ---------------------------------------------------------------------------------------------
 // Internal (core) plugins

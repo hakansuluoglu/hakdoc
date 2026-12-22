@@ -40,8 +40,10 @@ export interface MarkdownPostProcessorContextInternal extends O.MarkdownPostProc
 /**
  * Static members of the exported `MarkdownPreviewRenderer` class: the one global registry
  * [PL §5.3, Appendix A; MD §5.1]. The three typed ones are `registerPostProcessor`,
- * `unregisterPostProcessor`, `createCodeBlockPostProcessor`. Every (un)registration triggers
- * `post-processor-change` on `app.workspace`.
+ * `unregisterPostProcessor`, `createCodeBlockPostProcessor`. The statics take no `app` and trigger
+ * no event: the workspace event `post-processor-change` is plugin/'s to fire, from
+ * `Plugin.registerMarkdownPostProcessor` / `registerMarkdownCodeBlockProcessor` and their cleanups
+ * [PL §5.3]. Reading views listen to it and re-render.
  */
 export interface MarkdownPostProcessorRegistry {
   /** Kept stably sorted ascending by `sortOrder || 0`: 11 built-ins at 0, plugin entries, the highlighter at 100 [MD §5.1]. */
@@ -58,7 +60,7 @@ export interface MarkdownPostProcessorRegistry {
   registerCodeBlockPostProcessor(language: string, handler: CodeBlockHandler): void;
   /** Deletes the language entry [PL §5.3]. */
   unregisterCodeBlockPostProcessor(language: string): void;
-  /** Replaces the `pre` of every `code.language-<lang>` with `div.block-language-<lang>` and calls the handler [MD §5.3]. */
+  /** Replaces the `pre` of every `code.language-<lang>` with `div.block-language-<lang>` and calls the handler; `Plugin.registerMarkdownCodeBlockProcessor` creates its post processor with it and returns that function [PL §5.3, MD §5.3]. LOAD PATH (`Plugin.registerMarkdownCodeBlockProcessor`: Dataview). */
   createCodeBlockPostProcessor(language: string, handler: CodeBlockHandler): O.MarkdownPostProcessor;
   /** Observed by name only [PL Appendix A]. */
   registerRecycler(recycler: unknown): void;

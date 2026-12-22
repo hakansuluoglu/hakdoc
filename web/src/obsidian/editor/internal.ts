@@ -8,6 +8,7 @@ import type { EditorView, ViewUpdate } from '@codemirror/view';
 import type * as O from 'obsidian';
 import type { AppInternal, ComponentInternal } from '../internal';
 import type { PopoverSuggestInternal } from '../ui/internal';
+import type { ItemViewHeader } from '../workspace/internal';
 
 // ---------------------------------------------------------------------------------------------
 // Folding
@@ -57,7 +58,7 @@ export interface EditorInternal extends O.Editor {
   cm: EditorView;
   /** The edit component that owns this editor [ED §2.7]. */
   editorComponent: MarkdownEditorComponent;
-  /** `.markdown-source-view` element of the owning component [ED §2.7]. */
+  /** `cm.dom`, the `.cm-editor` element: not the component's `.markdown-source-view` wrapper, which is `editorComponent.editorEl` [ED §2, §2.7]. */
   containerEl: HTMLElement;
   /** The view that currently has focus: `cm`, or a nested table-cell editor's view [ED §2.7]. */
   readonly activeCM: EditorView;
@@ -170,6 +171,12 @@ export interface EditorInternalOnDemand {
   getTableSelection(): unknown;
 }
 
+/** Statics of the concrete editor class beyond the typings [ED §2.7]. */
+export interface EditorStatics {
+  /** The `exec` map, command name → CodeMirror command; which command each name runs is the table of ED §2.4. Observed by name only [ED §2.7]. */
+  commands: Record<O.EditorCommandName, (view: EditorView) => unknown>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Edit component (the three-level chain) and its owner
 // ---------------------------------------------------------------------------------------------
@@ -215,11 +222,16 @@ export interface MarkdownEditorOwner {
 export interface MarkdownViewMode extends O.MarkdownSubView {
   /** `view.getMode()` returns it [ED §3.1]. */
   type: O.MarkdownViewModeType;
-  /** Root element of the mode: `.markdown-source-view` or `.markdown-reading-view`, child of `view.contentEl`; the hidden one has inline `display: none` [DC §5]. */
+  /**
+   * Reading view: its root `.markdown-reading-view`, created under `view.contentEl`. Edit component:
+   * the element its constructor was given (`view.contentEl` for a `MarkdownView`, the embed's
+   * `editorEl`, Kanban's own div); its root is `editorEl` (`.markdown-source-view`), a child of this
+   * element [ED §3.2, §3.6, DC §5].
+   */
   containerEl: HTMLElement;
   /** Empties the mode [ED §3.1]. */
   clear(): void;
-  /** Makes the mode visible; the other one gets inline `display: none` [ED §3.1, DC §5]. */
+  /** Makes the mode's root (`.markdown-source-view` / `.markdown-reading-view`) visible; the other mode's root gets inline `display: none` [ED §3.1, DC §5]. */
   show(): void;
   /** Hides the mode; the edit mode saves first [ED §3.1]. */
   hide(): void;
@@ -375,9 +387,10 @@ export interface MarkdownViewState {
 
 /**
  * `MarkdownView` beyond the typings [ED §3.1]. The public `editor` must be a prototype getter returning
- * `editMode.editor`, in every mode. A `MarkdownView` is also a valid {@link MarkdownEditorOwner}.
+ * `editMode.editor`, in every mode. A `MarkdownView` is also a valid {@link MarkdownEditorOwner}. The
+ * header elements (`headerEl`, `titleEl`, `actionsEl`, …) come from workspace/'s `ItemView`.
  */
-export interface MarkdownViewInternal extends O.MarkdownView {
+export interface MarkdownViewInternal extends O.MarkdownView, ItemViewHeader {
   /** Own property [ED §3.1]. */
   app: O.App;
   /** Narrowed: the concrete editor [ED §3.1]. */
@@ -404,6 +417,22 @@ export interface MarkdownViewInternal extends O.MarkdownView {
   showBacklinks: boolean;
   /** Observed by name only [ED §3.1]. */
   rawFrontmatter: unknown;
+  /** The reading/editing toggle among the view actions [DC §3.4]. Observed by name only [ED §3.1]. */
+  modeButtonEl: HTMLElement;
+  /** Observed by name only: unsaved changes exist [ED §3.1]. */
+  dirty: boolean;
+  /** Observed by name only: the text of the last save [ED §3.1]. */
+  lastSavedData: unknown;
+  /** Observed by name only: the save in flight [ED §3.1]. */
+  savePromise: unknown;
+  /** Observed by name only [ED §3.1]. */
+  isPlaintext: boolean;
+  /** Observed by name only [ED §3.1]. */
+  fileBeingRenamed: unknown;
+  /** Observed by name only [ED §3.1]. */
+  initialScope: unknown;
+  /** Observed by name only [ED §3.1]. */
+  canDropAnywhere: boolean;
   /** Last recorded scroll position [ED §3.1, §3.5]. */
   scroll: number;
   /** `{ file, mode, source, backlinks }` [ED §3.1]. */

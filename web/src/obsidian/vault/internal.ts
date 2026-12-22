@@ -40,9 +40,11 @@ export interface HttpAdapter extends O.DataAdapter {
 /** Boot-phase calls `App` makes on the adapter. */
 export interface HttpAdapterBoot {
   /**
-   * Phase 3. Seeds a one-shot read cache with prefetched config files: the first `read`/`stat`/`exists`
-   * of a primed path is answered from it, and the entry is dropped on that first use or when a change
-   * event for the path arrives [ARCH start-up 3].
+   * Phase 3. Seeds a one-shot cache with the prefetched config files: the first `read` or `exists` of
+   * a primed path is answered from it without a request, and the entry is dropped on that first use
+   * or when a change event for the path arrives. A `null` entry is a known-missing file: `exists`
+   * answers `false` and `read` rejects with `code: 'ENOENT'`. `stat` always asks the server (the
+   * prefetch carries `mtime` and `size` but no `ctime`) [ARCH start-up 3].
    */
   prime(files: PrefetchedFiles): void;
 }

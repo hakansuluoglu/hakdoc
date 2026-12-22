@@ -43,16 +43,26 @@ const ws = anyPhase(app.workspace);             // rootSplit is `… | null` her
   `internal.ts` is not part of the `obsidian` module and is never re-exported from `index.ts`.
 - A member documented as "observed by name only" has `unknown` parameters of the observed count. It
   must exist with that name and arity; what it does is the owner's call.
+- The `XBoot` methods are for `App` alone. Several carry observed names (`plugins.initialize`,
+  `internalPlugins.loadPlugin` / `enable`, `hotkeyManager.load`, `metadataTypeManager.load`,
+  `metadataCache.initialize`, `workspace.loadLayout`) and therefore exist on the live objects, but
+  they are deliberately absent from the types reachable through `AppInternal`: no other owner
+  calls them.
 
 ## 1. Seams
 
 One row per member the public typings do not declare (plus the few public ones whose type is
 narrowed). Generated from the doc comments of the `internal.ts` files; data-shape interfaces
-(`VaultConfig`, the event maps, `RibbonItem`, `FoldInfo`, …) are not repeated here. Consumers lists
+(`VaultConfig`, the event maps, `RibbonItem`, `FoldInfo`, …) are not repeated here. The generator
+is not in the repository: after changing an interface, edit the row by hand.
+`web/src/obsidian/internal.spec.test.ts` fails when a row and an interface disagree (a member
+missing on either side, or a different load-path mark), and it checks the interfaces themselves
+against the names and arities written in the compat specs. Consumers lists
 the host code that calls the member, then the acceptance plugins named in the specs.
 
 Notation: `app.x.y` is a member reached from the app object; `X#m` is an instance member of class
-`X`; `MarkdownPreviewRenderer.m` and `MarkdownView.VIEW_TYPE` are statics; `ctx.m` is the
+`X`; `MarkdownPreviewRenderer.m`, `MarkdownView.VIEW_TYPE`, `Editor.commands` and `Keymap.m` are
+statics; `ctx.m` is the
 post-processor context; `editMode.m` is the edit component (`view.editMode`,
 `editor.editorComponent`); `embedByExtension.md(…).m` is the markdown embed object; `Command.m` is a
 stored command object. A "name-only" row collects members that were observed by name (and arity)
@@ -142,6 +152,15 @@ and nothing else.
 | `app.workspace.leftRibbon.` name-only: `show()`, `hide()` | workspace/ | plugin/ (`Plugin.addRibbonIcon`) | PL §6.11 | no |
 | `WorkspaceLeaf#id` | workspace/ | workspace/, core plugins; plugins: Kanban | PS §5, VF §1.6 | no |
 | `WorkspaceLeaf#rebuildView()` | workspace/ | workspace/, core plugins; plugins: Dataview | PS §4.5 probes | no |
+| `ItemView#headerEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#titleContainerEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#titleParentEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#titleEl` | workspace/ | editor/ (`MarkdownView`), plugin/ (editor-command wrapper), core plugin views | DC §3.4, ED §3.3 | no |
+| `ItemView#actionsEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#backButtonEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#forwardButtonEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#moreOptionsButtonEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
+| `ItemView#leftSidebarToggleEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §9, ED §3.1 | no |
 | `app.workspace.protocolHandler.handlers` | workspace/ | plugin/ (`Plugin.registerObsidianProtocolHandler`, App opening behaviour) | PL §6.11 | no |
 | `app.workspace.protocolHandler.register()` | workspace/ | plugin/ (`Plugin.registerObsidianProtocolHandler`, App opening behaviour); plugins: Copilot | PL §5.3 | yes — `Plugin.registerObsidianProtocolHandler`: Copilot |
 | `app.workspace.protocolHandler.unregister()` | workspace/ | plugin/ (`Plugin.registerObsidianProtocolHandler`, App opening behaviour) | PL §6.11 | no |
@@ -157,7 +176,7 @@ and nothing else.
 | `app.workspace.registerHoverLinkSource()` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins; plugins: Kanban | PL §5.3 | yes — Kanban calls it directly in `onload` |
 | `app.workspace.unregisterHoverLinkSource()` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins; plugins: Kanban | PL §5.3, PS §4.5 | no |
 | `app.workspace.editorExtensions` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins; plugins: Dataview, Tasks, Copilot | PL §5.3, ED §4.2 | yes — `registerEditorExtension`: Dataview, Tasks, Copilot |
-| `app.workspace.registerEditorExtension()` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins | ED §4.2 | no |
+| `app.workspace.registerEditorExtension()` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins; plugins: Dataview, Tasks, Copilot | ED §4.2 | yes — `registerEditorExtension`: Dataview, Tasks, Copilot |
 | `app.workspace.unregisterEditorExtension()` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins | ED §4.2 | no |
 | `app.workspace.editorSuggest` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins; plugins: Tasks, Kanban | PL §5.3, ED §4.3 | yes — `registerEditorSuggest`: Tasks, Kanban |
 | `app.workspace._activeEditor` | workspace/ | plugin/ (`Plugin.registerX`), editor/, markdown/, core plugins | ED §3.3 | no |
@@ -212,7 +231,7 @@ and nothing else.
 | `MarkdownPreviewRenderer.unregisterPostProcessor()` | markdown/ | plugin/ (`Plugin.registerMarkdown…`), editor/ (Live Preview widgets) | PL §5.3 | no |
 | `MarkdownPreviewRenderer.registerCodeBlockPostProcessor()` | markdown/ | plugin/ (`Plugin.registerMarkdown…`), editor/ (Live Preview widgets); plugins: Dataview | PL §5.3 | yes — `Plugin.registerMarkdownCodeBlockProcessor`: Dataview |
 | `MarkdownPreviewRenderer.unregisterCodeBlockPostProcessor()` | markdown/ | plugin/ (`Plugin.registerMarkdown…`), editor/ (Live Preview widgets) | PL §5.3 | no |
-| `MarkdownPreviewRenderer.createCodeBlockPostProcessor()` | markdown/ | plugin/ (`Plugin.registerMarkdown…`), editor/ (Live Preview widgets) | MD §5.3 | no |
+| `MarkdownPreviewRenderer.createCodeBlockPostProcessor()` | markdown/ | plugin/ (`Plugin.registerMarkdown…`), editor/ (Live Preview widgets); plugins: Dataview | PL §5.3, MD §5.3 | yes — `Plugin.registerMarkdownCodeBlockProcessor`: Dataview |
 | `MarkdownPreviewRenderer.` name-only: `recyclers`, `registerRecycler()`, `unregisterRecycler()`, `registerDomEvents()`, `belongsToMe()` | markdown/ | plugin/ (`Plugin.registerMarkdown…`), editor/ (Live Preview widgets) | PL Appendix A | no |
 | `app.embedRegistry.embedByExtension` | markdown/ | markdown/ (renderer), editor/ (registrar, Live Preview embeds); plugins: Kanban | PL §6.7 | yes — Kanban calls `embedByExtension.md(…)` in `onload` |
 | `app.embedRegistry.registerExtension()` | markdown/ | markdown/ (renderer), editor/ (registrar, Live Preview embeds) | PL §6.7 | no |
@@ -238,7 +257,7 @@ and nothing else.
 | `app.foldManager.savePath()` | editor/ | editor/ | ED §4.5 | no |
 | `Editor#cm` | editor/ | editor/, plugin/ (editor-command wrapper); plugins: Templater | PS §5 | no |
 | `Editor#editorComponent` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
-| `Editor#containerEl` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
+| `Editor#containerEl` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2, §2.7 | no |
 | `Editor#activeCM` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
 | `Editor#init()` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
 | `Editor#coordsAtPos()` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
@@ -248,6 +267,7 @@ and nothing else.
 | `Editor#removeHighlights()` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
 | `Editor#hasHighlight()` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
 | `Editor#insertText()` | editor/ | editor/, plugin/ (editor-command wrapper) | ED §2.7 | no |
+| `Editor.commands` | editor/ | editor/ (`Editor#exec`) | ED §2.4, §2.7 | no |
 | `editMode.type` | editor/ | editor/ (`MarkdownView`, embed, table cells) | ED §3.1 | no |
 | `editMode.app` | editor/ | editor/ (`MarkdownView`, embed, table cells) | ED §3.6 | no |
 | `editMode.owner` | editor/ | editor/ (`MarkdownView`, embed, table cells) | ED §3.6 | no |
@@ -301,7 +321,8 @@ and nothing else.
 | `MarkdownView#canShowProperties()` | editor/ | workspace/ (`updateOptions`), plugin/ (editor-command wrapper) | ED §3.1 | no |
 | `MarkdownView#onInternalDataChange()` | editor/ | workspace/ (`updateOptions`), plugin/ (editor-command wrapper) | ED §3.1 | no |
 | `MarkdownView#onMarkdownScroll()` | editor/ | workspace/ (`updateOptions`), plugin/ (editor-command wrapper) | ED §3.4 | no |
-| `MarkdownView#` name-only: `showBacklinks`, `rawFrontmatter` | editor/ | workspace/ (`updateOptions`), plugin/ (editor-command wrapper) | ED §3.1 | no |
+| `MarkdownView#modeButtonEl` | editor/ | workspace/ (`updateOptions`), plugin/ (editor-command wrapper) | DC §3.4, ED §3.1 | no |
+| `MarkdownView#` name-only: `showBacklinks`, `rawFrontmatter`, `dirty`, `lastSavedData`, `savePromise`, `isPlaintext`, `fileBeingRenamed`, `initialScope`, `canDropAnywhere` | editor/ | workspace/ (`updateOptions`), plugin/ (editor-command wrapper) | ED §3.1 | no |
 | `MarkdownView.VIEW_TYPE` | editor/ | — | ED §3.1 | no |
 | `embedByExtension.md(…).app` | editor/ | markdown/ (renderer, through the registry) | ED §3.6 | no |
 | `embedByExtension.md(…).containerEl` | editor/ | markdown/ (renderer, through the registry) | ED §3.6, DC §7.8 | no |
@@ -526,6 +547,7 @@ and nothing else.
 | `Component#_loaded` | base/ | everyone | PL §5.1-5.2 | no |
 | `Component#_events` | base/ | everyone | PL §5.1 | no |
 | `Component#_children` | base/ | everyone | PL §5.1 | no |
+| `Component#registerScopeEvent()` | base/ | ui/ (modals, suggests), editor/ | PL §5.1 | no |
 | `KeymapEventHandler.func` | base/ | plugin/ (hotkeys) | PL §6.12 | no |
 | `Scope#keys` | base/ | plugin/ (hotkeys), ui/ (modals, suggests); plugins: Kanban | PL §6.12 | yes — Kanban's suggest constructor unregisters every entry of `this.scope.keys`; plugins: call site |
 | `Scope#parent` | base/ | plugin/ (hotkeys), ui/ (modals, suggests) | PL §6.12 | no |
@@ -539,6 +561,9 @@ and nothing else.
 | `app.keymap.updateModifiers()` | base/ | plugin/ (hotkeys), ui/ (modals, suggests) | PL §6.12 | no |
 | `app.keymap.onKeyEvent()` | base/ | plugin/ (hotkeys), ui/ (modals, suggests) | PL §6.12 | no |
 | `app.keymap.` name-only: `windowScopes` | base/ | plugin/ (hotkeys), ui/ (modals, suggests) | PL §6.12 | no |
+| `Keymap.isModifier()` | base/ | everyone | PL §6.12 | no |
+| `Keymap.isModEvent()` | base/ | everyone; plugins: Tasks, Kanban, Copilot | PL §6.12, PS §3 | no |
+| `Keymap.` name-only: `isMatch()`, `getModifiers()`, `compileModifiers()`, `decompileModifiers()`, `isModifierKey()`, `init()`, `global` | base/ | plugin/ (hotkeys), ui/ (modals, suggests) | PL §6.12 | no |
 | `app.api` | server/ | everyone | ARCH layout | no |
 | `app.events` | server/ | everyone | ARCH data flow | no |
 | `app.keymap` | base/ | everyone | PL §6.12 | no |
@@ -584,6 +609,8 @@ These are not extra members but promises about public ones; they are seams all t
 | `commands.addCommand(cmd)` assigns `cmd.checkCallback` for editor commands and drops `mobileOnly` ones on a non-mobile host (never in HakDoc) | plugin/ | editor/ (the wrapper calls `getMode()` on the active editor) | PL §5.4, ED §3.3 | yes |
 | `new MarkdownEditorConstructor(app, containerEl, owner)`: exactly three arguments, works with a plain-object owner and a proxied `app` | editor/ | plugins: Kanban | ED §3.6 | yes — Kanban |
 | `MarkdownView#editor` is a prototype getter returning `editMode.editor` in every mode | editor/ | plugins: all that use editors | ED §3.1 | no |
+| `Plugin.registerMarkdownPostProcessor` / `registerMarkdownCodeBlockProcessor` register through the `MarkdownPreviewRenderer` statics and then trigger workspace `post-processor-change` themselves, again from their cleanup; the statics trigger nothing | plugin/ | markdown/ (reading views listen) ; plugins: Dataview | PL §5.3 | yes — Dataview |
+| `editor.containerEl` is `cm.dom` (`.cm-editor`); the edit component's `containerEl` is the element its constructor was given and its root is `editorEl` (`.markdown-source-view`) | editor/ | plugins and core plugins that walk up from an editor | ED §2, §3.2, §3.6 | no |
 | `MarkdownRenderer.render` appends synchronously, calls every post-processor once before returning, resolves when promises and embeds settle | markdown/ | editor/ (embed preview, Live Preview widgets), ui/ | MD §5.4 | no |
 | `Platform` profile: `isMobile`, `isMobileApp` true; `isDesktop`, `isDesktopApp` false | base/ | everyone; plugins: Templater, Copilot, Kanban | PL §7.4 | yes — Templater, Copilot |
 
@@ -698,14 +725,23 @@ Phase 8
 | Phase 4, a core plugin's `onload` | As below for community plugins, except `app.plugins.manifests` and `app.plugins.plugins` are still `{}` and `enabledPlugins` is empty. Core plugins defer vault and layout work to `workspace.onLayoutReady` like everyone else. |
 | Phase 5, a community plugin's module evaluation, constructor and whole `onload` | `window.app === app`. `app.plugins.plugins[id] === this` and `app.plugins.loadingPluginId === id` (PL §9 item 4). `vault.getFiles()` is `[]`, `vault.getRoot()` is an empty root, `vault.getAbstractFileByPath(x)` is `null`. `metadataCache.getFileCache(f)` is `null`, `resolvedLinks` is `{}`. `workspace.layoutReady === false`; `rootSplit`, `leftSplit`, `rightSplit`, `floatingSplit` and `activeLeaf` are `null` (not `undefined`); `onLayoutReadyCallbacks` is an array; `leftRibbon` exists and takes buttons; `getLeavesOfType()` returns `[]`. `workspace.editorSuggest.suggests` holds the four built-ins (five with `slash-command`). `app.customCss.styleEl` is in `head`; the plugin's own `<style>` is not (it is inserted right before `styleEl` after `onload` settles). Every enabled core plugin has finished `onload`. Every plugin earlier in `community-plugins.json` is fully loaded, stylesheet included. `vault.getConfig` answers from the loaded config. |
 | Phase 6, vault `create` for pre-existing files | `layoutReady` false, splits `null`, file count growing; parents are created before children. |
-| Phase 7.2, view constructors and `onOpen` of visible leaves | Vault complete; `metadataCache.getFileCache` answers for every file whose cached entry was still valid; `layoutReady` still `false`. Leaves that are not visible hold a deferred placeholder; unregistered view types hold an "unknown view" placeholder that keeps the state (PL §4.4). |
-| Phase 8.1, `layout-ready` listeners and `onLayoutReady` callbacks | `layoutReady === true`; all files present; `rootSplit`, `leftSplit`, `rightSplit` set; `activeLeaf` non-null. Callbacks run in registration order, one per macrotask; a callback registered from inside a draining callback runs synchronously. |
+| Phase 7.2, view constructors and `onOpen` of visible leaves | Vault complete; `metadataCache.getFileCache` answers for every file whose cached entry was still valid; `layoutReady` still `false`, and no workspace event fires. Leaves that are not visible hold a deferred placeholder; unregistered view types hold an "unknown view" placeholder that keeps the state (PL §4.4). |
+| Phase 8.1, `layout-ready` listeners and `onLayoutReady` callbacks | `layoutReady === true`; all files present; `rootSplit`, `leftSplit`, `rightSplit` set; `activeLeaf` non-null. `layout-ready` listeners run synchronously inside `markLayoutReady()`, before the first `active-leaf-change`. Callbacks run in registration order, one per macrotask; a callback registered from a `layout-ready` listener is queued with the rest, one registered from inside a draining callback runs synchronously. |
 | Any time after 7.1 | `metadataCache` `changed` / `resolve` per file, then the first `resolved` when the first full pass ends. This can be after layout-ready (see Decisions, 5). |
 | After layout load, whenever `file-open` fires | `activeLeaf` is non-null (Calendar destructures it; PL §7.3). |
 
 Observable event order on a cold start: plugin `onload`s → vault `create` × N → workspace
-`active-leaf-change` → `layout-ready` → `onLayoutReady` callbacks → `layout-change`; metadata-cache
+`layout-ready` → `active-leaf-change` → `onLayoutReady` callbacks → `layout-change`; metadata-cache
 `resolved` falls somewhere after the `create` events.
+
+Why this order (PL §4.4): `markLayoutReady()` arms the 0 ms active-leaf timer and the 10 ms
+`layout-change` timer, triggers `layout-ready` synchronously, and only then starts the drain, whose
+every callback is preceded by a zero-delay sleep. So `layout-ready` listeners run inside the call,
+`active-leaf-change` (and `file-open`) fire before the first `onLayoutReady` callback, and
+`layout-change` follows about 10 ms later, which is after the callbacks unless they are slow. The
+workspace triggers none of these while `layoutReady` is `false`: `loadLayout()` restores leaves and
+the active leaf through `leaf.setViewState` and `workspace.setActiveLeaf` (section 5) without any
+`active-leaf-change`, `file-open`, `layout-change` or `resize` reaching a listener.
 
 ### 2.4 Built-in registrars
 
@@ -785,6 +821,7 @@ DC §9 (drawers, tab row on tablets), with both the old and the new spelling of 
 | `div.mobile-navbar.mod-raised` (`app.mobileNavbar.containerEl`) | workspace/ (`MobileNavbar`) | `.app-container`, after `.status-bar` | Phone: visible; tablet: `display: none` (DC §9). |
 | `div.mobile-toolbar` | editor/ (`MobileToolbar`) | `.app-container`, last | Present while an editor has focus (DC §9). |
 | `div.workspace-leaf` > `div.workspace-leaf-content[data-type]` (`view.containerEl`) | workspace/ (`WorkspaceLeaf`, `View`) | tab container / drawer | `ItemView` adds `div.view-header` then `div.view-content` (`contentEl`) as children 0 and 1; nothing may be inserted before them for plugin views (DC §3.4). A deferred leaf has an empty content element with `data-type="undefined"`. |
+| `div.view-header` (`headerEl`) with `div.view-header-left` > `div.view-header-nav-buttons` (`backButtonEl`, `forwardButtonEl`), `div.view-header-title-container` (`titleContainerEl`) > `div.view-header-title-parent` (`titleParentEl`) + `div.view-header-title` (`titleEl`), `div.view-actions` (`actionsEl`, holding `moreOptionsButtonEl`); on our mobile profile also the first child of `.view-header-left`, `button.view-action.clickable-icon.mod-left-split-toggle.mod-raised.sidebar-toggle-button.mod-primary.mod-left` (`leftSidebarToggleEl`) | workspace/ (`ItemView`, see `ItemViewHeader`) | `view.containerEl`, child 0 | editor/ (`MarkdownView`) adds its reading/editing toggle (`modeButtonEl`) through `addAction`; subclasses never rebuild the header (DC §3.4, §9, ED §3.1). |
 | `[data-mode="source"\|"preview"]` on `.workspace-leaf-content[data-type="markdown"]` | editor/ (`MarkdownView`) | — | ED §3.1. |
 | `div.markdown-source-view.cm-s-obsidian.mod-cm6` (`editMode.editorEl`) | editor/ | `view.contentEl` | Always present next to the reading view; the hidden mode has inline `display: none` (DC §5). |
 | `div.markdown-reading-view` > `div.markdown-preview-view.markdown-rendered` (`previewMode.containerEl`) | markdown/ (`MarkdownPreviewView`) | `owner.contentEl`, handed over in the constructor | markdown/ also creates the empty `div.mod-header.mod-ui` (`headerEl`) and `div.mod-footer.mod-ui` (`footerEl`); editor/ puts `.inline-title` and `.metadata-container` into the header (DC §5). |
@@ -833,7 +870,7 @@ the host; the host's own signal is `css-change`.
 | `layout-ready` | `()` | workspace/ (`markLayoutReady`), once | **no** — Calendar listens |
 | `hover-link` | `(info: { event, source, hoverParent, targetEl, linktext, sourcePath?, state? })` | markdown/, editor/, core plugins, and plugins (Kanban); handled by the `page-preview` core plugin | **no** |
 | `hover-link-sources-changed` | `()` | workspace/ (`registerHoverLinkSource` / `unregister…`) | **no** |
-| `post-processor-change` | `()` | markdown/ (every (un)registration); reading views re-render | **no** |
+| `post-processor-change` | `()` | plugin/ (`Plugin.registerMarkdownPostProcessor` / `registerMarkdownCodeBlockProcessor`: once after registering, once from the cleanup); never the static registry. markdown/'s reading views listen and re-render | **no** |
 | `editor-selection-change` | `(editor: Editor, info: MarkdownView \| MarkdownFileInfo)` | editor/ | **no** |
 | `markdown-scroll` | `(view: MarkdownView \| MarkdownFileInfo)` | editor/ (`MarkdownView.onMarkdownScroll`, embeds) | **no** |
 | `leaf-menu`, `tab-group-menu`, `markdown-viewport-menu`, `receive-text-menu`, `receive-files-menu`, `search:results-menu`, `window-frame-change`, `swipe` | not observed | whoever implements the feature | **no** (name only, PL §6.11) |
@@ -950,7 +987,10 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     its owner are ours.
 11. **Core plugins are `Plugin` subclasses** (ARCH principle 3). `wrapper.instance` is that instance
     with the observed fields (`id`, `name`, `description`, `defaultOn`, `plugin`, `options`)
-    assigned onto it; it exists from registration. The wrapper's own `register…` methods exist with
+    assigned onto it by the manager; it exists from registration. `options` is `{}` from
+    `loadPlugin(def)` on and is replaced with the parsed data file by the manager right before
+    `onload` when the plugin is enabled, so plugins that read
+    `internalPlugins.plugins["daily-notes"].instance.options` always find an object. The wrapper's own `register…` methods exist with
     the observed names and arities for shape parity and are not what core plugins call.
 12. **Mobile objects are never `null`** (`mobileToolbar`, `mobileNavbar`, `mobileTabSwitcher`,
     `mobileQuickActions`), because the profile is always mobile (PL §7.4). The toolbar belongs to
@@ -977,6 +1017,26 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     every owner relies on them, although base/ is implemented in a separate branch. They were
     compared with that branch's `Events`, `Component`, `Scope` and `Keymap` as they stood when this
     was written and match; `keymap.windowScopes` is optional because that implementation has none.
+    The same holds for `Component#registerScopeEvent` and the `Keymap` statics (`KeymapStatics`):
+    the observed names are all listed, and `Keymap.init` / `Keymap.global`, of which the specs give
+    nothing but the name, are optional.
+21. **`post-processor-change` is plugin/'s to fire.** PL §5.3 lists the event under what
+    `Plugin.registerMarkdownPostProcessor` and `registerMarkdownCodeBlockProcessor` do, and the
+    registry statics (`MarkdownPreviewRenderer.registerPostProcessor`, …) are typed without an
+    `app`. So the `Plugin` methods trigger it (after registering, and again from the cleanup) and
+    the statics never do; exactly one event per plugin call.
+22. **`ItemViewHeader`.** ED §3.1 lists `headerEl`, `titleEl`, `titleContainerEl`, `titleParentEl`,
+    `actionsEl`, `backButtonEl`, `forwardButtonEl`, `moreOptionsButtonEl` and `leftSidebarToggleEl`
+    as own properties of a `MarkdownView`. That workspace/'s `ItemView` builds them, and which
+    element of the header tree (DC §3.4, §9) each one is, is our reading: the names are observed,
+    the mapping is inferred. The remaining name-only properties of that list (`dirty`,
+    `lastSavedData`, `savePromise`, `isPlaintext`, `fileBeingRenamed`, `initialScope`,
+    `canDropAnywhere`, `modeButtonEl`) stay on `MarkdownViewInternal`; no owner may rely on them
+    across folders.
+23. **No workspace event before `markLayoutReady`.** `loadLayout()` goes through `setViewState`
+    and `setActiveLeaf`, but `active-leaf-change`, `file-open`, `layout-change` and `resize` are
+    held back while `layoutReady` is `false`; `markLayoutReady()` then produces the order of PL
+    §4.4 (`layout-ready` → `active-leaf-change` → callbacks → `layout-change`).
 
 ## 7. Open requests
 

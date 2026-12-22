@@ -119,7 +119,7 @@ export interface PluginManifestInternal extends O.PluginManifest {
 }
 
 /** Own properties and prototype members of `Plugin` beyond the typings [PL §4.5, §4.7, §5.2-5.3]. */
-export interface PluginInternal extends O.Plugin, ComponentState {
+export interface PluginInternal extends O.Plugin, ComponentState, Pick<ComponentInternal, 'registerScopeEvent'> {
   /** 0 until the first load/save; the mtime `saveData` passed to the adapter [PL §4.7]. */
   _lastDataModifiedTime: number;
   /** Set by `addSettingTab`, `null` otherwise [PL §5.2]. */
@@ -260,8 +260,8 @@ export interface InternalPluginInstance extends O.Plugin {
   defaultOn: boolean;
   /** Back-reference to the wrapper [PL §6.4]. */
   plugin: InternalPluginWrapper;
-  /** Parsed `<configDir>/<id>.json`, `{}` until the plugin is enabled or when the file is missing; keys stay `undefined` until the user sets them [PL §6.4]. */
-  options?: Record<string, unknown>;
+  /** Parsed `<configDir>/<id>.json`, `{}` until the plugin is enabled or when the file is missing; keys stay `undefined` until the user sets them. Assigned by the manager (see `InternalPluginManagerBoot`), so it is always an object [PL §6.4]. */
+  options: Record<string, unknown>;
 }
 
 /** `app.internalPlugins.plugins[id]`: a `Component` [PL §6.4]. Kanban, Calendar and Dataview read `enabled` and `instance`. */
@@ -338,12 +338,16 @@ export interface InternalPluginManager extends O.Events {
 export interface InternalPluginManagerBoot {
   /**
    * Phase 4, once per definition (observed name, arity 1). Calls `definition.create(app, manifest)`,
-   * wraps the instance and stores the wrapper in `plugins[definition.id]`; nothing is enabled yet [PL §6.4].
+   * assigns `id`, `name`, `description`, `defaultOn`, `plugin` (the wrapper) and `options = {}` onto
+   * the instance, wraps it and stores the wrapper in `plugins[definition.id]`; nothing is enabled yet,
+   * so a disabled plugin still answers `instance.options` with `{}` [PL §6.4].
    */
   loadPlugin(definition: InternalPluginDefinition): InternalPluginWrapper;
   /**
    * Phase 4 (observed name, arity 0). Reads `core-plugins.json` into `config` (a missing id is enabled
-   * iff `defaultOn`), then enables each configured plugin in registration order, awaiting each `onload` [PL §6.4].
+   * iff `defaultOn`), then enables each configured plugin in registration order, awaiting each `onload`.
+   * Enabling replaces `instance.options` with the parsed `<configDir>/<id>.json` (`{}` when the file is
+   * missing) **before** `onload` runs; the manager does this, not the core plugin [PL §6.4].
    */
   enable(): Promise<void>;
 }

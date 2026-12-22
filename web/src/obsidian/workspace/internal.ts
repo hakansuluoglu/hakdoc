@@ -83,7 +83,11 @@ export interface WorkspaceEventMap {
   'layout-ready': [];
   /** Fired by `registerHoverLinkSource` / `unregisterHoverLinkSource` [PL §5.3]. */
   'hover-link-sources-changed': [];
-  /** Fired by the post-processor registry on every (un)registration; reading views re-render [PL §5.3]. */
+  /**
+   * Fired by plugin/: `Plugin.registerMarkdownPostProcessor` and `registerMarkdownCodeBlockProcessor`
+   * trigger it once after registering and once more from their cleanup. The static registry
+   * (`MarkdownPreviewRenderer`) has no `app` and never triggers it. Reading views re-render [PL §5.3].
+   */
   'post-processor-change': [];
   /** Triggered by anything that shows a link (Kanban does); the `page-preview` core plugin opens the popover [PS §5]. */
   'hover-link': [info: HoverLinkEvent];
@@ -182,6 +186,42 @@ export interface ProtocolHandler extends O.Events {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The header elements of an `ItemView` beyond the typings. The names are own properties observed on
+ * a `MarkdownView` instance [ED §3.1]; that `ItemView` is the class that builds them, and which
+ * element each one is, is our reading of the header tree in DC §3.4 and §9 (the names are observed,
+ * the mapping is not). Subclasses in other folders (editor/'s `MarkdownView`, core plugin views)
+ * read them from this base class and never create them; plugin/'s editor-command wrapper reads
+ * `titleEl` to see whether the title has focus [ED §3.3].
+ */
+export interface ItemViewHeader {
+  /** `div.view-header`, child 0 of `containerEl`; `contentEl` is child 1 [DC §3.4]. Observed by name only [ED §3.1]. */
+  headerEl: HTMLElement;
+  /** `div.view-header-title-container` [DC §3.4]. Observed by name only [ED §3.1]. */
+  titleContainerEl: HTMLElement;
+  /** `div.view-header-title-parent`, the breadcrumbs [DC §3.4]. Observed by name only [ED §3.1]. */
+  titleParentEl: HTMLElement;
+  /** `div.view-header-title`; editor commands are unavailable while it has focus [DC §3.4, ED §3.3]. Observed by name only [ED §3.1]. */
+  titleEl: HTMLElement;
+  /** `div.view-actions`; the public `addAction` inserts its button as the first child [DC §3.4]. Observed by name only [ED §3.1]. */
+  actionsEl: HTMLElement;
+  /** The "back" button in `div.view-header-nav-buttons` [DC §3.4]. Observed by name only [ED §3.1]. */
+  backButtonEl: HTMLElement;
+  /** The "forward" button next to `backButtonEl` [DC §3.4]. Observed by name only [ED §3.1]. */
+  forwardButtonEl: HTMLElement;
+  /** The "More options" action in `actionsEl` [DC §3.4]. Observed by name only [ED §3.1]. */
+  moreOptionsButtonEl: HTMLElement;
+  /** The sidebar toggle that is the mobile-only first child of `div.view-header-left` [DC §9]. Observed by name only [ED §3.1]. */
+  leftSidebarToggleEl: HTMLElement;
+}
+
+/** `ItemView` as workspace/ implements it: the official class plus {@link ItemViewHeader}. */
+export interface ItemViewInternal extends O.ItemView, ItemViewHeader {}
+
+// ---------------------------------------------------------------------------------------------
 // Workspace
 // ---------------------------------------------------------------------------------------------
 
@@ -230,7 +270,7 @@ export interface WorkspaceInternal extends O.Workspace {
    * the array re-read on each rebuild [PL §5.3, ED §4.2]. LOAD PATH (`registerEditorExtension`: Dataview, Tasks, Copilot).
    */
   editorExtensions: Extension[];
-  /** Pushes onto `editorExtensions`, then `updateOptions()` [ED §4.2]. */
+  /** Pushes onto `editorExtensions`, then `updateOptions()`; what `Plugin.registerEditorExtension` calls [ED §4.2]. LOAD PATH (`registerEditorExtension`: Dataview, Tasks, Copilot). */
   registerEditorExtension(extension: Extension): void;
   /** Removes by identity, then `updateOptions()` [ED §4.2]. */
   unregisterEditorExtension(extension: Extension): void;
@@ -334,7 +374,12 @@ export interface WorkspaceBoot {
    * Phase 7. Reads `workspace.json` (`workspace-mobile.json` on the phone profile), builds
    * `leftSplit`, `rootSplit`, `rightSplit` (and an empty `floatingSplit`), applies `left-ribbon`, and
    * sets `activeLeaf`. Only visible leaves get their real view; unregistered view types become
-   * placeholders that keep their state. `layoutReady` stays `false` and no event fires [PL §4.4, VF §1.6].
+   * placeholders that keep their state. `layoutReady` stays `false` [PL §4.4, VF §1.6].
+   *
+   * The restore goes through the public methods plugins patch (`leaf.setViewState`,
+   * `workspace.setActiveLeaf`), but the workspace triggers none of its own events while
+   * `layoutReady` is `false`: no `active-leaf-change`, `file-open`, `layout-change` or `resize`
+   * reaches a listener before `markLayoutReady` [PL §4.1 event order].
    */
   loadLayout(): Promise<void>;
   /**
@@ -343,6 +388,10 @@ export interface WorkspaceBoot {
    * and starts draining the queue in registration order, one callback per macrotask. The drain's
    * promise is stored in `layoutReadyCallbacksDone` [PL §4.4]. From here on the view registry's
    * `view-registered` / `view-unregistered` events rebuild non-deferred leaves of that type.
+   *
+   * Listeners therefore see: `layout-ready` (inside this call) → `active-leaf-change` and
+   * `file-open` (0 ms timer, armed before the drain's first zero-delay sleep) → the `onLayoutReady`
+   * callbacks → `layout-change` (10 ms timer; later than the first callbacks, earlier than slow ones).
    */
   markLayoutReady(): void;
 }
