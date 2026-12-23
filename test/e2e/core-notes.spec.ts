@@ -666,7 +666,8 @@ test.describe('graph', () => {
       await ribbon(page, testInfo, 'Open graph view');
       const canvas = page.locator('.workspace-leaf.mod-active canvas.graph-view-canvas');
       await expect(canvas).toBeVisible();
-      await expect.poll(async () => (await graphInfo(page)).nodes).toEqual([...FIXTURE_NOTES, 'unresolved:Unwritten Note']);
+      // Other specs may have left notes of their own in the shared vault; the fixture's must all be there.
+      await expect.poll(async () => (await graphInfo(page)).nodes).toEqual(expect.arrayContaining([...FIXTURE_NOTES, 'unresolved:Unwritten Note']));
       // The layout runs off the page's thread.
       expect((await graphInfo(page)).mode).toBe('worker');
       const box = (await canvas.boundingBox())!;
@@ -778,8 +779,10 @@ test.describe('graph', () => {
       await section('mod-filter').locator('input[type="search"]').fill('path:Projects');
       await expect.poll(async () => (await graphInfo(page)).nodes).toEqual(['note:Projects/HakDoc/Agent Ideas.md', 'note:Projects/HakDoc/Roadmap.md']);
       await section('mod-filter').locator('input[type="search"]').fill('');
+      await expect.poll(async () => (await graphInfo(page)).nodes).toContain('unresolved:Unwritten Note');
       await toggleOf('mod-filter', 'Existing files only').click();
-      await expect.poll(async () => (await graphInfo(page)).nodes).toEqual(FIXTURE_NOTES);
+      await expect.poll(async () => (await graphInfo(page)).nodes.filter((node) => node.startsWith('unresolved:'))).toEqual([]);
+      expect((await graphInfo(page)).nodes).toEqual(expect.arrayContaining(FIXTURE_NOTES));
       await toggleOf('mod-filter', 'Orphans').click();
       await expect.poll(async () => (await graphInfo(page)).nodes).not.toContain('note:Templates/Daily.md');
       await toggleOf('mod-filter', 'Tags').click();
@@ -799,10 +802,11 @@ test.describe('graph', () => {
         .poll(() =>
           page.evaluate(() => {
             const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
-            return view.model.nodes.map((node: any, index: number) => (view.groupColors[index] ? node.id : null)).filter(Boolean).sort();
+            const coloured = view.model.nodes.filter((_node: any, index: number) => view.groupColors[index]).map((node: any) => node.id);
+            return { coloured: coloured.sort(), others: coloured.filter((id: string) => !id.startsWith('Projects/')) };
           }),
         )
-        .toEqual(['Projects/HakDoc/Agent Ideas.md', 'Projects/HakDoc/Roadmap.md']);
+        .toEqual({ coloured: ['Projects/HakDoc/Agent Ideas.md', 'Projects/HakDoc/Roadmap.md'], others: [] });
       const roadmap = await nodePoint(page, 'Projects/HakDoc/Roadmap.md');
       if (await panel.evaluate((el, point) => !el.contains(document.elementFromPoint(point.x, point.y)), roadmap)) {
         await expect.poll(() => colorAt(roadmap)).toEqual([0x33, 0x66, 0xff, 255]);
@@ -861,7 +865,11 @@ test.describe('graph', () => {
     await expect(page.locator('.workspace-leaf-content[data-type="localgraph"] canvas.graph-view-canvas')).toBeVisible();
     await expect
       .poll(async () => (await graphInfo(page, 'localgraph')).nodes)
-      .toEqual(['note:Daily/2026-12-23.md', 'note:Markdown Tour.md', 'note:Projects/HakDoc/Roadmap.md', 'note:Reference/Glossary.md', 'note:Welcome.md', 'unresolved:Unwritten Note']);
+      .toEqual(expect.arrayContaining(['note:Daily/2026-12-23.md', 'note:Markdown Tour.md', 'note:Projects/HakDoc/Roadmap.md', 'note:Reference/Glossary.md', 'note:Welcome.md', 'unresolved:Unwritten Note']));
+    // Only what is one link away: the note two links off and the note without links are not in it.
+    const around = (await graphInfo(page, 'localgraph')).nodes;
+    expect(around).not.toContain('note:Projects/HakDoc/Agent Ideas.md');
+    expect(around).not.toContain('note:Templates/Daily.md');
     await page.screenshot({ path: testInfo.outputPath('local-graph.png') });
 
     // Another note becomes active: the graph is about that note now.
@@ -1016,6 +1024,8 @@ test.describe('with the Calendar community plugin', () => {
       expect(problems).toEqual([]);
     } finally {
       await removeFile(request, note);
+      // An installed plugin makes the next visitor answer the trust question: take it out again.
+      await removeFolder(request, `.obsidian/plugins/${manifest.id}`);
       await putFile(request, '.obsidian/community-plugins.json', '[]');
       await restoreConfig(request, 'daily-notes', null);
     }
