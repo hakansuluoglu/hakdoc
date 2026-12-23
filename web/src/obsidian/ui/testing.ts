@@ -32,10 +32,12 @@ export function classes(el: Element): string[] {
   return Array.from(el.classList);
 }
 
-/** A structural summary of a subtree: `tag.class.class` per element, children indented. */
+/** A structural summary of a subtree: `tag.class.class` per element, children indented; icons are leaves. */
 export function tree(el: Element, depth: number = 0): string {
   const name = [el.tagName.toLowerCase(), ...classes(el)].join('.');
   const lines = ['  '.repeat(depth) + name];
+  // The drawing inside an icon is not structure.
+  if (el.tagName.toLowerCase() === 'svg') return lines.join('\n');
   for (const child of Array.from(el.children)) lines.push(tree(child, depth + 1));
   return lines.join('\n');
 }

@@ -47,7 +47,8 @@ export function enableSheetDrag(options: SheetDragOptions): () => void {
   };
   const end = (): void => {
     const height = sheetEl.getBoundingClientRect().height;
-    const dismiss = offset > 0 && (offset > Math.min(height * DISMISS_RATIO, DISMISS_MAX_DISTANCE) || velocity > DISMISS_VELOCITY);
+    const distance = height > 0 ? Math.min(height * DISMISS_RATIO, DISMISS_MAX_DISTANCE) : DISMISS_MAX_DISTANCE;
+    const dismiss = offset > 0 && (offset > distance || velocity > DISMISS_VELOCITY);
     const from = offset;
     offset = 0;
     if (dismiss) {
