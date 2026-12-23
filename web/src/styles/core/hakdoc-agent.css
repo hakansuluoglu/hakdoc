@@ -7,8 +7,9 @@
 .hakdoc-agent-settings,
 .hakdoc-agent-quick,
 .hakdoc-agent-prompt {
-  /* Smallest height of anything that can be pressed. */
-  --hakdoc-agent-hit: var(--input-height);
+  /* Smallest height of anything that can be pressed; never under a finger's 44px on touch, also with
+     a theme that keeps its controls small there. */
+  --hakdoc-agent-hit: max(var(--input-height), calc(var(--touch-size-m) * var(--hd-touch)));
   --hakdoc-agent-gap: var(--size-4-2);
   --hakdoc-agent-pad: var(--size-4-3);
   --hakdoc-agent-add: rgba(var(--color-green-rgb), 0.16);
@@ -54,19 +55,20 @@
 }
 
 /*
- * On a phone the navigation pill lies over the view: the list scrolls under it and the message box,
- * when there is one, stays above it. As a main-area tab the view's floating header covers the top
- * as well (a drawer has its own header above the view).
+ * On a phone, in a main-area tab, the navigation pill lies over the view: the list scrolls under it
+ * and the message box, when there is one, stays above it. The view's floating header covers the
+ * top as well. A drawer has neither: its own header is above the view and the pill is hidden while
+ * it is open, so the message box keeps only its own padding there.
  */
 .is-phone .workspace-split.mod-root .hakdoc-agent {
   padding-top: var(--view-top-spacing);
 }
 
-.is-phone .hakdoc-agent:not(.has-composer) .hakdoc-agent-body {
+.is-phone .workspace-split.mod-root .hakdoc-agent:not(.has-composer) .hakdoc-agent-body {
   padding-bottom: var(--view-bottom-spacing);
 }
 
-.is-phone .hakdoc-agent.has-composer .hakdoc-agent-composer {
+.is-phone .workspace-split.mod-root .hakdoc-agent.has-composer .hakdoc-agent-composer {
   padding-bottom: var(--view-bottom-spacing);
 }
 
@@ -445,11 +447,18 @@
   background: hsla(var(--interactive-accent-hsl), 0.05);
 }
 
+/* Icon and title on one line, the badge under the title: the same in every card, however long the
+   title or narrow the pane. */
 .hakdoc-agent-route-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--size-4-2);
+  gap: var(--size-2-2) var(--size-4-2);
+}
+
+.hakdoc-agent-route-head > .hakdoc-agent-badge {
+  grid-column: 2;
+  justify-self: start;
 }
 
 .hakdoc-agent-route-icon {
@@ -459,7 +468,6 @@
 }
 
 .hakdoc-agent-route-title {
-  flex: 1 1 10rem;
   min-width: 0;
   margin: 0;
   font-size: var(--font-ui-medium);
@@ -553,6 +561,20 @@
   overflow-wrap: anywhere;
   user-select: all;
   -webkit-user-select: all;
+}
+
+/* In the settings dialog the code ground is the dialog's own colour: the values and commands get
+   the ground and edge of the dialog's other panels (the sync panel's state, for one). */
+.hakdoc-agent-settings .hakdoc-agent-connect-code,
+.hakdoc-agent-settings .hakdoc-agent-code {
+  border: var(--border-width) solid var(--background-modifier-border);
+  background-color: var(--background-secondary);
+}
+
+.hakdoc-agent-settings .hakdoc-agent-code-block > .hakdoc-agent-copy {
+  top: calc(var(--size-2-1) + var(--border-width));
+  inset-inline-end: calc(var(--size-2-1) + var(--border-width));
+  background-color: var(--background-secondary);
 }
 
 .hakdoc-agent-connect-desc {
@@ -900,6 +922,8 @@ details[open] > .hakdoc-agent-chip-line .hakdoc-agent-step-label {
   padding: 0 var(--size-4-2);
 }
 
+/* What closes an answer starts at the answer's own edge: the note, the framed buttons, and the
+   glyph of an icon button that comes first (its touch area reaches into the margin). */
 .hakdoc-agent-end-note {
   display: flex;
   align-items: flex-start;
@@ -907,7 +931,7 @@ details[open] > .hakdoc-agent-chip-line .hakdoc-agent-step-label {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
   line-height: var(--line-height-normal);
-  padding: var(--size-4-1) var(--size-4-2);
+  padding: var(--size-4-1) 0;
 }
 
 .hakdoc-agent-end-note.mod-error,
@@ -920,7 +944,10 @@ details[open] > .hakdoc-agent-chip-line .hakdoc-agent-step-label {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--size-4-2);
-  padding: 0 var(--size-4-1);
+}
+
+.hakdoc-agent-end-actions > .hakdoc-agent-icon-button:first-child {
+  margin-inline-start: calc((var(--icon-size) - var(--hakdoc-agent-hit)) / 2);
 }
 
 .hakdoc-agent-end-tokens {
@@ -1365,6 +1392,11 @@ button.hakdoc-agent-send .svg-icon {
 
 .hakdoc-agent-setting-value {
   color: var(--text-muted);
+}
+
+/* The settings' own buttons are as tall as the pane's. */
+.hakdoc-agent-settings .setting-item-control > button {
+  min-height: var(--hakdoc-agent-hit);
 }
 
 .hakdoc-agent-setting-wide {

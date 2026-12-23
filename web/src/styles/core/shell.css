@@ -185,6 +185,30 @@ body.is-standalone.is-ios.theme-light .hakdoc-statusbar-scrim {
 }
 
 /* ------------------------------------------------------------------------------------------------
+ * Update notice
+ * --------------------------------------------------------------------------------------------- */
+
+/* It stays until dismissed (update.ts), so it takes as little of the top as it can: the message and
+   "Reload" on one line, and the button's own height sets the line's. */
+.notice.mod-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--size-4-3);
+  padding-block: var(--size-4-2);
+
+  & > .notice-message {
+    flex: 1 1 12em;
+    min-width: 0;
+  }
+
+  & > .notice-button-container {
+    margin-block-start: 0;
+    margin-inline-start: auto;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
  * Sync panel
  * --------------------------------------------------------------------------------------------- */
 
@@ -385,9 +409,11 @@ button.sync-panel-item-name.mod-link {
   gap: var(--size-4-2);
 }
 
+/* The icon stays with the state's name when the explanation runs to several lines. */
 .is-phone .sync-panel-state {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
 }
 
 .is-phone .sync-panel-check {

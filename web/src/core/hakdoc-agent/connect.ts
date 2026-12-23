@@ -103,7 +103,13 @@ export class ConnectSection {
     const address = rows.createDiv('hakdoc-agent-connect-row');
     address.createDiv({ cls: 'hakdoc-agent-connect-label', text: t('connect.address') });
     const addressValue = address.createDiv('hakdoc-agent-connect-value');
-    addressValue.createEl('code', { cls: 'hakdoc-agent-connect-code', text: url, attr: { dir: 'ltr', 'data-field': 'address' } });
+    const addressCode = addressValue.createEl('code', { cls: 'hakdoc-agent-connect-code', attr: { dir: 'ltr', 'data-field': 'address' } });
+    // A narrow pane wraps the address after a slash of its path ("…:14813/" over "mcp"), not
+    // inside a word; the text, and so what is selected and copied, stays the same.
+    url.split(/(?<=[^/]\/)(?=[^/])/).forEach((part, index) => {
+      if (index > 0) addressCode.createEl('wbr');
+      addressCode.appendChild(addressCode.ownerDocument.createTextNode(part));
+    });
     copyButton(addressValue, this.host, () => url, t('connect.address.copy'), true);
 
     const token = rows.createDiv('hakdoc-agent-connect-row');

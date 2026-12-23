@@ -95,9 +95,11 @@
   text-align: start;
   cursor: var(--cursor);
 
+  /* A row of a list, not a button: no outline on hover (forms.css gives every button one). */
   @media (hover: hover) {
     &:hover {
       background-color: var(--nav-item-background-hover);
+      box-shadow: none;
     }
   }
 
@@ -229,6 +231,10 @@
   &.mod-removed {
     background-color: rgba(var(--background-modifier-error-rgb), 0.18);
     color: var(--text-muted);
+  }
+
+  /* The text is struck through, not the marker beside it: a line through the "−" reads as noise. */
+  &.mod-removed > .file-recovery-line-text {
     text-decoration: line-through;
     text-decoration-color: var(--text-faint);
   }
@@ -237,7 +243,6 @@
 .file-recovery-line-marker {
   flex: 0 0 1ch;
   color: var(--text-faint);
-  text-decoration: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -261,11 +266,13 @@
     display: flex;
   }
 
+  /* The arrow lines up with the content's edge; the rest of its touch area reaches into the margin. */
   & .file-recovery-pane-header .file-recovery-back {
     display: inline-flex;
     flex: 0 0 auto;
     min-width: var(--touch-size-m);
     min-height: var(--touch-size-m);
+    margin-inline-start: calc((var(--icon-size) - var(--touch-size-m)) / 2);
   }
 
   & .file-recovery-actions {

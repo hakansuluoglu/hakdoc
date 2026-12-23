@@ -54,6 +54,40 @@ export interface Scene {
 /** How many labels a frame draws at most. */
 const MAX_LABELS = 400;
 
+/** Characters a label keeps before it is cut: a sentence-long title would cover its neighbours. */
+const LABEL_LENGTH = 40;
+
+/** The room, in CSS pixels, between a label and its node and around every label. */
+const LABEL_GAP = 3;
+
+/** The line box of a label as a share of its font size. */
+const LABEL_LINE = 1.2;
+
+/** Label widths at a font size of 1, by text; measured once per font, then scaled. */
+const labelWidths = new Map<string, number>();
+let labelWidthFont = '';
+
+function labelWidth(ctx: CanvasRenderingContext2D, text: string, family: string, fontSize: number): number {
+  if (family !== labelWidthFont) {
+    labelWidths.clear();
+    labelWidthFont = family;
+  }
+  let unit = labelWidths.get(text);
+  if (unit === undefined) {
+    unit = ctx.measureText(text).width / fontSize;
+    labelWidths.set(text, unit);
+  }
+  return unit * fontSize;
+}
+
+/** Whether a box overlaps one already taken; `boxes` holds left, top, right, bottom per box. */
+function overlaps(boxes: number[], left: number, top: number, right: number, bottom: number): boolean {
+  for (let k = 0; k < boxes.length; k += 4) {
+    if (left < (boxes[k + 2] as number) && right > (boxes[k] as number) && top < (boxes[k + 3] as number) && bottom > (boxes[k + 1] as number)) return true;
+  }
+  return false;
+}
+
 /** A node's radius in world units: it grows slowly with the number of links. */
 export function nodeRadius(weight: number, nodeSize: number): number {
   return nodeSize * Math.min(18, 3.5 + Math.sqrt(weight) * 1.4);
@@ -207,28 +241,44 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, colors: GraphC
   ctx.textBaseline = 'top';
   ctx.fillStyle = colors.text.color;
   let drawn = 0;
-  const label = (i: number, alpha: number): void => {
+  // Labels never cover one another: each goes under its node, else over it, else waits for more
+  // zoom. The node in hand and its neighbours always show, and the rest make room for them.
+  // A crowded frame stops looking for room after a few times the labels it may draw.
+  const taken: number[] = [];
+  const lineHeight = fontSize * LABEL_LINE;
+  let tried = 0;
+  const label = (i: number, alpha: number, always: boolean): void => {
     const px = sx(i);
     const py = sy(i);
     if (!visible(px, py)) return;
+    tried += 1;
     const node = nodes[i] as GraphNode;
     const radius = Math.max(1.2, nodeRadius(node.weight, scene.nodeSize) * scale);
+    const text = node.label.length > LABEL_LENGTH ? `${node.label.slice(0, LABEL_LENGTH - 1).trimEnd()}…` : node.label;
+    const half = labelWidth(ctx, text, colors.font, fontSize) / 2 + LABEL_GAP;
+    const left = px - half;
+    const right = px + half;
+    let top = py + radius + LABEL_GAP;
+    if (!always && overlaps(taken, left, top, right, top + lineHeight)) {
+      top = py - radius - LABEL_GAP - lineHeight;
+      if (overlaps(taken, left, top, right, top + lineHeight)) return;
+    }
+    taken.push(left, top, right, top + lineHeight);
     ctx.globalAlpha = colors.text.opacity * alpha;
-    const text = node.label.length > 60 ? `${node.label.slice(0, 59)}…` : node.label;
-    ctx.fillText(text, px, py + radius + 3);
+    ctx.fillText(text, px, top);
     drawn += 1;
   };
   if (highlighting) {
-    label(active, 1);
-    for (const i of neighbours) if (i < n) label(i, 1);
+    label(active, 1, true);
+    for (const i of neighbours) if (i < n) label(i, 1, true);
   }
   const rest = highlighting ? base * dim : base;
   if (rest > 0.02) {
     const order = scene.labelOrder;
-    for (let k = 0; k < order.length && drawn < MAX_LABELS; k++) {
+    for (let k = 0; k < order.length && drawn < MAX_LABELS && tried < MAX_LABELS * 4; k++) {
       const i = order[k] as number;
       if (i >= n || (highlighting && (i === active || neighbours.has(i)))) continue;
-      label(i, rest);
+      label(i, rest, false);
     }
   }
   ctx.globalAlpha = 1;
