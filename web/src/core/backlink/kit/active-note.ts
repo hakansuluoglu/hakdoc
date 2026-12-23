@@ -31,7 +31,8 @@ export async function readLiveText(app: O.App, file: O.TFile): Promise<string> {
   if (view) {
     // A view that was just given the note has its name but not yet its text: a pane that starts
     // at that moment would read an empty note and never be told otherwise.
-    await fileLoadUnderWay(view as unknown as FileView);
+    // (One load can be followed by another before this reader gets its turn.)
+    for (let load = fileLoadUnderWay(view as unknown as FileView); load; load = fileLoadUnderWay(view as unknown as FileView)) await load;
     if (view.file === file) return view.getViewData();
   }
   return app.vault.cachedRead(file);

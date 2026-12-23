@@ -227,30 +227,7 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
 
   /** Not in the typings. Swaps the file: unload hook for the old one, load hook for the new one. */
   async loadFile(file: O.TFile): Promise<void> {
-    const load = this.swapFile(file);
-    const ended = load.then(
-      () => {},
-      () => {},
-    );
-    fileLoads.set(this, ended);
-    try {
-      await load;
-    } finally {
-      if (fileLoads.get(this) === ended) fileLoads.delete(this);
-    }
-  }
-
-  private async swapFile(file: O.TFile): Promise<void> {
-    nextTurn(this);
-    const old = this.file;
-    if (old) {
-      this.file = null;
-      await this.onUnloadFile(old);
-    }
-    this.file = file;
-    await this.onLoadFile(file);
-    markTextLoaded(this);
-    leafOf(this).updateHeader?.();
+    await swapFile(this, file);
   }
 
   async onLoadFile(_file: O.TFile): Promise<void> {}
@@ -388,6 +365,34 @@ const storedText = new WeakMap<TextFileView, string>();
 
 // Counts the switches of each view to another file, so that a write that settles later can tell
 // that the view has moved on since.
+/**
+ * The body of `loadFile` (a module function like the helpers below, so that a plugin subclass with
+ * a member of the same name cannot replace it). The turn moves and the old file is let go
+ * synchronously, as callers expect.
+ */
+async function swapFile(view: FileView, file: O.TFile): Promise<void> {
+  nextTurn(view);
+  const old = view.file;
+  if (old) {
+    view.file = null;
+    await view.onUnloadFile(old);
+  }
+  view.file = file;
+  // From here until the load hook ends the view names the file without holding its content. A
+  // load that was overtaken while it let its old file go arrives here late and registers anew.
+  let end: () => void = () => {};
+  const ended = new Promise<void>((resolve) => (end = resolve));
+  fileLoads.set(view, ended);
+  try {
+    await view.onLoadFile(file);
+  } finally {
+    if (fileLoads.get(view) === ended) fileLoads.delete(view);
+    end();
+  }
+  markTextLoaded(view);
+  leafOf(view).updateHeader?.();
+}
+
 const turns = new WeakMap<FileView, number>();
 
 /** The file load each view has under way: from the moment the view is given a file until it holds its content. */

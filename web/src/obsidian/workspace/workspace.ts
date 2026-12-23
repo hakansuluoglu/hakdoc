@@ -248,10 +248,15 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     if (unnamed.length === 0) return;
     for (const leaf of unnamed) {
       await sleep(0);
+      // Closed, shown or replaced with the layout while the others were being built.
+      if (leaf.detached || !leaf.isDeferred) continue;
+      leaf.namingBuild = true;
       try {
         await leaf.loadIfDeferred();
       } catch (error) {
         console.error(error);
+      } finally {
+        leaf.namingBuild = false;
       }
     }
     this.requestSaveLayout();
@@ -1363,7 +1368,8 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
 
   // Linked tabs follow each other's file (typings: `setGroupMember`).
   private syncGroup(leaf: WorkspaceLeaf): void {
-    if (this.syncingGroup || !leaf.group) return;
+    // A hidden tab built at start-up only to learn its name follows its group, it does not lead it.
+    if (this.syncingGroup || !leaf.group || leaf.namingBuild) return;
     const view: unknown = leaf.view;
     if (!(view instanceof FileView) || !view.file) return;
     const file = view.file;

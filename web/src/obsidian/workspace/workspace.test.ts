@@ -122,6 +122,108 @@ describe('default layout', () => {
   });
 });
 
+describe('panes without a name are built once after start-up', () => {
+  const EMPTY_MAIN = { type: 'split', direction: 'vertical', children: [{ type: 'tabs', children: [{ type: 'leaf', state: { type: 'empty', state: {} } }] }] };
+  const NO_DRAWER = { type: 'mobile-drawer', children: [], currentTab: 0, pinned: true, collapsed: true };
+  const noteTab = (path: string, extra: Record<string, unknown> = {}): unknown => ({ type: 'leaf', state: { type: 'note', state: { file: path } }, ...extra });
+
+  /** A pane whose opening takes a moment, as a plugin's does (settings, a request). */
+  class SlowPane extends PaneView {
+    static opened = 0;
+    protected async onOpen(): Promise<void> {
+      SlowPane.opened += 1;
+      await sleep(30);
+    }
+  }
+
+  it('does not build a pane that was closed while the others were being built', async () => {
+    SlowPane.opened = 0;
+    const fake = createFakeApp({
+      files: FILES,
+      adapterFiles: {
+        [LAYOUT_PATH]: JSON.stringify({
+          main: EMPTY_MAIN,
+          left: { type: 'mobile-drawer', children: ['slow', 'slow', 'slow'].map((type) => ({ type: 'leaf', state: { type, state: {} } })), currentTab: 0, pinned: true },
+          right: NO_DRAWER,
+        }),
+      },
+    });
+    registerBuiltins(fake.app);
+    fake.app.viewRegistry.registerView('slow', (leaf) => new SlowPane(leaf) as unknown as O.View);
+    const { workspace } = fake;
+    await workspace.loadLayout();
+    workspace.markLayoutReady();
+    await workspace.layoutReadyCallbacksDone;
+    const [, second, third] = workspace.leftSplit.children as WorkspaceLeaf[];
+    // The second pane is being built; the third is closed before its turn.
+    await sleep(5);
+    third!.detach();
+    await sleep(200);
+    expect(second!.isDeferred).toBe(false);
+    expect(third!.isDeferred).toBe(true);
+    expect(SlowPane.opened).toBe(2);
+  });
+
+  it('does not let a hidden linked tab it builds take the note on screen along', async () => {
+    const fake = createFakeApp({
+      files: FILES,
+      adapterFiles: {
+        [LAYOUT_PATH]: JSON.stringify({
+          main: { type: 'split', direction: 'vertical', children: [{ type: 'tabs', currentTab: 0, children: [noteTab('Welcome.md', { group: 'g1' }), noteTab('Notes/Other.md', { group: 'g1' })] }] },
+          left: { ...NO_DRAWER, collapsed: false },
+          right: NO_DRAWER,
+        }),
+      },
+    });
+    registerBuiltins(fake.app);
+    registerNoteView(fake.app);
+    const opens: Array<string | null> = [];
+    fake.workspace.on('file-open', (file: O.TFile | null) => opens.push(file?.path ?? null));
+    await bootLayout(fake);
+    await sleep(100);
+    const active = fake.workspace.activeLeaf as WorkspaceLeaf;
+    expect((active.view as unknown as NoteView).file?.path).toBe('Welcome.md');
+    expect(active.history.backHistory).toEqual([]);
+    expect(opens).toEqual(['Welcome.md']);
+  });
+
+  it('saves what the tab held, not the half-built view, when the layout is written during the build', async () => {
+    /** A file view of a plugin that opens slowly: until its state is set it has no file. */
+    class SlowNote extends NoteView {
+      getViewType(): string {
+        return 'slow-note';
+      }
+      protected async onOpen(): Promise<void> {
+        await sleep(150);
+      }
+    }
+    const fake = createFakeApp({
+      files: FILES,
+      adapterFiles: {
+        [LAYOUT_PATH]: JSON.stringify({
+          main: { type: 'split', direction: 'vertical', children: [{ type: 'tabs', currentTab: 0, children: [noteTab('Welcome.md'), { type: 'leaf', state: { type: 'slow-note', state: { file: 'Notes/Other.md' } } }] }] },
+          left: { ...NO_DRAWER, collapsed: false },
+          right: NO_DRAWER,
+        }),
+      },
+    });
+    registerBuiltins(fake.app);
+    registerNoteView(fake.app);
+    fake.app.viewRegistry.registerView('slow-note', (leaf) => new SlowNote(leaf) as unknown as O.View);
+    await bootLayout(fake);
+    await sleep(40);
+    // The page goes to the background in the middle of the build: the layout is written now.
+    fake.workspace.requestSaveLayout();
+    await fake.workspace.requestSaveLayout.run();
+    const during = JSON.parse(await fake.app.vault.adapter.read(LAYOUT_PATH));
+    expect(during.main.children[0].children[1].state.state).toEqual({ file: 'Notes/Other.md' });
+    await sleep(300);
+    await fake.workspace.requestSaveLayout.run();
+    const after = JSON.parse(await fake.app.vault.adapter.read(LAYOUT_PATH));
+    expect(after.main.children[0].children[1].state).toMatchObject({ type: 'slow-note', state: { file: 'Notes/Other.md' }, title: 'Other' });
+  });
+});
+
 describe('getLeaf and friends', () => {
   it('getLeaf(false) returns the active navigable leaf, getLeaf(true) a new tab after it', async () => {
     const fake = await boot();

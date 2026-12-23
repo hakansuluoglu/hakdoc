@@ -108,6 +108,10 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
   tabHeaderCloseEl: HTMLElement;
   /** The in-flight load of a deferred view, so that two reveals share one load. */
   deferredLoad: Promise<void> | null;
+  /** What the placeholder held, while that load runs: the real view has no state yet. */
+  private deferredState: SavedViewState | null = null;
+  /** The workspace is building this hidden tab at start-up to learn its name (not a user's action). */
+  namingBuild = false;
   /** Counts `setViewState` calls so an older one can tell it was overtaken. */
   viewStateSeq: number;
   /** Set by the first `detach()`; a closed leaf stays closed. */
@@ -363,11 +367,16 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
     if (!(view instanceof DeferredView)) return Promise.resolve();
     this.historyMuted += 1;
     // The whole saved state goes along: icon and title are what a placeholder for an unknown type shows.
+    const saved = view.viewState;
     const load = this.setViewState(view.viewState, view.eState).finally(() => {
       this.historyMuted -= 1;
-      if (this.deferredLoad === load) this.deferredLoad = null;
+      if (this.deferredLoad === load) {
+        this.deferredLoad = null;
+        this.deferredState = null;
+      }
     });
     this.deferredLoad = load;
+    this.deferredState = saved;
     return load;
   }
 
@@ -606,7 +615,9 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
 
   serialize(): LayoutNode {
     const node = super.serialize();
-    node.state = this.getViewState();
+    // Between the placeholder and the built view's `setState` the view answers with an empty state
+    // (a file view: no file); a layout written in that moment must not lose the tab's content.
+    node.state = this.deferredLoad && this.deferredState ? { ...this.deferredState } : this.getViewState();
     if (this.pinned) node.pinned = true;
     if (this.group) node.group = this.group;
     return node;

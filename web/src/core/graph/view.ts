@@ -683,7 +683,9 @@ export class GraphView extends GraphViewBase {
     super(leaf, host);
     this.options = host.options;
     this.scale = host.options.scale;
-    this.keepScale = host.hadStoredScale;
+    // The shared options carry a zoom chosen earlier in this session (the file's flag is only as
+    // fresh as the last read of the file): coming back to the graph must not fit it again.
+    this.keepScale = host.hadStoredScale || hasChosenScale(host.options);
   }
 
   getViewType(): string {

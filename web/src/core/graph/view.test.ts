@@ -134,4 +134,15 @@ describe('graph view rebuilds', () => {
     expect(graph.engine.starts).toHaveLength(2);
     expect(graph.view.model.links).toHaveLength(2);
   });
+
+  it('keeps a zoom chosen earlier in the session when the graph is opened again, though the file read at start had none', () => {
+    const app: any = { metadataCache: new Events(), vault: new Events(), workspace: new Events() };
+    // The file said "scale": 1 when it was read (no choice); the user then zoomed, which the shared options carry.
+    const host = { options: normalizeOptions({ ...DEFAULT_OPTIONS, scale: 3.5 }), hadStoredScale: false, requestSaveOptions: () => {} };
+    const again: any = new GraphView({ app } as any, host);
+    expect(again.keepScale).toBe(true);
+    expect(again.scale).toBe(3.5);
+    const fresh: any = new GraphView({ app } as any, { ...host, options: normalizeOptions({ ...DEFAULT_OPTIONS }) });
+    expect(fresh.keepScale).toBe(false);
+  });
 });

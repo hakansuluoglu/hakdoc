@@ -500,6 +500,58 @@ describe('TextFileView', () => {
     expect(fileLoadUnderWay(view as unknown as FileView)).toBeNull();
   });
 
+  it('keeps telling so when a switch that was overtaken reads its file last', async () => {
+    const fake = await boot({ 'Welcome.md': 'hello', 'Notes/Other.md': 'other', 'Notes/Third.md': 'third' });
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView;
+    // The first note has unsaved text and its write is slow, so the first switch waits on it.
+    view.text = 'edited';
+    view.requestSave();
+    let releaseWrite: () => void = () => {};
+    const modify = fake.app.vault.modify.bind(fake.app.vault);
+    fake.app.vault.modify = async (file: O.TFile, data: string) => {
+      await new Promise<void>((resolve) => (releaseWrite = resolve));
+      return modify(file, data);
+    };
+    let releaseRead: () => void = () => {};
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    fake.app.vault.read = async (file: O.TFile) => {
+      if (file.path === 'Notes/Other.md') await new Promise<void>((resolve) => (releaseRead = resolve));
+      return read(file);
+    };
+    const first = view.loadFile(fake.file('Notes/Other.md') as unknown as O.TFile);
+    await sleep(0);
+    // A second switch overtakes it and ends first.
+    await view.loadFile(fake.file('Notes/Third.md') as unknown as O.TFile);
+    expect(view.text).toBe('third');
+    expect(fileLoadUnderWay(view as unknown as FileView)).toBeNull();
+    // Now the first switch gets on: it names its file and reads it; that is under way again.
+    releaseWrite();
+    await sleep(10);
+    expect(view.file?.path).toBe('Notes/Other.md');
+    expect(view.text).not.toBe('other');
+    const load = fileLoadUnderWay(view as unknown as FileView);
+    expect(load).not.toBeNull();
+    releaseRead();
+    await load;
+    expect(view.text).toBe('other');
+    await first;
+    expect(fileLoadUnderWay(view as unknown as FileView)).toBeNull();
+  });
+
+  it('is not replaced by a plugin view that has a member with the name of an internal helper', async () => {
+    const fake = await boot();
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView & { swapFile?: () => void };
+    let called = 0;
+    view.swapFile = () => void (called += 1);
+    await view.loadFile(fake.file('Notes/Other.md') as unknown as O.TFile);
+    expect(called).toBe(0);
+    expect(view.text).toBe('other');
+  });
+
   it('writes pending changes when the file is unloaded and loads the next one', async () => {
     const fake = await boot();
     const leaf = fake.workspace.getLeaf(false);
