@@ -48,8 +48,16 @@ export interface AgentLimits {
 export interface AgentSettings {
   version: 1;
   enabled: boolean;
-  provider: 'anthropic';
+  /**
+   * Which configured provider new chats use. `null` (the default) follows the server:
+   * `HAKDOC_AGENT_PROVIDER`, or whichever provider is configured. Only providers that the server
+   * environment configures can be chosen; where a provider is reached is never a setting.
+   */
+  provider: ProviderId | null;
+  /** The Claude model for new chats (one of `models`). */
   model: string;
+  /** The model for the OpenAI-compatible provider; `null` means the server's default (`HAKDOC_OPENAI_MODEL`). */
+  openaiModel: string | null;
   quickModel: string | null;
   effort: Effort;
   writeMode: WriteMode;
@@ -62,22 +70,52 @@ export interface AgentSettings {
   [key: string]: unknown;
 }
 
-export type AgentSettingsPatch = Partial<Omit<AgentSettings, 'limits' | 'version' | 'provider'>> & {
+export type AgentSettingsPatch = Partial<Omit<AgentSettings, 'limits' | 'version'>> & {
   limits?: Partial<AgentLimits>;
 };
 
+export interface ProviderStatus {
+  id: ProviderId;
+  /** For display: "Claude API", "OpenAI-compatible". */
+  label: string;
+  /** Whether the server environment configures it. Never includes a key. */
+  configured: boolean;
+  /** The model a new chat would use with it, or `null` when none is named yet. */
+  model: string | null;
+  /** OpenAI-compatible only: where the server reaches it (set by the owner in the server environment). */
+  baseUrl?: string;
+}
+
+/** One way to get an agent working, shown while nothing is configured. */
+export interface SetupOption {
+  id: 'anthropic' | 'openai' | 'mcp';
+  title: string;
+  /** Lines to add to the environment file, when the option needs any. */
+  lines: string[];
+  note: string;
+}
+
 export interface AgentStatus {
   enabled: boolean;
+  /** True when at least one model provider is configured (the name predates the second provider). */
   keyConfigured: boolean;
   storage: 'ok' | 'unavailable';
-  provider: 'anthropic';
+  /** The provider new chats use. */
+  provider: ProviderId;
+  /** The model new chats use with that provider; empty when the provider has no model named yet. */
   model: string;
+  /** Every provider the server knows, configured or not. */
+  providers?: ProviderStatus[];
   effort: Effort;
   writeMode: WriteMode;
   models: AgentModelOption[];
   limits: { maxOutputTokensPerTurn: number; maxIterations: number };
-  /** Present only while no key is configured: what to do on the server. */
-  setup?: { envVar: string; file: string; apply: string };
+  /**
+   * Present only while no provider is configured: what to do on the server. `envVar`, `file` and
+   * `apply` describe the Claude API route as before; `options` lists every route, including a
+   * local model and connecting an agent of the owner's own over MCP, which needs no key.
+   */
+  setup?: { envVar: string; file: string; apply: string; options?: SetupOption[] };
 }
 
 export type VerifyResult =

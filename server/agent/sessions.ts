@@ -290,6 +290,7 @@ export class SessionStore {
     const live = this.live.get(meta.id);
     return {
       ...this.summary(meta, toolsVersion),
+      provider: meta.provider ?? 'anthropic',
       effort: meta.effort,
       writeMode: meta.writeMode,
       lastSeq: (live ? live.seq : meta.nextSeq) - 1,

@@ -52,6 +52,8 @@ export type BackendErrorKind =
   | 'cancelled'
   /** Nothing was stored for this request and issuing it again may work (dropped stream, unparseable tool input). */
   | 'transient'
+  /** The server stopped answering. Not retried: a slow model would only be asked the same thing again. */
+  | 'timeout'
   | 'invalid_api_key'
   | 'permission_denied'
   | 'rate_limited'
@@ -116,6 +118,7 @@ function classify(error: unknown, signal?: AbortSignal): BackendError {
   if (error instanceof Anthropic.AuthenticationError) return new BackendError('invalid_api_key', 401);
   if (error instanceof Anthropic.PermissionDeniedError) return new BackendError('permission_denied', 403);
   if (error instanceof Anthropic.RateLimitError) return new BackendError('rate_limited', 429);
+  if (error instanceof Anthropic.APIConnectionTimeoutError) return new BackendError('timeout');
   // The connection failed or dropped; the SDK has already used up its own retries for the request.
   if (error instanceof Anthropic.APIConnectionError) return new BackendError('transient');
   if (error instanceof Anthropic.APIError) {

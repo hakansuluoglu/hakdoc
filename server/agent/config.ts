@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { z } from 'zod';
-import type { AgentSettings, AgentSettingsPatch, AgentStatus } from '../../shared/agent/protocol.ts';
+import type { AgentSettings, AgentSettingsPatch, AgentStatus, ProviderId, ProviderStatus } from '../../shared/agent/protocol.ts';
 import { isHiddenPath, normalizeVaultPath } from '../vault/paths.ts';
 import { AgentError } from './errors.ts';
 import type { ModelBackend } from './backend.ts';
@@ -47,10 +47,39 @@ export interface AgentRuntimeOptions {
   disabled?: boolean;
   /** `ANTHROPIC_BASE_URL`: where the API is reached, for an owner who routes it through a gateway. */
   baseUrl?: string;
+  /**
+   * A second provider that speaks the Chat Completions format: OpenAI, OpenRouter, Groq, or a local
+   * server such as Ollama. Configured when `OPENAI_BASE_URL` or `OPENAI_API_KEY` is set. The base
+   * URL is server configuration only: it is never taken from a request or from the settings file.
+   */
+  openai?: { baseUrl: string; apiKey?: SecretValue; model?: string };
+  /** `HAKDOC_AGENT_PROVIDER`: which provider to use when the owner has not chosen one in settings. */
+  provider?: ProviderId;
   /** Shown to the user while no key is configured. */
   setup?: { file: string; apply: string };
-  /** Tests install a scripted backend here; production leaves it unset and gets the Claude API. */
-  createBackend?: (apiKey: SecretValue) => ModelBackend;
+  /** Tests install a scripted backend here; production leaves it unset and gets the real providers. */
+  createBackend?: (apiKey: SecretValue, provider: ProviderId) => ModelBackend;
+}
+
+export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
+
+function openaiFromEnv(env: NodeJS.ProcessEnv): AgentRuntimeOptions['openai'] {
+  const key = env.OPENAI_API_KEY?.trim();
+  const base = env.OPENAI_BASE_URL?.trim();
+  if (!key && !base) return undefined;
+  let baseUrl = DEFAULT_OPENAI_BASE_URL;
+  if (base) {
+    try {
+      const parsed = new URL(base);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('not http');
+      baseUrl = base.replace(/\/+$/, '');
+    } catch {
+      console.warn('[hakdoc] OPENAI_BASE_URL is not an http(s) URL and is ignored');
+      if (!key) return undefined;
+    }
+  }
+  const model = env.HAKDOC_OPENAI_MODEL?.trim();
+  return { baseUrl, ...(key ? { apiKey: new SecretValue(key) } : {}), ...(model ? { model } : {}) };
 }
 
 export function agentOptionsFromEnv(env: NodeJS.ProcessEnv): AgentRuntimeOptions {
@@ -60,6 +89,8 @@ export function agentOptionsFromEnv(env: NodeJS.ProcessEnv): AgentRuntimeOptions
     model: env.HAKDOC_AGENT_MODEL?.trim() || undefined,
     disabled: env.HAKDOC_AGENT_ENABLED === '0',
     baseUrl: env.ANTHROPIC_BASE_URL?.trim() || undefined,
+    openai: openaiFromEnv(env),
+    provider: env.HAKDOC_AGENT_PROVIDER === 'anthropic' || env.HAKDOC_AGENT_PROVIDER === 'openai' ? env.HAKDOC_AGENT_PROVIDER : undefined,
     setup: {
       file: env.HAKDOC_AGENT_SETUP_FILE?.trim() || '~/hakdoc/.env',
       apply: env.HAKDOC_AGENT_SETUP_APPLY?.trim() || 'docker compose up -d',
@@ -70,8 +101,9 @@ export function agentOptionsFromEnv(env: NodeJS.ProcessEnv): AgentRuntimeOptions
 export const DEFAULT_SETTINGS: AgentSettings = {
   version: 1,
   enabled: true,
-  provider: 'anthropic',
+  provider: null,
   model: 'claude-opus-5-6',
+  openaiModel: null,
   quickModel: null,
   effort: 'medium',
   writeMode: 'ask',
@@ -114,8 +146,9 @@ const settingsSchema = z
   .object({
     version: z.literal(1),
     enabled: z.boolean(),
-    provider: z.literal('anthropic'),
+    provider: z.enum(['anthropic', 'openai']).nullable(),
     model: modelId,
+    openaiModel: modelId.nullable(),
     quickModel: modelId.nullable(),
     effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
     writeMode: z.enum(['ask', 'auto']),
@@ -161,7 +194,6 @@ function normalizeExcluded(folders: string[]): string[] {
 function buildSettings(base: AgentSettings, patch: Record<string, unknown>): AgentSettings {
   const merged: Record<string, unknown> = { ...base, ...patch };
   merged.version = 1;
-  merged.provider = 'anthropic';
   merged.limits = { ...base.limits, ...(isPlainObject(patch.limits) ? patch.limits : {}) };
   const parsed = settingsSchema.safeParse(merged);
   if (!parsed.success) throw new AgentError('EINVAL', `invalid agent settings (${describeIssues(parsed.error)})`);
@@ -215,8 +247,51 @@ export class AgentConfig {
     return this.storageError === null ? 'ok' : 'unavailable';
   }
 
+  /** Whether the server environment configures this provider. */
+  isConfigured(provider: ProviderId): boolean {
+    return provider === 'anthropic' ? this.options.apiKey !== undefined : this.options.openai !== undefined;
+  }
+
+  /** True when any model provider is configured. (The MCP endpoint needs none.) */
   get keyConfigured(): boolean {
-    return this.options.apiKey !== undefined;
+    return this.isConfigured('anthropic') || this.isConfigured('openai');
+  }
+
+  /**
+   * The provider new chats use: the owner's choice in settings when that provider is configured,
+   * otherwise the server's default, otherwise whichever one is configured.
+   */
+  get provider(): ProviderId {
+    const chosen = this.stored.provider;
+    if (chosen && this.isConfigured(chosen)) return chosen;
+    if (this.options.provider && this.isConfigured(this.options.provider)) return this.options.provider;
+    if (this.isConfigured('anthropic')) return 'anthropic';
+    if (this.isConfigured('openai')) return 'openai';
+    return chosen ?? this.options.provider ?? 'anthropic';
+  }
+
+  /** The model a new chat uses with `provider`, or `null` when none is named. */
+  modelOf(provider: ProviderId): string | null {
+    if (provider === 'anthropic') return this.options.model ?? this.stored.model;
+    return this.stored.openaiModel ?? this.options.openai?.model ?? null;
+  }
+
+  /** The key of a configured provider. An OpenAI-compatible server may need none: then it is empty. */
+  keyOf(provider: ProviderId): SecretValue {
+    return (provider === 'anthropic' ? this.options.apiKey : this.options.openai?.apiKey) ?? new SecretValue('');
+  }
+
+  providers(): ProviderStatus[] {
+    return [
+      { id: 'anthropic', label: 'Claude API', configured: this.isConfigured('anthropic'), model: this.modelOf('anthropic') },
+      {
+        id: 'openai',
+        label: 'OpenAI-compatible',
+        configured: this.isConfigured('openai'),
+        model: this.modelOf('openai'),
+        ...(this.options.openai ? { baseUrl: this.options.openai.baseUrl } : {}),
+      },
+    ];
   }
 
   /** The settings as stored (what `GET /settings` shows and `PUT` edits). */
@@ -239,12 +314,14 @@ export class AgentConfig {
 
   status(): AgentStatus {
     const settings = this.current;
+    const provider = this.provider;
     const status: AgentStatus = {
       enabled: settings.enabled,
       keyConfigured: this.keyConfigured,
       storage: this.storage,
-      provider: 'anthropic',
-      model: settings.model,
+      provider,
+      model: this.modelOf(provider) ?? '',
+      providers: this.providers(),
       effort: settings.effort,
       writeMode: settings.writeMode,
       models: settings.models.map(({ id, label }) => ({ id, label })),
@@ -254,10 +331,35 @@ export class AgentConfig {
       },
     };
     if (!this.keyConfigured) {
+      const file = this.options.setup?.file ?? '~/hakdoc/.env';
+      const apply = this.options.setup?.apply ?? 'docker compose up -d';
       status.setup = {
         envVar: API_KEY_ENV,
-        file: this.options.setup?.file ?? '~/hakdoc/.env',
-        apply: this.options.setup?.apply ?? 'docker compose up -d',
+        file,
+        apply,
+        options: [
+          {
+            id: 'anthropic',
+            title: 'Claude API',
+            lines: [`${API_KEY_ENV}=<your key>`],
+            note: 'Uses the Claude API with a key of your own. Note text the agent reads is sent to that API.',
+          },
+          {
+            id: 'openai',
+            title: 'A local model, or another OpenAI-compatible provider',
+            lines: ['OPENAI_BASE_URL=http://<host>:11434/v1', 'HAKDOC_OPENAI_MODEL=<model name>'],
+            note:
+              'For a model you run yourself, for example with Ollama on this server or another machine on your tailnet (the address above is Ollama\'s default port). ' +
+              'No key is needed; with a hosted provider add OPENAI_API_KEY as well. Small local models often do not use tools reliably, ' +
+              'and the model needs a large context window for agent work (with Ollama, start it with OLLAMA_CONTEXT_LENGTH=64000 or more).',
+          },
+          {
+            id: 'mcp',
+            title: 'Use an agent you already have',
+            lines: [],
+            note: 'Claude Code and other MCP clients can work on your notes through this server\'s MCP endpoint, with no key here at all. The connection details are in the agent settings.',
+          },
+        ],
       };
     }
     return status;
@@ -269,7 +371,12 @@ export class AgentConfig {
     // A key must never end up in this file, whatever a client sends.
     for (const name of Object.keys(patch)) {
       if (/key|secret|token$/i.test(name) && !(name in DEFAULT_SETTINGS)) {
-        throw new AgentError('EINVAL', `"${name}" cannot be stored in settings; the API key is read from ${API_KEY_ENV}`);
+        throw new AgentError('EINVAL', `"${name}" cannot be stored in settings; keys are read from the server environment`);
+      }
+      // Where a provider is reached is the server's configuration. A client that could set it
+      // could make the server send note text, and a key, to an address of its choosing.
+      if (/url|host|endpoint/i.test(name) && !(name in DEFAULT_SETTINGS)) {
+        throw new AgentError('EINVAL', `"${name}" cannot be stored in settings; a provider's address is set in the server environment`);
       }
     }
     const next = buildSettings(this.stored, patch as AgentSettingsPatch as Record<string, unknown>);

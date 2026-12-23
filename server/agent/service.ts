@@ -7,6 +7,7 @@ import type {
   DecisionResult,
   FinishReason,
   LoggedTurnContext,
+  ProviderId,
   SessionDetail,
   SessionSummary,
   TurnRecord,
@@ -17,6 +18,7 @@ import { VaultError } from '../vault/paths.ts';
 import type { VaultFs } from '../vault/vault-fs.ts';
 import type { VaultWatcher } from '../vault/watcher.ts';
 import { AnthropicBackend, type ModelBackend } from './backend.ts';
+import { OpenAICompatBackend } from './openai-backend.ts';
 import { ChangeStore, sha256, type ApplyOutcome } from './changes.ts';
 import { AgentConfig, type AgentRuntimeOptions } from './config.ts';
 import { AgentError, ToolFailure } from './errors.ts';
@@ -76,7 +78,11 @@ const turnRequestSchema = z.object({
     .optional(),
 });
 
+/** The same shape the settings accept for a model id. */
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/;
+
 const sessionOptionsSchema = z.object({
+  provider: z.enum(['anthropic', 'openai']).optional(),
   title: z.string().trim().min(1).max(200).optional(),
   model: z.string().max(128).optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
@@ -154,7 +160,7 @@ export class AgentService {
   readonly ready: Promise<void>;
   private readonly vault: VaultFs;
   private readonly watcher: VaultWatcher;
-  private backendInstance: ModelBackend | null = null;
+  private readonly backends = new Map<ProviderId, ModelBackend>();
   private readonly pending = new Map<string, PendingDecision>();
   private readonly closers = new Set<() => void>();
   private closing = false;
@@ -192,13 +198,27 @@ export class AgentService {
     }
   }
 
-  /** The model backend, created on first use. Throws `EAGENT_NO_KEY` when the server has no key. */
-  backend(): ModelBackend {
-    const key = this.config.options.apiKey;
-    if (!key) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
-    const { createBackend, baseUrl } = this.config.options;
-    this.backendInstance ??= createBackend ? createBackend(key) : new AnthropicBackend(key, baseUrl ? { baseURL: baseUrl } : {});
-    return this.backendInstance;
+  /**
+   * The backend of a provider, created on first use. Throws `EAGENT_NO_KEY` when the server
+   * environment does not configure that provider.
+   */
+  backend(provider: ProviderId = this.config.provider): ModelBackend {
+    if (!this.config.isConfigured(provider)) {
+      throw new AgentError(
+        'EAGENT_NO_KEY',
+        this.config.keyConfigured ? `the ${provider} provider is not configured on the server` : 'no model provider is configured on the server',
+      );
+    }
+    let backend = this.backends.get(provider);
+    if (!backend) {
+      const { createBackend, baseUrl, openai } = this.config.options;
+      const key = this.config.keyOf(provider);
+      if (createBackend) backend = createBackend(key, provider);
+      else if (provider === 'openai' && openai) backend = new OpenAICompatBackend({ baseUrl: openai.baseUrl, ...(openai.apiKey ? { apiKey: openai.apiKey } : {}) });
+      else backend = new AnthropicBackend(key, baseUrl ? { baseURL: baseUrl } : {});
+      this.backends.set(provider, backend);
+    }
+    return backend;
   }
 
   /** Registers something to shut when the server stops (an open event stream, a quick action). */
@@ -236,14 +256,17 @@ export class AgentService {
 
   private requireUsable(): AgentSettings {
     const settings = this.config.current;
-    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
+    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no model provider is configured on the server');
     if (!settings.enabled) throw new AgentError('EAGENT_DISABLED', 'the agent is turned off in settings');
     return settings;
   }
 
   async verify(): Promise<VerifyResult> {
-    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
-    return this.backend().verify(this.config.current.model);
+    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no model provider is configured on the server');
+    const provider = this.config.provider;
+    const model = this.config.modelOf(provider);
+    if (!model) return { ok: false, reason: 'model_not_found' };
+    return this.backend(provider).verify(model);
   }
 
   // ---------------------------------------------------------- sessions
@@ -252,9 +275,18 @@ export class AgentService {
     return this.store.list(TOOLS_VERSION);
   }
 
-  private checkModel(model: string, settings: AgentSettings): string {
-    if (!settings.models.some((option) => option.id === model)) {
-      throw new AgentError('EINVAL', `model "${clip(model, 80)}" is not in the configured model list`);
+  /** A model a session may use with its provider. */
+  private checkModel(model: string | null, provider: ProviderId, settings: AgentSettings): string {
+    if (provider === 'openai') {
+      // Any model the owner's server offers: there is no list to check against, only the shape of a name.
+      if (!model) {
+        throw new AgentError('EINVAL', 'no model is named for the OpenAI-compatible provider; set HAKDOC_OPENAI_MODEL on the server or choose one in settings');
+      }
+      if (!MODEL_NAME.test(model)) throw new AgentError('EINVAL', `"${clip(model, 80)}" is not a model name`);
+      return model;
+    }
+    if (!model || !settings.models.some((option) => option.id === model)) {
+      throw new AgentError('EINVAL', `model "${clip(model ?? '', 80)}" is not in the configured model list`);
     }
     return model;
   }
@@ -264,8 +296,15 @@ export class AgentService {
     const parsed = sessionOptionsSchema.safeParse(raw ?? {});
     if (!parsed.success) throw invalid(parsed.error);
     const settings = this.config.current;
+    // The provider is fixed for the life of the chat: the two keep history in forms the other
+    // cannot fully read back (stored reasoning on one side, tool-call ids on the other).
+    const provider = parsed.data.provider ?? this.config.provider;
+    if (parsed.data.provider && !this.config.isConfigured(provider)) {
+      throw new AgentError('EINVAL', `the ${provider} provider is not configured on the server`);
+    }
     const session = await this.store.create({
-      model: this.checkModel(parsed.data.model ?? settings.model, settings),
+      provider,
+      model: this.checkModel(parsed.data.model ?? this.config.modelOf(provider), provider, settings),
       effort: parsed.data.effort ?? settings.effort,
       writeMode: parsed.data.writeMode ?? settings.writeMode,
       toolsVersion: TOOLS_VERSION,
@@ -292,6 +331,9 @@ export class AgentService {
     const parsed = sessionOptionsSchema.safeParse(raw ?? {});
     if (!parsed.success) throw invalid(parsed.error);
     if (this.store.isRunning(id)) throw new AgentError('EAGENT_BUSY', 'a turn is running in this session');
+    if (parsed.data.provider !== undefined && parsed.data.provider !== (meta.provider ?? 'anthropic')) {
+      throw new AgentError('EINVAL', 'a chat keeps the provider it was started with; start a new chat to use another one');
+    }
     if (meta.kind === 'external' && (parsed.data.model !== undefined || parsed.data.effort !== undefined || parsed.data.writeMode !== undefined)) {
       throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes; only its title can be changed');
     }
@@ -304,7 +346,7 @@ export class AgentService {
       changed.title = title;
     }
     if (model !== undefined && model !== meta.model) {
-      meta.model = this.checkModel(model, this.config.current);
+      meta.model = this.checkModel(model, meta.provider ?? 'anthropic', this.config.current);
       changed.model = model;
     }
     if (effort !== undefined && effort !== meta.effort) {
@@ -343,7 +385,8 @@ export class AgentService {
     if (meta.toolsVersion !== TOOLS_VERSION) {
       throw new AgentError('EAGENT_ARCHIVED', 'this chat was created with an older tool set; continue in a new chat');
     }
-    const backend = this.backend();
+    // Sessions from before there was a choice of provider are Claude sessions.
+    const backend = this.backend(meta.provider ?? 'anthropic');
     const session = await this.store.load(sessionId);
     const busy = (): void => {
       if (session.running || session.maintenance) throw new AgentError('EAGENT_BUSY', 'a turn is already running in this session');
