@@ -539,7 +539,8 @@ test.describe('after start-up', () => {
         view: 'hakdoc-probe-view' in app.viewRegistry.viewByType,
         detached: app.workspace.detachedTypes,
         ribbonButton: !!app.workspace.leftRibbon.items[0].buttonEl,
-        status: app.dom.statusBarEl.childElementCount,
+        // The plugin's own items: the shell and the core plugins keep theirs in the bar.
+        status: app.dom.statusBarEl.querySelectorAll(`.plugin-${id}`).length,
         protocol: app.workspace.protocolHandler.handlers.has('hakdoc-probe'),
       };
     }, PLUGIN_ID);
