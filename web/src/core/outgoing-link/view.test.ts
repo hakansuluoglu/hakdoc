@@ -163,6 +163,25 @@ describe('unlinked mentions while typing', () => {
     await pane.close();
   });
 
+  it('learns the aliases of notes the index had not read yet when the list was first made', async () => {
+    const rig = createPaneApp({ ...notes(), 'Delta.md': '---\naliases: [Fourth]\n---\n' });
+    const text = `${note}Fourth is here.\n`;
+    // At start-up the index has not read every note yet; notes it then takes from its own store
+    // send no `changed`, only the end of the first pass is announced.
+    const read = rig.metadataCache.getFileCache.bind(rig.metadataCache);
+    let booting = true;
+    rig.metadataCache.getFileCache = (file: O.TFile) => (booting && file.path === 'Delta.md' ? null : read(file));
+    const { pane, file, latest } = await openPane(rig, 'Note.md', text);
+    expect((await latest()).map(([path]) => path)).not.toContain('Delta.md');
+
+    booting = false;
+    rig.metadataCache.trigger('finished');
+    (pane as any).setText(file, text);
+    await flush();
+    expect((await latest()).map(([path]) => path)).toContain('Delta.md');
+    await pane.close();
+  });
+
   it('learns about notes that were created, deleted or given another alias', async () => {
     const rig = createPaneApp(notes());
     const text = `${note}Epsilon, Fourth and Delta.\n`;

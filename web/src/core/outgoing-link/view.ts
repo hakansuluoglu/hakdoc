@@ -2,6 +2,7 @@
 // to, read from its live text, and the names of other notes it mentions without linking them.
 import type * as O from 'obsidian';
 import { ItemView, Keymap, TFile, getIcon, getLinkpath, parseFrontMatterAliases, setIcon } from '@obsidian';
+import { asInternal } from '@obsidian/internal';
 import { extractMetadata } from '@shared/markdown/metadata.ts';
 import { NoteFollower, editNoteText, findMarkdownLeaf, readLiveText } from '../backlink/kit/active-note';
 import { lineContext } from '../backlink/kit/context';
@@ -151,6 +152,8 @@ export class OutgoingLinkView extends ItemView {
       }),
     );
     this.registerEvent(metadataCache.on('deleted', forgetNames));
+    // Notes the index takes from its store at start-up announce nothing but the end of that pass.
+    this.registerEvent(asInternal(this.app).metadataCache.on('finished', forgetNames));
     this.registerEvent(vault.on('create', forgetNames));
     this.registerEvent(vault.on('delete', forgetNames));
     this.registerEvent(vault.on('rename', forgetNames));
