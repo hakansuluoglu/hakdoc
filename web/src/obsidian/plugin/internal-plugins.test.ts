@@ -168,4 +168,23 @@ describe('InternalPluginManager (plugin-loader §6.4, seams decisions 11 and 24)
     await tick(700);
     expect(app.internalPlugins.plugins['daily-notes'].instance.options).toEqual({ folder: 'Elsewhere' });
   });
+
+  it('does not take the echo of its own save for a foreign change when the options moved on meanwhile', async () => {
+    const { app, adapter } = await createTestApp({ corePlugins: [definition('daily-notes', true)] });
+    const instance = app.internalPlugins.plugins['daily-notes'].instance;
+    let external = 0;
+    instance.onExternalSettingsChange = () => (external += 1);
+    instance.options.folder = 'Dai';
+    await instance.saveData(instance.options);
+    // The user keeps typing before the change feed reports the save.
+    instance.options.folder = 'Daily';
+    await tick(700);
+    expect(instance.options).toEqual({ folder: 'Daily' });
+    expect(external).toBe(0);
+    // A later change by another client is still adopted.
+    adapter.externalWrite('.obsidian/daily-notes.json', JSON.stringify({ folder: 'Elsewhere' }), Date.now() + 1000);
+    await tick(700);
+    expect(instance.options).toEqual({ folder: 'Elsewhere' });
+    expect(external).toBe(1);
+  });
 });

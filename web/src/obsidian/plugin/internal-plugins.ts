@@ -289,6 +289,14 @@ export class InternalPluginManager extends Events implements I.InternalPluginMan
   private async reloadPluginData(id: string): Promise<void> {
     const wrapper = this.getPluginById(id);
     if (!wrapper || !wrapper.enabled) return;
+    // `Plugin.saveData` stamps the file with a time it remembers. A file that is no newer than that
+    // is this tab's own save, even when its text differs from `options` by now: the user changed
+    // another setting while the echo was on its way, and adopting the file would undo that change.
+    const lastOwnSave = (wrapper.instance as { _lastDataModifiedTime?: number })._lastDataModifiedTime ?? 0;
+    if (lastOwnSave > 0) {
+      const stat = await this.app.vault.adapter.stat(this.app.vault.getConfigFile(id)).catch(() => null);
+      if (stat && stat.mtime <= lastOwnSave) return;
+    }
     const data = await this.app.vault.readConfigJson(id);
     const text = data === null ? null : JSON.stringify(data);
     // The plugin's own `saveData` goes through the adapter directly; its echo carries the same content

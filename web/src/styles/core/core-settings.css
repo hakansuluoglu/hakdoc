@@ -1,0 +1,21 @@
+/*
+ * Settings rows of the note-taking core plugins (daily notes, templates, unique notes, note
+ * composer, file recovery): the message under a row and the sample of a date format.
+ */
+
+/* `Setting.setErrorMessage` appends the message to the row; it belongs under the row, not beside the field. */
+.setting-item.is-invalid {
+  flex-wrap: wrap;
+}
+
+.setting-item > .setting-item-error {
+  flex: 1 1 100%;
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.setting-item-format-sample {
+  margin-block-start: var(--size-2-1);
+}
