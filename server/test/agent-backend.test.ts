@@ -2,6 +2,8 @@
 // process and how a real event stream is read are checked without any network. Nothing here has
 // run against the live API.
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnthropicBackend, BackendError, type ModelStreamEvent, type ModelTurnRequest } from '../agent/backend.ts';
@@ -325,6 +327,39 @@ describe('through the whole server', () => {
     expect(third.body.system).toEqual(first!.body.system);
     expect(third.body.tools).toEqual(first!.body.tools);
     expect(JSON.stringify(third.body)).toBe(JSON.stringify({ ...third.body }));
+  });
+
+  it('the production wiring (no test seam) talks to the configured API address over a real connection', async () => {
+    // A local stand-in for the API: the real SDK, the real HTTP client and a real socket, no internet.
+    const received: Array<{ url: string; authorization: string | undefined; body: any }> = [];
+    const replies = [TOOL_USE_STREAM, textStream('The plan has two items.')];
+    const upstream = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        received.push({ url: req.url ?? '', authorization: req.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        for (const event of replies.shift() ?? []) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+    try {
+      t = await startAgentServer({ agent: { createBackend: undefined, baseUrl } });
+      await t.write('Plan.md', '# Plan\n\n- one\n- two\n');
+      const sessionId = await t.session();
+      const { turnId } = await t.turn(sessionId, 'show me the plan');
+      const events = await t.finished(sessionId, turnId);
+      expect(events.at(-1)).toMatchObject({ reason: 'end_turn' });
+      expect(received).toHaveLength(2);
+      expect(received[0]!.url).toMatch(/^\/v1\/messages/);
+      expect(received[0]!.authorization).toBe(`Bearer ${FAKE_KEY}`);
+      expect(received[0]!.body).toMatchObject({ model: 'claude-opus-5-6', stream: true, thinking: { type: 'adaptive', display: 'summarized' } });
+      expect(received[1]!.body.messages[1]).toEqual({ role: 'assistant', content: TOOL_USE_CONTENT });
+    } finally {
+      await new Promise((resolve) => upstream.close(resolve));
+    }
   });
 
   it('cancel aborts the HTTP request to the API', async () => {

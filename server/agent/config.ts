@@ -45,6 +45,8 @@ export interface AgentRuntimeOptions {
   model?: string;
   /** `HAKDOC_AGENT_ENABLED=0`: overrides `enabled` from the settings file. */
   disabled?: boolean;
+  /** `ANTHROPIC_BASE_URL`: where the API is reached, for an owner who routes it through a gateway. */
+  baseUrl?: string;
   /** Shown to the user while no key is configured. */
   setup?: { file: string; apply: string };
   /** Tests install a scripted backend here; production leaves it unset and gets the Claude API. */
@@ -57,6 +59,7 @@ export function agentOptionsFromEnv(env: NodeJS.ProcessEnv): AgentRuntimeOptions
     apiKey: key ? new SecretValue(key) : undefined,
     model: env.HAKDOC_AGENT_MODEL?.trim() || undefined,
     disabled: env.HAKDOC_AGENT_ENABLED === '0',
+    baseUrl: env.ANTHROPIC_BASE_URL?.trim() || undefined,
     setup: {
       file: env.HAKDOC_AGENT_SETUP_FILE?.trim() || '~/hakdoc/.env',
       apply: env.HAKDOC_AGENT_SETUP_APPLY?.trim() || 'docker compose up -d',

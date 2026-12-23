@@ -184,7 +184,8 @@ export class AgentService {
   backend(): ModelBackend {
     const key = this.config.options.apiKey;
     if (!key) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
-    this.backendInstance ??= this.config.options.createBackend ? this.config.options.createBackend(key) : new AnthropicBackend(key);
+    const { createBackend, baseUrl } = this.config.options;
+    this.backendInstance ??= createBackend ? createBackend(key) : new AnthropicBackend(key, baseUrl ? { baseURL: baseUrl } : {});
     return this.backendInstance;
   }
 

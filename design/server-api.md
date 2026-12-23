@@ -234,6 +234,7 @@ and the bytes each write replaced). After a restart a turn that was running is c
 | `HAKDOC_VAULT_NAME` | folder name | name the client shows for the vault |
 | `HAKDOC_DATA_DIR` | `~/.local/share/hakdoc` (`/data` in the container) | server-side state that must not be in the vault: agent sessions and snapshots, stored secrets, the vault id |
 | `ANTHROPIC_API_KEY` | unset | API key of the built-in agent; unset means the agent is "not configured". Never sent to a client |
+| `ANTHROPIC_BASE_URL` | the Claude API | where the agent reaches the API, for an owner who routes it through a gateway |
 | `HAKDOC_AGENT_MODEL` | unset | overrides `model` from the agent settings |
 | `HAKDOC_AGENT_ENABLED` | on | `0` turns the agent off, whatever the settings say |
 | `HAKDOC_ALLOWED_HOSTS` | empty | extra host names the API answers to (loopback, IP addresses, single-label names and `*.ts.net` are always allowed; anything else is refused to stop DNS rebinding) |
