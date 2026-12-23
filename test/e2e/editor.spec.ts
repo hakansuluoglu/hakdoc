@@ -28,6 +28,7 @@ test.beforeAll(async () => {
         "export { MarkdownEditor } from './web/src/obsidian/editor/edit/markdown-editor';",
         "export { createFakeApp, createFakeOwner, fakeFile } from './web/src/obsidian/editor/testing/fake-app';",
         "export { editorLivePreviewField, livePreviewState } from './web/src/obsidian/editor/state-fields';",
+        "export { MarkdownRenderer, MarkdownPreviewRenderer } from './web/src/obsidian/markdown/renderer';",
       ].join('\n'),
       resolveDir: root,
       loader: 'ts',
@@ -78,6 +79,17 @@ window.h = {
   lines() { return Array.from(h.cm.contentDOM.querySelectorAll('.cm-line')).map((el) => ({ cls: Array.from(el.classList).sort().join(' '), text: el.textContent })); },
   spans(selector) { return Array.from(h.cm.contentDOM.querySelectorAll(selector)).map((el) => ({ cls: el.className, text: el.textContent })); },
   events(name) { return h.app.workspace.triggered.filter((e) => e.name === name).length; },
+  // Visible text of each line: what is left after hidden syntax was replaced.
+  shown() { return Array.from(h.cm.contentDOM.querySelectorAll('.cm-line')).map((el) => el.textContent); },
+  // The reading-view renderer belongs to another owner; this stand-in shows which Markdown a widget was given.
+  fakeRenderer() {
+    HakDocEditor.MarkdownRenderer.render = (app, markdown, el) => {
+      const out = el.createDiv({ cls: 'fake-rendered' });
+      if (/^\s*\|/.test(markdown)) out.createEl('table').createEl('tr').createEl('td', { text: markdown });
+      else out.setText(markdown);
+      return Promise.resolve();
+    };
+  },
 };`;
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${CSS}</style><link rel="stylesheet" href="/editor.css"></head><body><div id="host"></div><script src="/editor.js"></script><script src="/harness.js"></script></body></html>`;
@@ -439,6 +451,170 @@ test.describe('undo history per file', () => {
     });
     await page.keyboard.press(`${mod}+z`);
     expect(await page.evaluate(() => h.doc())).toBe('file A');
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('Live Preview', () => {
+  const DOC = ['**bold** and *em* with [[Note|alias]] and `code` \\* here', '# Heading', '- item', '- [ ] task', '> quote', 'see [site](https://example.org/x) and [[Missing]]', '', '---', '', 'end'].join('\n');
+
+  test('hides syntax without focus and reveals only what the caret touches', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, { livePreview: true }, DOC);
+    await page.evaluate(() => {
+      h.app.vault.files.set('Note.md', '');
+      h.editMode.updateOptions();
+    });
+    expect(await page.evaluate(() => document.querySelector('#host > .markdown-source-view')!.classList.contains('is-live-preview'))).toBe(true);
+    // Nothing is revealed while the editor has no focus.
+    expect((await page.evaluate(() => h.shown())).slice(0, 6)).toEqual(['bold and em with alias and code * here', 'Heading', '- item', ' task', '> quote', 'see site and Missing']);
+    const dom = await page.evaluate(() => ({
+      bullet: h.spans('.list-bullet'),
+      checkbox: Array.from(h.cm.contentDOM.querySelectorAll('label.task-list-label[contenteditable="false"] > input.task-list-item-checkbox[type="checkbox"]')).map((el: any) => ({ task: el.dataset.task, checked: el.checked })),
+      taskLine: h.cm.contentDOM.querySelector('.HyperMD-task-line')!.getAttribute('data-task'),
+      quote: h.spans('.cm-transparent'),
+      links: Array.from(h.cm.contentDOM.querySelectorAll('.cm-underline')).map((el: any) => ({ text: el.textContent, parent: el.parentElement.className, unresolved: !!el.closest('.is-unresolved'), tabindex: el.getAttribute('tabindex'), draggable: el.getAttribute('draggable') })),
+      external: h.cm.contentDOM.querySelectorAll('span.external-link.cm-url').length,
+      hr: !!h.cm.contentDOM.querySelector('.cm-line.hr > hr, .cm-line.hr hr'),
+      strongKept: h.spans('.cm-strong').map((s: any) => s.text).join(''),
+    }));
+    expect(dom.bullet).toEqual([{ cls: 'list-bullet', text: '-' }]);
+    expect(dom.checkbox).toEqual([{ task: ' ', checked: false }]);
+    expect(dom.taskLine).toBe(' ');
+    expect(dom.quote.map((q: any) => q.text)).toEqual(['> ']);
+    expect(dom.links.map((l: any) => [l.text, l.unresolved])).toEqual([['alias', false], ['site', false], ['Missing', true]]);
+    expect(dom.links[0].tabindex).toBe('-1');
+    expect(dom.links[0].draggable).toBe('true');
+    expect(dom.links[0].parent).toContain('cm-hmd-internal-link');
+    expect(dom.external).toBe(1);
+    expect(dom.hr).toBe(true);
+    expect(dom.strongKept).toBe('bold');
+
+    // A caret inside the bold run reveals that run only.
+    await page.evaluate(() => {
+      h.cm.focus();
+      h.cm.dispatch({ selection: { anchor: 4 } });
+    });
+    // (The backslash of an escape follows the whole line, so it shows as well.)
+    await expect.poll(() => page.evaluate(() => h.shown()[0])).toBe('**bold** and em with alias and code \\* here');
+    // A caret next to the link reveals the link; the bold run hides again.
+    await page.evaluate(() => h.cm.dispatch({ selection: { anchor: h.doc().indexOf('[[Note') } }));
+    await expect.poll(() => page.evaluate(() => h.shown()[0])).toBe('bold and em with [[Note|alias]] and code \\* here');
+    // The heading marker follows the whole line.
+    await page.evaluate(() => h.cm.dispatch({ selection: { anchor: h.doc().indexOf('Heading') + 3 } }));
+    await expect.poll(() => page.evaluate(() => h.shown().slice(0, 2))).toEqual(['bold and em with alias and code * here', '# Heading']);
+    // The task marker is revealed by a caret in the marker, not by one in the text.
+    await page.evaluate(() => h.cm.dispatch({ selection: { anchor: h.doc().indexOf('task') + 2 } }));
+    await expect.poll(() => page.evaluate(() => h.shown()[3])).toBe(' task');
+    await page.evaluate(() => h.cm.dispatch({ selection: { anchor: h.doc().indexOf('- [ ]') + 1 } }));
+    await expect.poll(() => page.evaluate(() => h.shown()[3])).toBe('- [ ] task');
+    // Without focus everything hides again.
+    await page.evaluate(() => h.cm.contentDOM.blur());
+    await expect.poll(() => page.evaluate(() => h.shown()[3])).toBe(' task');
+    expect(errors).toEqual([]);
+  });
+
+  test('a click toggles a task and a click on a link follows it', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, { livePreview: true }, DOC);
+    await page.locator('input.task-list-item-checkbox').click();
+    expect(await page.evaluate(() => h.doc().includes('- [x] task'))).toBe(true);
+    await expect.poll(() => page.evaluate(() => (h.cm.contentDOM.querySelector('input.task-list-item-checkbox') as any)?.checked)).toBe(true);
+    await page.locator('.cm-underline', { hasText: 'alias' }).click();
+    expect(await page.evaluate(() => h.app.workspace.opened)).toEqual([{ linktext: 'Note', sourcePath: 'Note.md', newLeaf: false }]);
+    // The click did not move the caret into the link.
+    expect(await page.evaluate(() => h.shown()[0])).toBe('bold and em with alias and code * here');
+    expect(errors).toEqual([]);
+  });
+
+  test('typing markdown in Live Preview keeps every character and hides finished syntax elsewhere', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, { livePreview: true, autoPairMarkdown: false, autoPairBrackets: false }, '');
+    await focusEnd(page);
+    await page.keyboard.type('Some **bold** text and a [[Link]] here');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('## Next *one*');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('- [ ] todo');
+    expect(await page.evaluate(() => h.doc())).toBe('Some **bold** text and a [[Link]] here\n## Next *one*\n- [ ] todo');
+    // The caret is after the task text, so the marker shows as a checkbox already.
+    await expect.poll(() => page.evaluate(() => h.shown())).toEqual(['Some bold text and a Link here', 'Next one', ' todo']);
+    expect(errors).toEqual([]);
+  });
+
+  test('block widgets replace their lines until the caret enters them', async ({ page }) => {
+    const errors = await open(page);
+    await page.evaluate(() => {
+      h.fakeRenderer();
+      HakDocEditor.MarkdownPreviewRenderer.codeBlockPostProcessors = { probe: () => {} };
+    });
+    const doc = ['intro', '', '> [!note] Title', '> body', '', '| a | b |', '| - | - |', '| 1 | 2 |', '', '```probe', 'payload', '```', '', '```js', 'let a;', '```', '', '<div class="x">', 'html <b>bold</b><script>window.hacked = 1</script>', '</div>', '', 'tail'].join('\n');
+    await mount(page, { livePreview: true }, doc);
+    const widgets = await page.evaluate(() => {
+      const content = h.cm.contentDOM as HTMLElement;
+      return {
+        children: Array.from(content.children).map((el: any) => (el.classList.contains('cm-line') ? 'line:' + el.textContent : el.className)),
+        callout: content.querySelector('.cm-embed-block.cm-callout > .markdown-rendered.show-indentation-guide > .fake-rendered')?.textContent,
+        calloutAttrs: [content.querySelector('.cm-callout')?.getAttribute('contenteditable'), content.querySelector('.cm-callout')?.getAttribute('tabindex')],
+        table: content.querySelector('.cm-embed-block.cm-table-widget.markdown-rendered > .table-wrapper table.table-editor')?.textContent,
+        code: content.querySelector('.cm-preview-code-block.cm-embed-block.markdown-rendered.cm-lang-probe .fake-rendered')?.textContent,
+        edit: content.querySelectorAll('.embed-actions > .embed-action.edit-block-button[aria-label="Edit this block"]').length,
+        flair: Array.from(content.querySelectorAll('span.code-block-flair[aria-label="Copy"]')).map((el: any) => el.textContent),
+        html: content.querySelector('.cm-html-embed.cm-embed-block b')?.textContent,
+        script: content.querySelectorAll('script').length,
+        hacked: (window as any).hacked,
+      };
+    });
+    expect(widgets.callout).toBe('> [!note] Title\n> body');
+    expect(widgets.calloutAttrs).toEqual(['false', '-1']);
+    expect(widgets.table).toBe('| a | b |\n| - | - |\n| 1 | 2 |');
+    expect(widgets.code).toBe('```probe\npayload\n```');
+    expect(widgets.edit).toBe(4);
+    expect(widgets.flair).toEqual(['js']);
+    expect(widgets.html).toBe('bold');
+    expect(widgets.script).toBe(0);
+    expect(widgets.hacked).toBeUndefined();
+    // The plain code block keeps its lines, with the fence text hidden.
+    expect(widgets.children.filter((c: string) => c.startsWith('line:'))).toEqual(['line:intro', 'line:', 'line:', 'line:', 'line:', 'line:js', 'line:let a;', 'line:', 'line:', 'line:', 'line:tail']);
+
+    // Clicking the callout puts the caret into its source, which shows the source lines.
+    await page.locator('.cm-callout .fake-rendered').click();
+    await expect.poll(() => page.evaluate(() => h.shown().filter((t: string) => t.startsWith('>')))).toEqual(['> [!note] Title', '> body']);
+    expect(await page.evaluate(() => !!h.cm.contentDOM.querySelector('.cm-callout'))).toBe(false);
+    // Moving away renders it again.
+    await page.evaluate(() => h.cm.dispatch({ selection: { anchor: 0 } }));
+    await expect.poll(() => page.evaluate(() => !!h.cm.contentDOM.querySelector('.cm-callout'))).toBe(true);
+    // The edit button does the same from the keyboard-reachable control.
+    await page.locator('.cm-table-widget .edit-block-button').click();
+    await expect.poll(() => page.evaluate(() => h.shown().filter((t: string) => t.startsWith('|')).length)).toBe(3);
+    // A caret inside the plain code block reveals its fences.
+    await page.evaluate(() => h.cm.dispatch({ selection: { anchor: h.doc().indexOf('let a;') + 1 } }));
+    await expect.poll(() => page.evaluate(() => h.shown().includes('```js'))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('selection and scroll position survive switching between source mode and Live Preview', async ({ page }) => {
+    const errors = await open(page);
+    const lines = Array.from({ length: 400 }, (_, i) => (i % 10 == 0 ? `## Heading ${i}` : `Line ${i} with **bold** and [[Link ${i}]]`));
+    await mount(page, { livePreview: true }, lines.join('\n'));
+    await page.evaluate(() => {
+      h.cm.focus();
+      const from = h.cm.state.doc.line(200).from + 5, to = h.cm.state.doc.line(203).from + 9;
+      h.cm.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+    });
+    await page.waitForTimeout(150);
+    const before = await page.evaluate(() => ({ selection: h.editor.listSelections(), top: h.cm.scrollDOM.scrollTop, firstVisible: h.editMode.getScroll() }));
+    expect(before.top).toBeGreaterThan(1000);
+    for (const expectSource of [true, false]) {
+      await page.evaluate(() => h.editMode.toggleSource());
+      await page.waitForTimeout(150);
+      const after = await page.evaluate(() => ({ selection: h.editor.listSelections(), top: h.cm.scrollDOM.scrollTop, source: h.editMode.sourceMode, focused: h.cm.hasFocus }));
+      expect(after.source).toBe(expectSource);
+      expect(after.selection).toEqual(before.selection);
+      expect(after.focused).toBe(true);
+      // Hidden syntax changes how lines wrap, so the pixel offset may move a little; the place does not.
+      expect(Math.abs(after.top - before.top)).toBeLessThan(150);
+    }
     expect(errors).toEqual([]);
   });
 });

@@ -23,6 +23,7 @@ import { livePreview } from '../live-preview';
 import { editorLivePreviewField, hostFieldInit, setLivePreview } from '../state-fields';
 import { ClipboardManager } from './clipboard';
 import { showEditorMenu } from './context-menu';
+import { linkInteractions } from './link-clicks';
 
 /** Undo histories of the most recently edited files, by path (design/compat/editor.md §4.2). */
 const savedHistories = new Map<string, { length: number; history: unknown }>();
@@ -233,6 +234,7 @@ export class BaseEditor extends Component {
           },
         ]),
       ),
+      linkInteractions(this),
       EditorView.domEventHandlers({
         dragover: (evt) => this.clipboardManager.handleDragOver(evt),
         drop: (evt) => this.clipboardManager.handleDrop(evt),
@@ -348,7 +350,22 @@ export class BaseEditor extends Component {
   }
 
   protected onBlur(): void {
+    this.closeSuggest();
     this.updateMobileToolbar();
+  }
+
+  /** Closes the suggestion popup of this workspace, if one is open. */
+  protected closeSuggest(): void {
+    try {
+      (this.editorSuggest as unknown as { close?(): void } | undefined)?.close?.();
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  /** Whether the frontmatter is edited elsewhere (a properties editor) and hidden in Live Preview. */
+  hidesFrontmatter(): boolean {
+    return false;
   }
 
   protected updateMobileToolbar(): void {
@@ -486,6 +503,7 @@ export class BaseEditor extends Component {
   }
 
   hide(): void {
+    this.closeSuggest();
     this.editorEl.style.display = 'none';
   }
 
@@ -533,6 +551,7 @@ export class BaseEditor extends Component {
     if (this.destroyed) return;
     this.saveHistory();
     this.destroyed = true;
+    this.closeSuggest();
     this.requestSuggest.cancel();
     this.requestOnInternalDataChange.cancel();
     this.requestSaveFolds.cancel();
