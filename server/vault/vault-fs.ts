@@ -300,10 +300,15 @@ export class VaultFs {
       throw new VaultError('EINVAL', 'cannot move a folder into itself');
     }
     await this.requireStat(from.vaultPath, from.absolute);
-    // A case-only rename on a case-insensitive filesystem targets the same entry and is allowed.
-    const caseOnly = from.vaultPath.toLowerCase() === to.vaultPath.toLowerCase();
-    if (!caseOnly && (await fs.lstat(to.absolute).catch(() => null))) {
-      throw new VaultError('EEXIST', `already exists: ${to.vaultPath}`);
+    const existing = await fs.lstat(to.absolute).catch(() => null);
+    if (existing) {
+      // A case-only rename on a case-insensitive filesystem finds the source itself under the new
+      // name, and is allowed. On a case-sensitive one the other spelling can be a different note.
+      const caseOnly = from.vaultPath.toLowerCase() === to.vaultPath.toLowerCase();
+      const source = caseOnly ? await fs.lstat(from.absolute).catch(() => null) : null;
+      if (!source || source.dev !== existing.dev || source.ino !== existing.ino) {
+        throw new VaultError('EEXIST', `already exists: ${to.vaultPath}`);
+      }
     }
     try {
       await fs.mkdir(path.dirname(to.absolute), { recursive: true });

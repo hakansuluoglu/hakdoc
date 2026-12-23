@@ -39,7 +39,7 @@ Implementation: `server/`; tests: `server/test/`.
 | `POST /fs/append?path=&mtime=` | raw bytes | `{ stat }` |
 | `POST /fs/read-many` | `{ paths: string[] }` | `{ files: { [path]: { data, mtime, size } \| null } }` — UTF-8 text, for building the metadata index in few round trips |
 | `POST /fs/mkdir` | `{ path }` | `{ stat }` — recursive |
-| `POST /fs/rename` | `{ from, to }` | `{ stat }` — never overwrites (`EEXIST`) |
+| `POST /fs/rename` | `{ from, to }` | `{ stat }` — never overwrites (`EEXIST`). A change of case only is allowed when both spellings are the same entry (a case-insensitive disk); on a case-sensitive disk the other spelling may be another note, and it is refused like any other |
 | `POST /fs/copy` | `{ from, to }` | `{ stat }` — never overwrites |
 | `POST /fs/remove` | `{ path }` | `{ ok: true }` — one file, permanently |
 | `POST /fs/rmdir` | `{ path, recursive }` | `{ ok: true }` |
