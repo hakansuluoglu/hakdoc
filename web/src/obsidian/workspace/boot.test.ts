@@ -2,7 +2,7 @@
 // §2.3 that the workspace owns at the moment it must hold: construction, the registrar, a community
 // plugin's `onload`, `loadLayout`, `markLayoutReady`.
 import type * as O from 'obsidian';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppConstructors, BuiltinRegistrar } from '../internal';
 import { registerBuiltins } from './builtins';
 import { DragManager } from './drag-manager';
@@ -118,6 +118,10 @@ function recordEvents(fake: FakeApp, into: string[]): void {
 beforeEach(() => {
   PluginView.log = [];
   NoteView.opened = 0;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('phase 3: construction', () => {
@@ -431,6 +435,10 @@ describe('phase 8.1: markLayoutReady', () => {
     // Registered from a layout-ready listener: joins the queue, because the queue still exists then.
     workspace.on('layout-ready', () => workspace.onLayoutReady(() => events.push('callback from listener')));
 
+    // A fake clock for the whole sequence. With the real one, a busy machine can let the 10 ms
+    // layout-change timer fire between two callbacks, which is the "unless they are slow" case of
+    // PL §4.4 and not what this test is about.
+    vi.useFakeTimers();
     await workspace.loadLayout();
     expect(events).toEqual([]);
 
@@ -441,8 +449,13 @@ describe('phase 8.1: markLayoutReady', () => {
     expect(workspace.onLayoutReadyCallbacks).toBeNull();
     expect(workspace.layoutReadyCallbacksDone).toBeInstanceOf(Promise);
 
+    // Well inside the first 10 ms: the active-leaf timer and every callback have run, layout-change has not.
+    for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(1);
+    expect(events.at(-1)).toBe('callback from listener');
+    expect(events).not.toContain('layout-change');
+    await vi.advanceTimersByTimeAsync(40);
     await workspace.layoutReadyCallbacksDone;
-    await sleep(40);
+    vi.useRealTimers();
     expect(events).toEqual([
       'layout-ready ready=true queue=array',
       'active-leaf-change aaaaaaaaaaaaaaa2',
