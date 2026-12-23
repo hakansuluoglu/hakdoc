@@ -41,6 +41,8 @@ export class OutgoingLinkView extends ItemView {
   private text = '';
   private generation = 0;
   private unlinkedGeneration = 0;
+  /** Text that arrived while the pane was hidden; read when it is shown again. */
+  private unseenText: string | null = null;
   private unlinkedSignature: string | null = null;
 
   constructor(leaf: O.WorkspaceLeaf) {
@@ -76,7 +78,11 @@ export class OutgoingLinkView extends ItemView {
 
     this.follower = new NoteFollower(this.app, this, {
       onFile: (file) => void this.loadFile(file),
-      onText: (file, text) => this.setText(file, text),
+      onText: (file, text) => {
+        // Parsing a long note on every pause in typing is wasted on a pane nobody sees.
+        if (this.containerEl.offsetParent === null) this.unseenText = text;
+        else this.setText(file, text);
+      },
       onRename: () => this.updateHeader(),
     });
     this.applyState();
@@ -122,6 +128,15 @@ export class OutgoingLinkView extends ItemView {
     this.follower.start();
   }
 
+  /** The leaf calls this when the pane comes on show (its tab is selected, its drawer opens). */
+  onResize(): void {
+    const text = this.unseenText;
+    const file = this.follower.file;
+    if (text === null || !file) return;
+    this.unseenText = null;
+    this.setText(file, text);
+  }
+
   private createHeader(title: string, toggle: () => void): { headerEl: HTMLElement; countEl: HTMLElement } {
     const headerEl = this.paneEl.createDiv({ cls: 'tree-item-self is-clickable', attr: { 'data-tooltip-position': 'left' } });
     asButton(headerEl, title);
@@ -160,6 +175,7 @@ export class OutgoingLinkView extends ItemView {
 
   private async loadFile(file: O.TFile | null): Promise<void> {
     const generation = ++this.generation;
+    this.unseenText = null;
     this.updateHeader();
     this.unlinkedGeneration++;
     this.unlinkedSignature = null;

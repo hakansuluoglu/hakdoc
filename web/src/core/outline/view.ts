@@ -79,6 +79,8 @@ export class OutlineView extends ItemView {
   private scrollFrame: number | null = null;
   private generation = 0;
   private dragIndex = -1;
+  /** Text that arrived while the pane was hidden; read when it is shown again. */
+  private unseenText: string | null = null;
   private state: OutlineState = { followCursor: false, showSearch: false, searchQuery: '' };
 
   constructor(leaf: O.WorkspaceLeaf) {
@@ -106,7 +108,11 @@ export class OutlineView extends ItemView {
 
     this.follower = new NoteFollower(this.app, this, {
       onFile: (file) => void this.loadFile(file),
-      onText: (_file, text) => this.setOutline(text),
+      onText: (_file, text) => {
+        // Parsing a long note on every pause in typing is wasted on a pane nobody sees.
+        if (this.containerEl.offsetParent === null) this.unseenText = text;
+        else this.setOutline(text);
+      },
     });
   }
 
@@ -163,10 +169,20 @@ export class OutlineView extends ItemView {
     this.follower.start();
   }
 
+  /** The leaf calls this when the pane comes on show (its tab is selected, its drawer opens). */
+  onResize(): void {
+    const text = this.unseenText;
+    if (text === null) return;
+    this.unseenText = null;
+    this.setOutline(text);
+    this.updateActive();
+  }
+
   // --- Data -----------------------------------------------------------------------------------------
 
   private async loadFile(file: O.TFile | null): Promise<void> {
     const generation = ++this.generation;
+    this.unseenText = null;
     (this.leaf as O.WorkspaceLeaf & { updateHeader?(): void }).updateHeader?.();
     if (!file || file.extension !== 'md') {
       this.signature = null;

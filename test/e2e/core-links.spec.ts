@@ -157,6 +157,19 @@ test.describe('outline', () => {
     await outline.getByRole('searchbox').fill('');
     await expect(rows).toHaveCount(6);
     await page.screenshot({ path: testInfo.outputPath('outline-end.png') });
+
+    // What is typed while another pane is on show is there when the outline comes back.
+    await showPane(page, 'backlink');
+    await expect(outline).toBeHidden();
+    await page.evaluate(() => {
+      const app: App = (window as any).app;
+      const editor = app.workspace.getMostRecentLeaf(app.workspace.rootSplit).view.editor;
+      editor.replaceRange('# Written while away\n\n', { line: 0, ch: 0 });
+    });
+    await page.waitForTimeout(500);
+    await showPane(page, 'outline', false);
+    await expect(rows.first()).toHaveText('Written while away');
+    await expect(rows).toHaveCount(7);
     expect(problems).toEqual([]);
   });
 
