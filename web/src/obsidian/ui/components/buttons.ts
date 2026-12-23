@@ -1,82 +1,185 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
 import type * as O from 'obsidian';
+import { setIcon } from '../../icons/icons';
+import { addClassList, makeButtonLike } from '../dom-util';
+import { setTooltip } from '../tooltip';
 import { BaseComponent } from './base';
-import { notImplemented } from '../../not-implemented';
 
 export class ButtonComponent extends BaseComponent implements O.ButtonComponent {
-  buttonEl!: HTMLButtonElement;
+  buttonEl: HTMLButtonElement;
+  /** The `onClick` callback; a later `onClick` replaces it. */
+  clickCallback: ((evt: MouseEvent) => unknown) | null = null;
+
   constructor(containerEl: HTMLElement) {
     super();
+    this.buttonEl = containerEl.createEl('button');
+    this.buttonEl.addEventListener('click', (evt) => this.handleClick(evt));
   }
+
+  /** Subclasses (the confirmation button) decide what a click does on top of the callback. */
+  protected handleClick(evt: MouseEvent): void {
+    if (this.disabled) return;
+    void this.clickCallback?.(evt);
+  }
+
   setDisabled(disabled: boolean): this {
-    throw notImplemented('ButtonComponent.setDisabled');
+    this.disabled = disabled;
+    this.buttonEl.disabled = disabled;
+    return this;
   }
+
   setCta(): this {
-    throw notImplemented('ButtonComponent.setCta');
+    this.buttonEl.addClass('mod-cta');
+    return this;
   }
+
   removeCta(): this {
-    throw notImplemented('ButtonComponent.removeCta');
+    this.buttonEl.removeClass('mod-cta');
+    return this;
   }
+
   setWarning(): this {
-    throw notImplemented('ButtonComponent.setWarning');
+    // 1.15 turns a warning into a destructive call to action; `mod-warning` stays for older themes [DC §7.4, §14].
+    this.buttonEl.addClasses(['mod-warning', 'mod-destructive', 'mod-cta']);
+    return this;
   }
+
   setDestructive(): this {
-    throw notImplemented('ButtonComponent.setDestructive');
+    this.buttonEl.addClass('mod-destructive');
+    return this;
   }
+
   removeDestructive(): this {
-    throw notImplemented('ButtonComponent.removeDestructive');
+    this.buttonEl.removeClasses(['mod-destructive', 'mod-warning']);
+    return this;
   }
+
   setTooltip(tooltip: string, options?: O.TooltipOptions): this {
-    throw notImplemented('ButtonComponent.setTooltip');
+    setTooltip(this.buttonEl, tooltip, options);
+    return this;
   }
+
   setButtonText(name: string): this {
-    throw notImplemented('ButtonComponent.setButtonText');
+    this.buttonEl.setText(name);
+    return this;
   }
+
   setIcon(icon: O.IconName): this {
-    throw notImplemented('ButtonComponent.setIcon');
+    setIcon(this.buttonEl, icon);
+    return this;
   }
+
   setClass(cls: string): this {
-    throw notImplemented('ButtonComponent.setClass');
+    addClassList(this.buttonEl, cls);
+    return this;
   }
+
   onClick(callback: (evt: MouseEvent) => unknown | Promise<unknown>): this {
-    throw notImplemented('ButtonComponent.onClick');
+    this.clickCallback = callback;
+    return this;
   }
 }
 
 export class ExtraButtonComponent extends BaseComponent implements O.ExtraButtonComponent {
-  extraSettingsEl!: HTMLElement;
+  extraSettingsEl: HTMLElement;
+  changeCallback: (() => unknown) | null = null;
+
   constructor(containerEl: HTMLElement) {
     super();
+    this.extraSettingsEl = containerEl.createDiv('clickable-icon extra-setting-button');
+    makeButtonLike(this.extraSettingsEl);
+    setIcon(this.extraSettingsEl, 'lucide-settings');
+    this.extraSettingsEl.addEventListener('click', (evt) => {
+      if (this.disabled) {
+        evt.stopImmediatePropagation();
+        return;
+      }
+      void this.changeCallback?.();
+    });
   }
+
   setDisabled(disabled: boolean): this {
-    throw notImplemented('ExtraButtonComponent.setDisabled');
+    this.disabled = disabled;
+    this.extraSettingsEl.toggleClass('is-disabled', disabled);
+    if (disabled) this.extraSettingsEl.setAttribute('aria-disabled', 'true');
+    else this.extraSettingsEl.removeAttribute('aria-disabled');
+    return this;
   }
+
   setTooltip(tooltip: string, options?: O.TooltipOptions): this {
-    throw notImplemented('ExtraButtonComponent.setTooltip');
+    setTooltip(this.extraSettingsEl, tooltip, options);
+    return this;
   }
+
   setIcon(icon: O.IconName): this {
-    throw notImplemented('ExtraButtonComponent.setIcon');
+    setIcon(this.extraSettingsEl, icon);
+    return this;
   }
+
   onClick(callback: () => any): this {
-    throw notImplemented('ExtraButtonComponent.onClick');
+    this.changeCallback = callback;
+    return this;
   }
 }
 
+/** What a confirmation button needs from the dialog that owns it. */
+export interface ConfirmationButtonOwner {
+  close(): void;
+  /** Called by `setInitialFocus`; the last caller wins. */
+  initialFocusEl: HTMLElement | null;
+}
+
 export class ConfirmationButton extends ButtonComponent implements O.ConfirmationButton {
-  // private in the official typings
-  constructor() {
-    super(undefined as never);
+  private owner: ConfirmationButtonOwner | null;
+  private busy: boolean = false;
+
+  // Private in the official typings: `ConfirmationModal.addButton` is the way to get one.
+  constructor(containerEl?: HTMLElement, owner?: ConfirmationButtonOwner) {
+    super(containerEl ?? createDiv());
+    this.owner = owner ?? null;
   }
+
+  /** Runs the handler, then closes the dialog unless the handler's (awaited) result is truthy. */
+  protected handleClick(evt: MouseEvent): void {
+    if (this.disabled || this.busy) return;
+    const finish = (keepOpen: unknown): void => {
+      this.busy = false;
+      if (!keepOpen) this.owner?.close();
+    };
+    let result: unknown;
+    try {
+      result = this.clickCallback?.(evt);
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+    if (result instanceof Promise || (result && typeof (result as PromiseLike<unknown>).then === 'function')) {
+      this.busy = true;
+      (result as PromiseLike<unknown>).then(finish, (error: unknown) => {
+        this.busy = false;
+        console.error(error);
+      });
+    } else {
+      finish(result);
+    }
+  }
+
   onClick(handler: (evt: MouseEvent) => unknown | Promise<unknown>): this {
-    throw notImplemented('ConfirmationButton.onClick');
+    this.clickCallback = handler;
+    return this;
   }
+
   setInitialFocus(): this {
-    throw notImplemented('ConfirmationButton.setInitialFocus');
+    if (this.owner) this.owner.initialFocusEl = this.buttonEl;
+    return this;
   }
+
   setSecondary(): this {
-    throw notImplemented('ConfirmationButton.setSecondary');
+    this.buttonEl.addClass('mod-secondary');
+    return this;
   }
+
   setCancel(): this {
-    throw notImplemented('ConfirmationButton.setCancel');
+    this.buttonEl.addClass('mod-cancel');
+    return this;
   }
 }

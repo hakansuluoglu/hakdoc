@@ -136,6 +136,10 @@ and nothing else.
 | `PopoverSuggest#isOpen` | ui/ | editor/ (`EditorSuggest`) | ED §4.3 | no |
 | `PopoverSuggest#reposition()` | ui/ | editor/ (`EditorSuggest`) | ED §4.3 | no |
 
+`MenuItem` also carries `setSubmenu(): Menu` and `submenu: Menu | null` (`MenuItemInternal` in `ui/internal.ts`):
+Kanban fills the menu that `item.setSubmenu()` returns and Copilot reads `item.submenu` right after calling it.
+Neither is in the compat specs; the shapes come from those two call sites. Not on a plugin load path.
+
 ### workspace/
 
 | Member | Owner | Consumers | Spec | On a plugin load path? |
@@ -755,7 +759,7 @@ and protocol actions are registered, so no owner pre-registers something a plugi
 
 | Order | Owner | Registers |
 |---|---|---|
-| 1 | ui/ | The delegated `[aria-label]` tooltip handler on `body` (GD §12.3). |
+| 1 | ui/ | The delegated `[aria-label]` tooltip handler on `body` (GD §12.3). Also keeps `--keyboard-height` on `body` in step with the on-screen keyboard and declares `--safe-area-inset-*` there (DC §11.2), and sets `window.Notice` (GD §10). |
 | 2 | workspace/ | View types `empty`, `image`, `audio`, `video`, `pdf` and their extensions (PL §6.7); `workspace:*` commands; protocol actions `open`, `new` (VF §5.7). |
 | 3 | markdown/ | The twelve built-in post-processors in the order of MD §5.1 (unless done at module evaluation); embed creators for the image, audio, video and pdf extensions. |
 | 4 | editor/ | View type `markdown` + extension `md`; the `md` embed creator (ED §3.6); `editor:*` commands (ED §9). |

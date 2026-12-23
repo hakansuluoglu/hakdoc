@@ -1,82 +1,119 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
 import type * as O from 'obsidian';
-import { BaseComponent, ValueComponent } from './base';
-import { notImplemented } from '../../not-implemented';
+import { moment } from '../../base/moment';
+import { t } from '../strings';
+import { ValueComponent } from './base';
 
 export class AbstractTextComponent<T extends HTMLInputElement | HTMLTextAreaElement> extends ValueComponent<string> implements O.AbstractTextComponent<T> {
-  inputEl!: T;
+  inputEl: T;
+  changeCallback: ((value: string) => unknown) | null = null;
+
   constructor(inputEl: T) {
     super();
+    this.inputEl = inputEl;
+    // Directly on the element: plugins dispatch non-bubbling `input` events on it themselves.
+    inputEl.addEventListener('input', () => this.onChanged());
   }
+
   setDisabled(disabled: boolean): this {
-    throw notImplemented('AbstractTextComponent.setDisabled');
+    this.disabled = disabled;
+    this.inputEl.disabled = disabled;
+    return this;
   }
+
   getValue(): string {
-    throw notImplemented('AbstractTextComponent.getValue');
+    return this.inputEl.value;
   }
+
   setValue(value: string): this {
-    throw notImplemented('AbstractTextComponent.setValue');
+    this.inputEl.value = value ?? '';
+    return this;
   }
+
   setPlaceholder(placeholder: string): this {
-    throw notImplemented('AbstractTextComponent.setPlaceholder');
+    this.inputEl.placeholder = placeholder;
+    return this;
   }
+
   onChanged(): void {
-    throw notImplemented('AbstractTextComponent.onChanged');
+    void this.changeCallback?.(this.getValue());
   }
+
   onChange(callback: (value: string) => any): this {
-    throw notImplemented('AbstractTextComponent.onChange');
+    this.changeCallback = callback;
+    return this;
   }
 }
 
 export class TextComponent extends AbstractTextComponent<HTMLInputElement> implements O.TextComponent {
   constructor(containerEl: HTMLElement) {
-    super(undefined as never);
+    super(containerEl.createEl('input', { type: 'text', attr: { spellcheck: 'false' } }));
   }
 }
 
 export class TextAreaComponent extends AbstractTextComponent<HTMLTextAreaElement> implements O.TextAreaComponent {
   constructor(containerEl: HTMLElement) {
-    super(undefined as never);
+    super(containerEl.createEl('textarea', { attr: { spellcheck: 'false' } }));
   }
 }
 
 export class SearchComponent extends AbstractTextComponent<HTMLInputElement> implements O.SearchComponent {
-  clearButtonEl!: HTMLElement;
+  /** `div.search-input-container` around the input and its clear button [DC §6]. */
+  containerEl: HTMLElement;
+  clearButtonEl: HTMLElement;
+
   constructor(containerEl: HTMLElement) {
-    super(undefined as never);
+    const wrapper = containerEl.createDiv('search-input-container');
+    super(wrapper.createEl('input', { type: 'search', attr: { spellcheck: 'false', enterkeyhint: 'search', placeholder: t('search') } }));
+    this.containerEl = wrapper;
+    this.clearButtonEl = wrapper.createDiv({ cls: 'search-input-clear-button', attr: { 'aria-label': t('clearSearch') } });
+    this.clearButtonEl.addEventListener('click', () => {
+      if (this.disabled) return;
+      this.setValue('');
+      this.onChanged();
+      this.inputEl.focus();
+    });
   }
+
   onChanged(): void {
-    throw notImplemented('SearchComponent.onChanged');
+    super.onChanged();
   }
 }
 
 export class MomentFormatComponent extends TextComponent implements O.MomentFormatComponent {
   sampleEl!: HTMLElement;
+  defaultFormat: string = '';
+
   setDefaultFormat(defaultFormat: string): this {
-    throw notImplemented('MomentFormatComponent.setDefaultFormat');
+    this.defaultFormat = defaultFormat;
+    this.setPlaceholder(defaultFormat);
+    this.updateSample();
+    return this;
   }
+
   setSampleEl(sampleEl: HTMLElement): this {
-    throw notImplemented('MomentFormatComponent.setSampleEl');
+    this.sampleEl = sampleEl;
+    this.updateSample();
+    return this;
   }
+
   setValue(value: string): this {
-    throw notImplemented('MomentFormatComponent.setValue');
+    super.setValue(value);
+    this.updateSample();
+    return this;
   }
+
   onChanged(): void {
-    throw notImplemented('MomentFormatComponent.onChanged');
+    super.onChanged();
+    this.updateSample();
   }
+
   updateSample(): void {
-    throw notImplemented('MomentFormatComponent.updateSample');
+    if (!this.sampleEl) return;
+    const format = this.getValue() || this.defaultFormat;
+    this.sampleEl.setText(moment().format(format));
   }
 }
 
-export class SecretComponent extends BaseComponent implements O.SecretComponent {
-  constructor(app: O.App, containerEl: HTMLElement) {
-    super();
-  }
-  setValue(value: string): this {
-    throw notImplemented('SecretComponent.setValue');
-  }
-  onChange(cb: (value: string | null) => unknown): this {
-    throw notImplemented('SecretComponent.onChange');
-  }
-}
+// In its own file because it opens a dialog built from `Modal` and `Setting`; exported from here
+// because this is the module the public index takes it from.
+export { SecretComponent } from './secret';
