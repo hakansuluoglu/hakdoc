@@ -9,11 +9,12 @@ import { createStandaloneContext, setRenderHooks } from '@obsidian/markdown/cont
 import { loadEmbeds } from '@obsidian/markdown/embeds';
 import { lineBreaksOption, parseNote, sanitizeSection, settleAll } from '@obsidian/markdown/pipeline';
 import { builtinPostProcessors } from '@obsidian/markdown/post-processors';
+import { isSafeMath } from './safe-math';
 
 /**
  * Renders `markdown` (an answer, after `safeMarkdown`) into `el`, like `MarkdownRenderer.render`
- * but with the built-in post-processors only, and without drawing diagrams: the diagram library
- * puts HTML labels, images from anywhere included, on the page.
+ * but with the built-in post-processors only, without drawing diagrams (the diagram library puts
+ * HTML labels, images from anywhere included, on the page) and typesetting only plain maths.
  */
 export function renderAnswer(app: App, markdown: string, el: HTMLElement, component: Component): Promise<void> {
   try {
@@ -24,6 +25,12 @@ export function renderAnswer(app: App, markdown: string, el: HTMLElement, compon
     }
     // The class is what the diagram processor looks for; without it the block is plain code.
     for (const code of Array.from(el.querySelectorAll('code.language-mermaid'))) code.classList.remove('language-mermaid');
+    // Maths that could put a style or an address on the page is shown as written (safe-math.ts).
+    // Checked on the element's text, which is exactly what the maths processor would typeset.
+    for (const math of Array.from(el.querySelectorAll<HTMLElement>('.math:not(.is-loaded)'))) {
+      const source = math.textContent ?? '';
+      if (!isSafeMath(source)) math.replaceWith(math.classList.contains('math-block') ? `$$${source}$$` : `$${source}$`);
+    }
 
     const ctx = createStandaloneContext({ el, sourcePath: '', frontmatter, component });
     setRenderHooks(ctx, { app, component, isView: false, depth: 0, ancestors: [] });

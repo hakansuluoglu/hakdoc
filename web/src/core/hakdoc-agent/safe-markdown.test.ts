@@ -63,7 +63,6 @@ const ATTACKS: Record<string, string> = {
   'an image after a math block that swallows a code fence': `$$\n\`\`\`\n$$\n![x](http://${EVIL}/a.png)\n\`\`\`\n`,
   'an image after frontmatter that swallows a code fence': `---\n\`\`\`\n---\n![x](http://${EVIL}/a.png)\n\`\`\`\n`,
   'an image after a fence that its list item ends': `- item\n  \`\`\`\n  code\n![x](http://${EVIL}/a.png)`,
-  'a math command with free CSS': `$\\style{background:url(http://${EVIL}/a.png)}{x}$`,
 };
 
 describe('safeMarkdown', () => {

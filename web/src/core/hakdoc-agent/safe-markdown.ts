@@ -4,7 +4,8 @@
 // note text into such an address, with no click by anyone. So an answer is rewritten before it is
 // rendered: whatever would load from another site, or start a processor, is broken up so that it
 // renders as plain text or as a link that only does something when the user follows it. Links stay
-// links, and images and embeds of the vault itself still show.
+// links, and images and embeds of the vault itself still show. Maths is checked where the answer is
+// rendered (render.ts), on the text the maths processor would actually get.
 //
 // The rewrite does not try to tell code from text (a scanner that disagrees with the real parser
 // about that would leave a gap). It marks every risky construct, wherever it stands, by inserting
@@ -29,8 +30,6 @@ export function isInternalDestination(destination: string): boolean {
 const SIMPLE_IMAGE = /^!\[[^\[\]\n]*\]\(([^()\s<>]+)\)/;
 /** `![[target…` up to the alias, the heading or the end. */
 const EMBED = /^!\[\[([^\]|#\n]*)/;
-/** MathJax commands that attach an address or free CSS to the output (`\style{background:url(…)}`). */
-const MATH_COMMANDS = /\\(?=(?:style|href|class|cssId|data|require|includegraphics)\b)/g;
 /** A line that opens a fenced block, wherever it sits (in a list, in a quote), with its info string. */
 const FENCE_WITH_INFO = /^([ \t]*(?:(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*)(`{3,}|~{3,})[ \t]*([^\s`]+)(.*)$/;
 
@@ -75,7 +74,7 @@ export function safeMarkdown(markdown: string, processorLanguages: readonly stri
     return image && isInternalDestination(image[1] ?? '') ? mark : `!${MARKER}[`;
   });
 
-  return text.replace(MATH_COMMANDS, `\\${MARKER}`);
+  return text;
 }
 
 const CLEANED_ATTRIBUTES = ['href', 'data-href', 'title', 'alt', 'aria-label'];
