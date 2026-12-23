@@ -342,9 +342,12 @@
     padding-inline: var(--size-4-4);
   }
 
+  /* Stacked buttons are tall; pinned, they would cover a third of a small screen. */
   & .modal-content > .modal-button-container:last-child {
-    margin-inline: calc(var(--size-4-4) * -1);
-    padding-inline: var(--size-4-4);
+    position: static;
+    margin-inline: 0;
+    padding: 0;
+    background: none;
   }
 
   & .modal-button-container {

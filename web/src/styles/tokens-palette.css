@@ -11,15 +11,15 @@ body {
 }
 
 .theme-dark {
-  --color-base-00: #0c0f15; /* oklch(0.168 0.014 268) */
-  --color-base-05: #11141b; /* oklch(0.19 0.015 268) */
-  --color-base-10: #161920; /* oklch(0.212 0.016 268) */
-  --color-base-20: #1c1f28; /* oklch(0.24 0.017 268) */
-  --color-base-25: #232730; /* oklch(0.272 0.018 268) */
-  --color-base-30: #2e323c; /* oklch(0.318 0.019 268) */
-  --color-base-35: #3e424d; /* oklch(0.38 0.02 268) */
-  --color-base-40: #646975; /* oklch(0.52 0.02 268) */
-  --color-base-50: #878c98; /* oklch(0.64 0.018 268) */
+  --color-base-00: #0a0d13; /* oklch(0.158 0.014 268) */
+  --color-base-05: #0f1219; /* oklch(0.182 0.015 268) */
+  --color-base-10: #171a22; /* oklch(0.22 0.016 268) */
+  --color-base-20: #1e212a; /* oklch(0.25 0.017 268) */
+  --color-base-25: #252933; /* oklch(0.282 0.018 268) */
+  --color-base-30: #31353f; /* oklch(0.328 0.019 268) */
+  --color-base-35: #404550; /* oklch(0.39 0.02 268) */
+  --color-base-40: #686d79; /* oklch(0.535 0.02 268) */
+  --color-base-50: #8c919c; /* oklch(0.655 0.018 268) */
   --color-base-60: #9da1ac; /* oklch(0.71 0.016 268) */
   --color-base-70: #b3b7c1; /* oklch(0.78 0.014 268) */
   --color-base-100: #e4e6ec; /* oklch(0.925 0.008 268) */

@@ -320,10 +320,6 @@
 .suggestion-prefix {
   margin-inline-end: var(--size-2-2);
   color: var(--text-faint);
-
-  &::after {
-    content: ':';
-  }
 }
 
 .suggestion-highlight {

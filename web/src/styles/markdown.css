@@ -542,6 +542,32 @@ a.tag {
   }
 }
 
+/* An item whose text runs against the list (an Arabic line in a Latin list, or the reverse) has
+   its inline start on the far side, where there is no indent to hold a marker. The marker moves
+   inside the item instead of hanging off the page. */
+.markdown-rendered :is(ul, ol):dir(ltr) > li:dir(rtl),
+.markdown-rendered :is(ul, ol):dir(rtl) > li:dir(ltr) {
+  list-style-position: inside;
+
+  & > .list-bullet {
+    position: static;
+    display: inline-flex;
+    margin-inline-end: 0.3em;
+    vertical-align: top;
+  }
+
+  & > .task-list-item-checkbox {
+    position: relative;
+    inset: auto;
+    margin-inline-end: 0.5em;
+    vertical-align: -0.15em;
+  }
+
+  & > .list-collapse-indicator {
+    display: none;
+  }
+}
+
 /* Indentation guides: a hairline from a parent item down along its children. */
 .markdown-rendered.show-indentation-guide li > :is(ul, ol)::before,
 .show-indentation-guide .markdown-rendered li > :is(ul, ol)::before {
@@ -836,8 +862,8 @@ input.task-list-item-checkbox[data-task='?']::after {
   inset-inline-end: var(--size-2-3);
   width: calc(var(--icon-s) + var(--size-4-3));
   height: calc(var(--icon-s) + var(--size-4-3));
-  min-width: calc(var(--touch-size-s) * var(--hd-touch));
-  min-height: calc(var(--touch-size-s) * var(--hd-touch));
+  min-width: calc(var(--touch-size-m) * var(--hd-touch));
+  min-height: calc(var(--touch-size-m) * var(--hd-touch));
   padding: 0;
   background-color: var(--code-background);
   box-shadow: none;

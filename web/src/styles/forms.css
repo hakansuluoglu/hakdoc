@@ -259,8 +259,13 @@ input[type='search']::-webkit-search-decoration {
   display: none;
 }
 
+/* Spin buttons appear when the field is in use. */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {
+  opacity: 0;
+}
+
+input[type='number']:is(:hover, :focus)::-webkit-inner-spin-button {
   opacity: 0.6;
 }
 
@@ -277,10 +282,6 @@ input[type='time'] {
   &::-webkit-datetime-edit-text {
     color: var(--input-date-separator);
   }
-}
-
-.theme-dark input::-webkit-calendar-picker-indicator {
-  filter: invert(1);
 }
 
 /* ------------------------------------------------------------------------------------------------

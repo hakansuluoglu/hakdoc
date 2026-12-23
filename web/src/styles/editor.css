@@ -155,7 +155,8 @@
     font-size: var(--font-ui-smaller);
     font-variant-numeric: tabular-nums;
     line-height: inherit;
-    margin-inline-end: var(--size-4-3);
+    /* The gap also holds the fold arrows, which hang before the text. */
+    margin-inline-end: var(--file-folding-offset);
   }
 
   & .cm-lineNumbers .cm-gutterElement {
@@ -234,7 +235,6 @@
 
 .markdown-source-view.mod-cm6 {
   & .HyperMD-header {
-    padding-block: 0.5em 0.1em;
     text-wrap: balance;
   }
 
@@ -305,8 +305,7 @@
   }
 
   & .HyperMD-header .cm-fold-indicator {
-    inset-block-start: 0.5em;
-    height: calc(1em * var(--line-height-tight));
+    height: 100%;
     font-size: var(--font-text-size);
   }
 
@@ -527,14 +526,7 @@
   }
 
   & .external-link {
-    display: inline-block;
-    width: 0.8em;
     color: var(--link-external-color);
-    font-size: 0;
-
-    &::after {
-      font-size: var(--font-text-size);
-    }
   }
 
   /* Tags: two spans that read as one chip. */
@@ -735,6 +727,11 @@
 .markdown-source-view.mod-cm6.is-live-preview {
   --list-padding-inline-start: 0.1em;
 
+  /* Headings breathe a little above, as rendered ones do. */
+  & .HyperMD-header {
+    padding-block-start: 0.4em;
+  }
+
   /* Hidden markers leave the code span alone; it closes its own shape. */
   & .cm-inline-code:not(.cm-formatting) {
     padding-inline: 0.36em;
@@ -772,7 +769,11 @@
   /* Bullets: the typed character becomes a drawn dot. */
   & .list-bullet {
     position: relative;
+    display: inline-block;
+    width: 1.1em;
     color: transparent;
+    text-align: center;
+    text-indent: 0;
 
     &::after {
       content: '';
