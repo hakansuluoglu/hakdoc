@@ -411,6 +411,15 @@ export class Scenario {
     this.result.checks.push({ name, status: 'blocked', detail: reason });
   }
 
+  /** Removes the pictures an earlier run of this scenario left for this profile. */
+  async clearShots(): Promise<void> {
+    const dir = path.join(RESULTS_DIR, this.options.name);
+    const prefix = `${this.testInfo.project.name}-`;
+    for (const name of await fs.readdir(dir).catch(() => [] as string[])) {
+      if (name.startsWith(prefix) && name.endsWith('.png')) await fs.rm(path.join(dir, name), { force: true });
+    }
+  }
+
   /** Saves a screenshot under test-results/conformance/<scenario>/<project>-NN-<name>.png. */
   async shot(name: string): Promise<string> {
     this.shots += 1;
@@ -530,6 +539,7 @@ export const test = base.extend<Fixtures>({
       // Community plugins run only on a device that has left restricted mode.
       await page.addInitScript((key) => localStorage.setItem(key, 'true'), `enable-plugin-${appId}`);
       scenario = new Scenario(page, options, vaultDir, installed, testInfo, origin);
+      await scenario.clearShots();
       await scenario.attach();
       await scenario.boot();
       return scenario;

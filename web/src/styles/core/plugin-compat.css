@@ -120,3 +120,23 @@ div.cm-table-widget:where(:not(.cm-embed-block)) {
 .markdown-rendered input.task-list-item-checkbox {
   margin-inline-end: 0.5em;
 }
+
+/*
+ * A drawer on a phone covers the bottom bar. The bar floated above an open drawer and hid the last
+ * rows of whatever pane was in it: the send row of Copilot's chat could not be reached.
+ * Lasting fix: in the shell, put the bar under an open drawer (or pad the drawer for it).
+ */
+.is-phone .app-container:has(.workspace:is(.is-left-sidedock-open, .is-right-sidedock-open)) > .mobile-navbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/*
+ * The workspace clips its drawers and must not scroll. With `overflow: hidden` it is still a scroll
+ * container: a focus or a scroll-into-view inside a drawer that is sliding in (a plugin focusing
+ * its input on open) scrolled the whole workspace sideways and left it there. `clip` cannot scroll.
+ * Lasting fix: `overflow: clip` on `.workspace` in `workspace.css`.
+ */
+div.workspace {
+  overflow: clip;
+}
