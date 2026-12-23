@@ -647,6 +647,8 @@ input[type='color'] {
  * --------------------------------------------------------------------------------------------- */
 
 .search-input-container {
+  /* Width the clear button takes at the end of the field: a small disc with a pointer, a full touch target without. */
+  --hd-search-clear-space: max(calc(var(--search-clear-button-size) + var(--size-4-4)), calc(var(--touch-size-m) * var(--hd-touch)));
   position: relative;
   display: flex;
   align-items: center;
@@ -669,7 +671,7 @@ input[type='color'] {
     flex: 1 1 auto;
     width: 100%;
     min-width: 0;
-    padding-inline: calc(var(--input-icon-inset) + var(--search-icon-size) + var(--size-2-3)) calc(var(--search-clear-button-size) + var(--size-4-4));
+    padding-inline: calc(var(--input-icon-inset) + var(--search-icon-size) + var(--size-2-3)) var(--hd-search-clear-space);
     border-radius: var(--search-input-radius);
   }
 
@@ -685,12 +687,12 @@ input[type='color'] {
 
 .search-input-clear-button {
   position: absolute;
-  inset-inline-end: var(--size-2-3);
+  inset-inline-end: calc(var(--size-2-3) * (1 - var(--hd-touch)));
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(var(--search-clear-button-size) + var(--size-4-2));
-  height: calc(var(--search-clear-button-size) + var(--size-4-2));
+  width: max(calc(var(--search-clear-button-size) + var(--size-4-2)), calc(var(--touch-size-m) * var(--hd-touch)));
+  height: max(calc(var(--search-clear-button-size) + var(--size-4-2)), calc(var(--touch-size-m) * var(--hd-touch)));
   border-radius: 50%;
   color: var(--search-clear-button-color);
   cursor: var(--cursor);
@@ -704,12 +706,6 @@ input[type='color'] {
     opacity: 0.7;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm3.3 10.2-1.1 1.1L8 9.1l-2.2 2.2-1.1-1.1L6.9 8 4.7 5.8l1.1-1.1L8 6.9l2.2-2.2 1.1 1.1L9.1 8Z'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm3.3 10.2-1.1 1.1L8 9.1l-2.2 2.2-1.1-1.1L6.9 8 4.7 5.8l1.1-1.1L8 6.9l2.2-2.2 1.1 1.1L9.1 8Z'/%3E%3C/svg%3E") center / contain no-repeat;
-  }
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: calc(-12px * var(--hd-touch));
   }
 
   @media (hover: hover) {
@@ -726,7 +722,7 @@ input:placeholder-shown ~ .search-input-clear-button {
 
 .input-right-decorator {
   position: absolute;
-  inset-inline-end: calc(var(--search-clear-button-size) + var(--size-4-4));
+  inset-inline-end: var(--hd-search-clear-space);
 }
 
 /* ------------------------------------------------------------------------------------------------
