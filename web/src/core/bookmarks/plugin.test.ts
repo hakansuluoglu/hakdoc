@@ -164,6 +164,51 @@ describe('core plugin `bookmarks`', () => {
     expect(items).toEqual([{ type: 'folder', ctime: 50, path: 'Daily' }]);
   });
 
+  it('writes a rename into the list as it is in the file now, not over a newer list saved elsewhere', async () => {
+    const { app, instance, adapter } = await start();
+    const items = instance.items;
+    // Another device saved a longer list meanwhile; this tab has not heard of it yet (a reconnect
+    // replays the rename before the changed settings arrive).
+    const newer = { items: [...STORED.items, { type: 'file', ctime: 7, path: 'Other.md' }], extra: 'kept' };
+    adapter.seed('.obsidian/bookmarks.json', JSON.stringify(newer), Date.now() + 1000);
+    app.vault.trigger('rename', { path: 'Start.md' }, 'Welcome.md');
+    expect(items[0].path).toBe('Start.md');
+    await tick(120);
+    const file = await saved(adapter);
+    expect(file.extra).toBe('kept');
+    expect(file.items.map((item: any) => item.path ?? item.title)).toEqual(['Start.md', 'Work', 'Graph', 'Other.md']);
+    // The list on screen is the one in the file, in the same array.
+    expect(instance.items).toBe(items);
+    expect(items.map((item: any) => item.path ?? item.title)).toEqual(['Start.md', 'Work', 'Graph', 'Other.md']);
+  });
+
+  it('follows a rename again on the version that won a write race, and keeps a bookmark added meanwhile', async () => {
+    const { app, instance, adapter } = await start();
+    const path = '.obsidian/bookmarks.json';
+    const raced = { items: [{ type: 'file', ctime: 8, path: 'Welcome.md' }, { type: 'folder', ctime: 9, path: 'Daily' }] };
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // The first read loses to a write from elsewhere: the callback runs again on the newer text.
+    adapter.process = async (target: string, fn: (text: string) => string, options?: object): Promise<string> => {
+      fn(await adapter.read(target));
+      await held;
+      const next = fn(JSON.stringify(raced));
+      await adapter.write(target, next, options);
+      return next;
+    };
+    app.vault.trigger('rename', { path: 'Start.md' }, 'Welcome.md');
+    await tick(120);
+    instance.addItem({ type: 'search', ctime: 10, query: 'tag:#idea' });
+    release();
+    await tick(20);
+    expect(JSON.parse(adapter.files.get(path).data).items).toEqual([
+      { type: 'file', ctime: 8, path: 'Start.md' },
+      { type: 'folder', ctime: 9, path: 'Daily' },
+    ]);
+    // A bookmark added while the rename was being written stays on screen.
+    expect(instance.items.at(-1)).toMatchObject({ type: 'search', query: 'tag:#idea' });
+  });
+
   it('opens what a bookmark points at', async () => {
     const { app, instance, opened } = await start();
     instance.openBookmark(instance.items[0]);

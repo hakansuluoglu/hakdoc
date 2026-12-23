@@ -40,6 +40,8 @@ export class BookmarksPlugin extends Plugin {
   options: Record<string, unknown> = {};
   /** Groups shown folded on this device. */
   folded = new Set<BookmarkItem>();
+  /** Counts saves of the list made here; a rename written meanwhile does not replace a newer one. */
+  private revision = 0;
 
   async onload(): Promise<void> {
     this.loadItems();
@@ -48,17 +50,20 @@ export class BookmarksPlugin extends Plugin {
     this.registerMenus();
     // A folder rename or a sync brings many events at once: one save and one redraw for all of them.
     let dirty = false;
+    let renames: Array<[string, string]> = [];
     const settle = debounce(
       () => {
-        if (dirty) this.changed();
+        if (dirty) this.followRenames(renames);
         else this.refreshViews();
         dirty = false;
+        renames = [];
       },
       60,
       true,
     );
     this.registerEvent(
       this.app.vault.on('rename', (file, oldPath) => {
+        renames.push([oldPath, file.path]);
         if (rewritePaths(this.items, oldPath, file.path)) dirty = true;
         settle();
       }),
@@ -91,9 +96,53 @@ export class BookmarksPlugin extends Plugin {
 
   /** Writes the list and redraws the panes. */
   changed(): void {
+    this.revision++;
     this.options.items = this.items;
     void this.saveData(this.options).catch((error: unknown) => console.error(error));
     this.refreshViews();
+  }
+
+  /**
+   * Writes renames into `bookmarks.json` as the file is now, not as the list held here: a reconnect
+   * replays renames before it brings what another device saved meanwhile, and saving this list then
+   * would put it over theirs. What was written becomes the list on screen.
+   */
+  private followRenames(renames: Array<[string, string]>): void {
+    this.refreshViews();
+    const revision = this.revision;
+    const mtime = Date.now();
+    // Runs again on the newer text when another write gets in first, so it keeps nothing between runs.
+    const rewrite = (text: string): string => {
+      const data: unknown = JSON.parse(text);
+      const record = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+      const items = readItems(record);
+      for (const [from, to] of renames) rewritePaths(items, from, to);
+      return JSON.stringify({ ...record, items }, undefined, 2);
+    };
+    const path = asInternal(this.app).vault.getConfigFile(this.manifest.id);
+    this.app.vault.adapter.process(path, rewrite, { mtime }).then(
+      (text) => {
+        // Stamped like `saveData` does, so the echo of this write is not taken for another device's.
+        this._lastDataModifiedTime = Math.max(this._lastDataModifiedTime, mtime);
+        // The list was saved here meanwhile: that save is the newer one.
+        if (revision !== this.revision) return;
+        const data = JSON.parse(text) as Record<string, unknown>;
+        const same = JSON.stringify(readItems(data)) === JSON.stringify(this.items);
+        this.options = data;
+        if (same) {
+          // The objects on screen stay, and with them the keyboard row and the folded groups.
+          this.options.items = this.items;
+          return;
+        }
+        this.loadItems();
+        this.refreshViews();
+      },
+      (error: unknown) => {
+        // No file yet: there is nothing to put this list over.
+        if ((error as { code?: unknown } | null)?.code === 'ENOENT') this.changed();
+        else console.error(error);
+      },
+    );
   }
 
   private views(): BookmarksView[] {
