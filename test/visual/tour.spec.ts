@@ -1311,28 +1311,28 @@ for (const variant of VARIANTS) {
         await tour.open(NOTE, 'preview');
         const all = await tour.pane('all-properties', PANE_DEFAULTS['all-properties']);
         await all.locator('.tree-item-self').first().waitFor({ timeout: 6000 });
-        await tour.shot('39-all-properties');
-        if (variant === 'dark') await tour.dom('all-properties', '.workspace-leaf-content[data-type="all-properties"]');
-        await measure(tour, '39-all-properties');
+        await tour.shot('39-properties-all');
+        if (variant === 'dark') await tour.dom('properties-all', '.workspace-leaf-content[data-type="all-properties"]');
+        await measure(tour, '39-properties-all');
         await tour.menuOf(all.locator('.tree-item-self[data-property="bed"]'));
-        await tour.shot('39-all-properties-menu');
+        await tour.shot('39-properties-all-menu');
         await tour.choose('Rename…');
         const dialog = page.locator('.modal-container .modal');
         // Typed as a person would, so the caret sits after the new name.
         await dialog.getByRole('textbox', { name: 'New name' }).focus();
         await page.keyboard.press('ControlOrMeta+a');
         await page.keyboard.type('garden bed');
-        await tour.shot('39-all-properties-rename');
-        await measure(tour, '39-all-properties-rename');
+        await tour.shot('39-properties-all-rename');
+        await measure(tour, '39-properties-all-rename');
         await page.keyboard.press('Escape');
         await tour.calm();
         await tour.reset();
         await tour.open(NOTE, 'preview');
         const own = await tour.pane('file-properties');
         await own.locator('.metadata-property').first().waitFor({ timeout: 6000 });
-        await tour.shot('39-file-properties');
-        if (variant === 'dark') await tour.dom('file-properties', '.workspace-leaf-content[data-type="file-properties"]');
-        await measure(tour, '39-file-properties');
+        await tour.shot('39-properties-file');
+        if (variant === 'dark') await tour.dom('properties-file', '.workspace-leaf-content[data-type="file-properties"]');
+        await measure(tour, '39-properties-file');
       });
 
       await tour.step('40-page-preview', async () => {
@@ -1417,8 +1417,8 @@ for (const variant of VARIANTS) {
         try {
           await page.locator('.workspace-leaf-content[data-type="localgraph"] canvas.graph-view-canvas').waitFor({ timeout: 6000 });
           await settled('localgraph');
-          await tour.shot('41-local-graph');
-          await measure(tour, '41-local-graph');
+          await tour.shot('41-graph-local');
+          await measure(tour, '41-graph-local');
         } finally {
           await tour.app((app) => app.workspace.detachLeavesOfType('localgraph'));
         }
@@ -1431,13 +1431,20 @@ for (const variant of VARIANTS) {
           await tour.press(page.locator('.workspace-leaf.mod-active .view-actions .view-action[aria-label="More options"]'));
           await page.waitForSelector('.menu', { timeout: 4000 });
         };
-        // The ribbon holds the ways in (on the phone they are in the navigation bar's menu, step 25).
+        // The ways in: the ribbon on the desktop, the navigation bar's menu on the phone.
         await tour.reset();
         await tour.open(BALCONY, 'live');
-        if (!tour.phone) {
+        if (tour.phone) {
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await tour.press(page.locator('.mobile-navbar-action-menu .clickable-icon'));
+          await page.waitForSelector('.menu', { timeout: 4000 });
+          await tour.shot('42-note-tools-ribbon');
+          await page.keyboard.press('Escape');
+          await tour.calm();
+        } else {
           await page.locator('.side-dock-ribbon-action[aria-label="Open today\'s daily note"]').hover();
           await page.waitForSelector('.tooltip', { timeout: 4000 });
-          await tour.shot('42-ribbon');
+          await tour.shot('42-note-tools-ribbon');
           await page.mouse.move(2, 2);
         }
 
@@ -1446,9 +1453,9 @@ for (const variant of VARIANTS) {
         await tour.ribbon('Insert template');
         const prompt = page.locator('.modal-container .prompt');
         await prompt.locator('.suggestion-item').first().waitFor({ timeout: 4000 });
-        await tour.shot('42-template-chooser');
-        if (variant === 'dark') await tour.dom('template-chooser', '.modal-container');
-        await measure(tour, '42-template-chooser');
+        await tour.shot('42-note-tools-template-chooser');
+        if (variant === 'dark') await tour.dom('note-tools-template-chooser', '.modal-container');
+        await measure(tour, '42-note-tools-template-chooser');
         await page.keyboard.press('Escape');
         await tour.calm();
 
@@ -1458,7 +1465,7 @@ for (const variant of VARIANTS) {
         await prompt.locator('.suggestion-item').first().waitFor({ timeout: 4000 });
         await page.keyboard.type('pla');
         await page.waitForTimeout(300);
-        await tour.shot('42-merge-with');
+        await tour.shot('42-note-tools-merge-with');
         await page.keyboard.press('Escape');
         await tour.calm();
         await tour.app((app) => {
@@ -1472,10 +1479,10 @@ for (const variant of VARIANTS) {
         if (tour.phone) await moreOptions();
         else await page.locator('.workspace-leaf.mod-active .cm-line', { hasText: /^(## )?Budget$/ }).click({ button: 'right' });
         await page.waitForSelector('.menu', { timeout: 4000 });
-        await tour.shot('42-extract-menu');
+        await tour.shot('42-note-tools-extract-menu');
         await tour.choose('Extract this heading...');
         await prompt.locator('.suggestion-item').first().waitFor({ timeout: 4000 });
-        await tour.shot('42-extract-heading');
+        await tour.shot('42-note-tools-extract-heading');
         await page.keyboard.press('Escape');
         await tour.calm();
 
@@ -1503,16 +1510,16 @@ for (const variant of VARIANTS) {
           const modal = page.locator('.modal.mod-file-recovery');
           const versions = modal.locator('.mod-versions .file-recovery-item');
           await versions.nth(1).waitFor({ timeout: 6000 });
-          await tour.shot('42-file-recovery');
-          if (variant === 'dark') await tour.dom('file-recovery', '.modal-container');
-          await measure(tour, '42-file-recovery');
+          await tour.shot('42-note-tools-file-recovery');
+          if (variant === 'dark') await tour.dom('note-tools-file-recovery', '.modal-container');
+          await measure(tour, '42-note-tools-file-recovery');
           await tour.press(versions.last());
           await modal.locator('.file-recovery-plain, .file-recovery-text').first().waitFor({ timeout: 4000 });
-          await tour.shot('42-file-recovery-preview');
+          await tour.shot('42-note-tools-file-recovery-preview');
           await tour.press(modal.locator('.file-recovery-toggle .checkbox-container'));
           await modal.locator('.file-recovery-line').first().waitFor({ timeout: 4000 });
-          await tour.shot('42-file-recovery-changes');
-          await measure(tour, '42-file-recovery-changes');
+          await tour.shot('42-note-tools-file-recovery-changes');
+          await measure(tour, '42-note-tools-file-recovery-changes');
           await tour.press(modal.locator('button', { hasText: 'Restore this version' }));
           await expect.poll(() => tour.app((app, file) => app.vault.adapter.read(file), CALENDAR), { timeout: 8000 }).toBe(original);
         } finally {
@@ -1533,7 +1540,7 @@ for (const variant of VARIANTS) {
           await tour.ribbon("Open today's daily note");
           await expect.poll(() => tour.app((app) => app.workspace.getActiveFile()?.path ?? null), { timeout: 6000 }).toBe(today);
           await page.waitForTimeout(500);
-          await tour.shot('42-daily-note');
+          await tour.shot('42-note-tools-daily-note');
         } finally {
           if (!existed) {
             await tour.reset();
@@ -1727,8 +1734,8 @@ for (const variant of VARIANTS) {
             const notice = page.locator('.notice.mod-update');
             await notice.waitFor({ timeout: 15_000 });
             await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-            await tour.shot('45-update-notice');
-            await measure(tour, '45-update-notice');
+            await tour.shot('45-sync-update-notice');
+            await measure(tour, '45-sync-update-notice');
             // On the phone the notice lies over the header and its indicator: a tap on its text dismisses it first.
             if (tour.phone) {
               await notice.locator('.notice-message').tap({ position: { x: 10, y: 10 } });
