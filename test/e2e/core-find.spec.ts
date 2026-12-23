@@ -402,6 +402,21 @@ test.describe('touch', () => {
       for (const selector of selectors) expect(measured[selector]?.[2], `${selector} font size`).toBeGreaterThanOrEqual(16);
     };
 
+    // The sheet may fade in, but its field is in place from the first frame: a field that is
+    // still travelling (or starts below the screen) when it takes the focus makes iOS pan the page.
+    for (const command of ['switcher:open', 'command-palette:open']) {
+      const tops = await page.evaluate(async (id) => {
+        (window as any).app.commands.executeCommandById(id);
+        const input = document.querySelector('.prompt input.prompt-input') as HTMLElement;
+        const first = input.getBoundingClientRect().top;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return [first, input.getBoundingClientRect().top];
+      }, command);
+      expect(Math.abs(tops[0]! - tops[1]!), `${command}: the field moved from ${tops[0]} to ${tops[1]}`).toBeLessThanOrEqual(1);
+      await page.locator('.prompt .prompt-cancel-button').tap();
+      await expect(page.locator('.prompt')).toHaveCount(0);
+    }
+
     await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
     await page.keyboard.type('a');
     await expectTargets(['.prompt .suggestion-item', '.prompt .prompt-cancel-button', '.prompt .search-input-clear-button']);
