@@ -6,6 +6,7 @@
 // failure screen (`mod-error`). So this module only has to keep that element truthful.
 // It uses plain DOM calls and a few inline declarations on purpose: it must work before the global
 // helpers exist and stay readable when the stylesheet itself is what failed to load.
+import { applyUpdate } from './service-worker';
 import { t } from './strings';
 
 export interface SplashFailOptions {
@@ -14,7 +15,11 @@ export interface SplashFailOptions {
    * then keeps asking in the background and reloads by itself when the answer is yes.
    */
   probe?: () => Promise<boolean>;
-  /** Called instead of `location.reload()`; tests pass a stub. */
+  /**
+   * Called instead of the default, which switches to a version that waits and otherwise reloads: a
+   * plain reload stays with the active service worker and starts its cached, failing build again.
+   * Tests pass a stub.
+   */
   reload?: () => void;
 }
 
@@ -118,7 +123,7 @@ export function createSplash(containerEl: HTMLElement, message: string = ''): Sp
     fail(error: unknown, options: SplashFailOptions = {}): void {
       stopRetrying?.();
       const offline = isOffline(error);
-      const reload = options.reload ?? ((): void => doc.defaultView?.location.reload());
+      const reload = options.reload ?? ((): void => void applyUpdate());
       splashEl.textContent = '';
       barEl = null;
       splashEl.className = offline ? 'app-splash mod-error mod-offline' : 'app-splash mod-error';
