@@ -18,6 +18,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     channel: 'chrome',
     trace: 'off',
+    actionTimeout: 8000,
     screenshot: 'off',
   },
   projects: [

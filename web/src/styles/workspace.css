@@ -1180,6 +1180,12 @@ body:not(.show-ribbon) .side-dock-ribbon {
 .workspace-drawer-header-icon {
   flex: 0 0 auto;
 
+  /* Pinned is the resting state of a sidebar on a wide screen; it does not need the accent. */
+  &.mod-pin.is-active {
+    background-color: transparent;
+    color: var(--icon-color);
+  }
+
   &.mod-raised {
     background-color: transparent;
     box-shadow: none;

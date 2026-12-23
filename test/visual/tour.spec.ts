@@ -427,8 +427,9 @@ for (const variant of VARIANTS) {
 
       await tour.step('06-live-preview-caret', async () => {
         // The caret in a line reveals its source; a selection shows the selection colour.
+        await tour.open(NOTE, 'live');
         const line = page.locator('.workspace-leaf.mod-active .cm-content .cm-line', { hasText: 'Plain text with' }).first();
-        await line.scrollIntoViewIfNeeded();
+        await line.scrollIntoViewIfNeeded({ timeout: 5000 });
         await tour.press(line);
         await page.keyboard.press('Shift+ArrowRight');
         await page.keyboard.press('Shift+ArrowRight');
@@ -752,7 +753,8 @@ for (const variant of VARIANTS) {
 
       tour.finish();
       // The tour itself only fails on what makes its evidence worthless.
-      expect(tour.report.shots.length, 'screenshots written').toBeGreaterThan(10);
+      if (!ONLY.length) expect(tour.report.shots.length, 'screenshots written').toBeGreaterThan(40);
+      if (!ONLY.length) expect(tour.report.unreached, 'surfaces the tour could not reach').toEqual([]);
       expect(tour.report.errors, 'page errors and console errors').toEqual([]);
     });
   });
