@@ -55,6 +55,10 @@ export function linesLabel(selection: { fromLine?: number; toLine?: number }): s
   return t('ctx.lines', { from: selection.fromLine, to: selection.toLine });
 }
 
+function selectionKey(selection: SelectionRef): string {
+  return `${selection.path}:${selection.fromLine}:${selection.toLine}:${selection.text.length}`;
+}
+
 export class Composer {
   readonly el: HTMLElement;
   readonly inputEl: HTMLTextAreaElement;
@@ -72,7 +76,8 @@ export class Composer {
   private mentions: NoteRef[] = [];
   /** The user removed the current-note chip for this message. */
   private noteDropped = false;
-  private selectionDropped = false;
+  /** The selection the user removed from this message; a different selection counts again. */
+  private droppedSelection: string | null = null;
   private chipsSignature = '';
   private readonly stopContext: () => void;
 
@@ -137,7 +142,7 @@ export class Composer {
   /** Make sure the next message carries the current note (and the selection when there is one). */
   includeContext(): void {
     this.noteDropped = false;
-    this.selectionDropped = false;
+    this.droppedSelection = null;
     this.renderChips();
   }
 
@@ -194,10 +199,16 @@ export class Composer {
     this.renderChips();
   }
 
+  /** The editor's selection, unless the user took exactly this one out of the message. */
+  private currentSelection(): SelectionRef | null {
+    const selection = this.host.selection();
+    return selection && selectionKey(selection) !== this.droppedSelection ? selection : null;
+  }
+
   /** What would go with a message sent now. */
   context(): TurnContext {
     const note = this.noteDropped ? null : this.host.activeNote();
-    const selection = this.selectionDropped ? null : this.host.selection();
+    const selection = this.currentSelection();
     const context: TurnContext = { localTime: localIsoTime() };
     const zone = timeZone();
     if (zone) context.timeZone = zone;
@@ -213,7 +224,7 @@ export class Composer {
     this.inputEl.value = '';
     this.mentions = [];
     this.noteDropped = false;
-    this.selectionDropped = false;
+    this.droppedSelection = null;
     this.onInput();
     this.renderChips();
   }
@@ -303,8 +314,8 @@ export class Composer {
 
   private renderChips(): void {
     const note = this.host.activeNote();
-    const selection: SelectionRef | null = this.host.selection();
-    const signature = JSON.stringify([note?.path, this.noteDropped, selection?.path, selection?.fromLine, selection?.toLine, this.selectionDropped, this.mentions.map((item) => item.path)]);
+    const selection = this.currentSelection();
+    const signature = JSON.stringify([note?.path, this.noteDropped, selection?.path, selection?.fromLine, selection?.toLine, this.mentions.map((item) => item.path)]);
     if (signature === this.chipsSignature) return;
     this.chipsSignature = signature;
     // Rebuilding the chips must not take the focus away from the input.
@@ -323,10 +334,10 @@ export class Composer {
         this.inputEl.focus();
       });
     }
-    if (selection && !this.selectionDropped) {
+    if (selection) {
       const lines = linesLabel(selection);
       this.chip(lines, 'lucide-text-select', t('composer.chip.selection', { lines }), () => {
-        this.selectionDropped = true;
+        this.droppedSelection = selectionKey(selection);
         this.renderChips();
         this.inputEl.focus();
       });

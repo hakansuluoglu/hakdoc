@@ -1345,6 +1345,29 @@ Composer triggers:
 Preset texts live on the server (`server/agent/prompt.ts`) keyed by `command`,
 so they can be tuned without a client release.
 
+### 10.4 As built
+
+The client is `web/src/core/hakdoc-agent/` (plugin id `hakdoc-agent`, one of HakDoc's own core
+plugins, seams Decision 30). Where it differs from 10.1 to 10.3:
+
+- All code lives in the plugin's folder (not `web/src/agent/`): `store.ts` and `reducer.ts` (state),
+  `panel.ts` with `setup.ts`, `transcript.ts`, `change-card.ts`, `composer.ts` (the pane),
+  `connect.ts`, `external.ts`, `settings-tab.ts` (settings), `quick.ts` (quick actions), `host.ts`
+  (the one seam to the app; tests replace it), `view.ts` and `index.ts`.
+- Notes are mentioned with `[[` (the note picker), not `@`; there are no `/` presets in the
+  composer. The server's presets are reached through commands (`summarize`, `links`, `resume`).
+- No quick action writes into the note while it streams: the text arrives in a dialog, the dialog
+  shows the edit as a diff, and the note changes only on accept (and not at all if the text under
+  the selection changed in the meantime).
+- Undo exists per change as well as per turn; the write mode is switched in the composer, with the
+  sentence that says what auto means; the model is chosen in the settings (a new chat can pick
+  among the configured providers).
+- Without a provider the pane shows three routes: connect an own agent over MCP (the connection
+  details open in place), configure a provider on the server (the server's `setup.options`), or
+  install a community AI plugin. The records of outside agents' writes are listed apart from chats.
+- The pane opens on a chat in which the agent is working right now (started on another device),
+  before the session named by the saved layout.
+
 ## 11. Safety summary
 
 | Risk | Control |

@@ -430,6 +430,18 @@ describe('changes', () => {
     expect(m.button(t('change.undo'))).toBeTruthy();
   });
 
+  it('keeps the keyboard focus on the card when the pressed button goes away', async () => {
+    const { m } = await pendingChange();
+    const approve = m.button(t('change.approve'));
+    approve.focus();
+    approve.click();
+    await m.flush();
+    // The approve button is gone; the focus is still inside the same card, not back on the page.
+    const card = m.$('.hakdoc-agent-change');
+    expect(card.classList.contains('mod-applied')).toBe(true);
+    expect(card.closest('[data-key]')!.contains(document.activeElement)).toBe(true);
+  });
+
   it('approves everything for the rest of the turn', async () => {
     const { m } = await pendingChange();
     m.button(t('change.approve-all')).click();
@@ -743,6 +755,20 @@ describe('context', () => {
     expect(m.$$('.hakdoc-agent-user .hakdoc-agent-chip-label').map((el) => el.textContent)).toEqual(['A', 'lines 12–18']);
   });
 
+  it('leaves a removed selection out, until something else is selected', async () => {
+    const m = mount(configured);
+    await m.flush();
+    m.host.selected = { path: 'Projects/Plan.md', fromLine: 3, toLine: 3, text: 'one line' };
+    m.host.contextChanged();
+    m.button(t('composer.chip.remove', { name: 'line 3' })).click();
+    expect(m.$$('.hakdoc-agent-composer .hakdoc-agent-chip-label').map((el) => el.textContent)).toEqual(['Plan']);
+    m.host.contextChanged();
+    expect(m.$$('.hakdoc-agent-composer .hakdoc-agent-chip-label').map((el) => el.textContent)).toEqual(['Plan']);
+    m.host.selected = { path: 'Projects/Plan.md', fromLine: 5, toLine: 6, text: 'two other lines' };
+    m.host.contextChanged();
+    expect(m.$$('.hakdoc-agent-composer .hakdoc-agent-chip-label').map((el) => el.textContent)).toEqual(['Plan', 'lines 5–6']);
+  });
+
   it('opens the note picker on [[ and sends the chosen note as a mention', async () => {
     const m = mount(configured);
     await m.flush();
@@ -816,6 +842,24 @@ describe('write mode and provider', () => {
     expect(m.api.called('createSession')[0]).toEqual([{ writeMode: 'ask', provider: 'openai' }]);
     // A chat keeps the provider it started with: no choice any more.
     expect(m.$('select.hakdoc-agent-provider').classList.contains('hakdoc-agent-hidden')).toBe(true);
+  });
+
+  it('says so when the configured provider has no model named, and points to the settings', async () => {
+    const m = mount((api) => {
+      api.statusValue = configuredStatus({
+        provider: 'openai',
+        model: '',
+        providers: [
+          { id: 'anthropic', label: 'Claude API', configured: false, model: 'claude-opus-5-6' },
+          { id: 'openai', label: 'OpenAI-compatible', configured: true, model: null, baseUrl: 'http://pi:11434/v1' },
+        ],
+      });
+    });
+    await m.flush();
+    const notice = m.$('.hakdoc-agent-welcome [role="alert"]');
+    expect(notice.textContent).toContain(t('welcome.no-model'));
+    m.button(t('open-settings'), notice).click();
+    expect(m.host.settings).toEqual([{ tab: 'agent' }]);
   });
 
   it('offers no choice with a single provider', async () => {

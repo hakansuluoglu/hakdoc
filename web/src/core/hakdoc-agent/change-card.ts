@@ -89,8 +89,10 @@ export function renderChangeCard(parent: HTMLElement, change: Change, host: Agen
     }
     if (file.op === 'move' && file.fromPath) fileEl.createDiv({ cls: 'hakdoc-agent-change-moved', text: t('change.moved', { from: file.fromPath }), attr: { dir: 'auto' } });
     if (rows.length > 0) {
+      // The path is on the line above: the toggle only says what it opens, in full for a screen reader.
       const label = t('change.diff', { path: file.path });
-      const section = disclosure(fileEl, label, change.status === 'pending' || rows.length <= AUTO_OPEN_ROWS, 'hakdoc-agent-change-diff');
+      const section = disclosure(fileEl, t('change.diff.short'), change.status === 'pending' || rows.length <= AUTO_OPEN_ROWS, 'hakdoc-agent-change-diff');
+      section.summaryEl.setAttribute('aria-label', label);
       renderDiff(section.bodyEl, rows, label);
     } else if (file.op === 'move' && !file.diffTruncated) {
       fileEl.createDiv({ cls: 'hakdoc-agent-change-moved', text: t('change.no-diff') });

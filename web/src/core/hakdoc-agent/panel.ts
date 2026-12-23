@@ -493,6 +493,17 @@ export class AgentPanel extends Component {
     const privacy = providerPrivacy(provider, 'welcome');
     if (el.textContent !== privacy) el.setText(privacy);
     el.toggleClass('hakdoc-agent-hidden', privacy === '');
+    // A provider without a model name (a local server whose model was never named) cannot answer.
+    const missing = !!provider && !provider.model;
+    let notice = this.bodyEl.querySelector<HTMLElement>('.hakdoc-agent-welcome .hakdoc-agent-inline-error');
+    if (missing && !notice) {
+      notice = createDiv({ cls: 'hakdoc-agent-inline-error', attr: { role: 'alert' } });
+      notice.createSpan({ text: t('welcome.no-model') });
+      textButton(notice, t('open-settings'), { icon: 'lucide-settings' }).addEventListener('click', () => this.host.openSettings('agent'));
+      el.before(notice);
+    } else if (!missing && notice) {
+      notice.remove();
+    }
   }
 
   private fillComposer(text: string): void {

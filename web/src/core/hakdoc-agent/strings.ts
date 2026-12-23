@@ -161,6 +161,7 @@ const STRINGS = {
   'welcome.try.note': 'Summarise this note',
   'welcome.try.links': 'Suggest links for this note',
   'welcome.try.daily': 'What did I write this week?',
+  'welcome.no-model': 'The provider on the server has no model named yet. Name one in the agent settings.',
   'welcome.privacy.cloud': 'Notes the agent reads are sent to {provider}.',
   'welcome.privacy.local': 'Notes the agent reads go to your own model at {host} and stay on your machines.',
   'welcome.privacy.openai': 'Notes the agent reads are sent to the provider at {host}.',
@@ -206,6 +207,7 @@ const STRINGS = {
   'change.moved': 'Moved from {from}',
   'change.created': 'New note',
   'change.diff': 'Changes in {path}',
+  'change.diff.short': 'Changes',
   'change.truncated': 'This diff is long and was cut. Open the note to see all of it.',
   'change.no-diff': 'Only the name or place changed.',
   'change.rejected.timeout': 'Nobody answered in time, so it was not applied.',
@@ -247,7 +249,7 @@ const STRINGS = {
   'end.tokens': '{count} tokens',
 
   // Composer
-  'composer.placeholder': 'Ask about your notes, or ask for a change',
+  'composer.placeholder': 'Ask about your notes',
   'composer.placeholder.offline': 'Offline',
   'composer.label': 'Message to the agent',
   'composer.send': 'Send',

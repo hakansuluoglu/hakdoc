@@ -193,9 +193,18 @@ function watch(page: Page): string[] {
   return problems;
 }
 
+/** `HAKDOC_E2E_THEME=light|dark` forces a theme, for looking at the screenshots in both. */
+const forcedTheme = process.env.HAKDOC_E2E_THEME === 'light' || process.env.HAKDOC_E2E_THEME === 'dark' ? process.env.HAKDOC_E2E_THEME : null;
+
 async function ready(page: Page, base: string = ''): Promise<void> {
   await page.goto(`${base}/`);
   await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 20_000 });
+  if (forcedTheme) {
+    await page.evaluate((theme) => {
+      document.body.classList.remove('theme-dark', 'theme-light');
+      document.body.classList.add(`theme-${theme}`);
+    }, forcedTheme);
+  }
 }
 
 const pane = (page: Page) => page.locator('.hakdoc-agent:visible').first();

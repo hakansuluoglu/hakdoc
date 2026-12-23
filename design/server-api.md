@@ -360,6 +360,26 @@ cannot be added there as a remote connector. Claude Desktop's local servers
 programs started over stdio, so that route needs a small stdio-to-HTTP bridge, which HakDoc does
 not ship.
 
+The agent settings in the app show two more ready-to-paste texts next to the Claude Code command
+(`web/src/core/hakdoc-agent/snippets.ts`). Neither has been run against a real client.
+
+Other MCP clients: the two facts every client needs are the address and the `Authorization` header.
+The entry below uses the key names of Claude Code's `.mcp.json`; other clients name them
+differently.
+
+```json
+{ "mcpServers": { "hakdoc": { "type": "http", "url": "https://<your-host>:8443/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+Claude Desktop, through the `mcp-remote` bridge (needs Node.js), in `claude_desktop_config.json`.
+The header goes through an environment variable without a space after the colon, because the
+bridge's documentation says some clients mangle arguments that contain spaces; for a plain-HTTP
+address on a private network the bridge wants `--allow-http` as a further argument.
+
+```json
+{ "mcpServers": { "hakdoc": { "command": "npx", "args": ["mcp-remote", "https://<your-host>:8443/mcp", "--header", "Authorization:${AUTH_HEADER}"], "env": { "AUTH_HEADER": "Bearer <token>" } } } }
+```
+
 ## Configuration (environment)
 
 | Variable | Default | Meaning |

@@ -199,6 +199,10 @@ export class TranscriptView {
 
   sync(state: TranscriptState, ui: TranscriptUi): void {
     this.stick = this.nearBottom();
+    // A button that was just pressed (approve, undo) is redrawn with the part it belongs to: the
+    // keyboard focus must stay on that part instead of falling back to the page.
+    const active = this.el.ownerDocument.activeElement;
+    const focusedKey = active instanceof HTMLElement && this.el.contains(active) ? (active.closest('[data-key]')?.getAttribute('data-key') ?? null) : null;
     const entries = this.entries(state, ui);
     const keep = new Set<string>();
     let previous: Element | null = null;
@@ -225,6 +229,18 @@ export class TranscriptView {
       this.slots.delete(key);
     }
     this.el.setAttribute('aria-busy', String(state.turns.some((turn) => turn.running)));
+    if (focusedKey) {
+      const now = this.el.ownerDocument.activeElement;
+      if (!(now instanceof HTMLElement) || !this.el.contains(now)) {
+        const slot = this.slots.get(focusedKey);
+        const target = slot?.el.querySelector<HTMLElement>('button:not([disabled]), summary, [tabindex="0"]');
+        if (target) target.focus({ preventScroll: true });
+        else if (slot) {
+          slot.el.setAttribute('tabindex', '-1');
+          slot.el.focus({ preventScroll: true });
+        }
+      }
+    }
     if (this.stick) this.scrollToEnd();
   }
 
@@ -381,7 +397,7 @@ export class TranscriptView {
     fill(summary);
     const body = details.createDiv('hakdoc-agent-tool-body');
     body.createDiv({ cls: 'hakdoc-agent-faint', text: `${t('tool.input')}: ${tool.name}` });
-    body.createEl('pre', { cls: 'hakdoc-agent-code', attr: { tabindex: '0' } }).createEl('code', { text: formatInput(tool.input), attr: { dir: 'ltr' } });
+    body.createEl('pre', { cls: 'hakdoc-agent-code', attr: { tabindex: '0', role: 'group', 'aria-label': `${t('tool.input')}: ${tool.name}` } }).createEl('code', { text: formatInput(tool.input), attr: { dir: 'ltr' } });
   }
 
   private buildChange(slot: Slot, change: Change | undefined, ui: TranscriptUi, interactive: boolean): void {
