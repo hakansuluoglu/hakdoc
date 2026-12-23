@@ -250,7 +250,10 @@ class Tour {
       const moved = await scroller.evaluate((el) => {
         const before = el.scrollTop;
         el.scrollBy(0, Math.round(el.clientHeight * 0.86));
-        return el.scrollTop > before + 2;
+        // The editor pads its end so the last line can be scrolled up; a page of that padding shows nothing.
+        const last = el.querySelector('.cm-content')?.lastElementChild ?? el.lastElementChild;
+        const more = !last || last.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 40;
+        return el.scrollTop > before + 2 && more;
       });
       if (!moved) break;
       await this.shot(`${name}-${page}`);
@@ -412,6 +415,7 @@ for (const variant of VARIANTS) {
         });
         tour.report.checks['reading-view-scroll-container'] = scroll;
         if (variant === 'dark') await tour.dom('reading', '.workspace-leaf.mod-active .workspace-leaf-content');
+        if (variant === 'dark') await tour.dom('embeds', '.workspace-leaf.mod-active .markdown-preview-view .internal-embed');
       });
 
       await tour.step('05-live-preview', async () => {

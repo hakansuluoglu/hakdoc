@@ -194,7 +194,9 @@
 .workspace-tab-header {
   position: relative;
   display: flex;
-  flex: 0 1 var(--tab-width);
+  /* A width, not a flex basis: the strip sizes itself from its tabs, and a basis does not count there. */
+  flex: 0 1 auto;
+  width: var(--tab-width);
   min-width: var(--size-4-18);
   max-width: var(--tab-max-width);
   padding: 0 1px var(--size-4-1);

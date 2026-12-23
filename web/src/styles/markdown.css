@@ -1214,6 +1214,11 @@ li.task-list-item[data-task='?'] > p > input.task-list-item-checkbox::after {
   }
 }
 
+/* An embed that opens with a heading already has its title. */
+.markdown-embed:has(> .markdown-embed-content > .markdown-preview-view > :is(h1, h2, h3, h4, h5, h6):first-child) > .markdown-embed-title {
+  display: none;
+}
+
 .markdown-embed-content {
   max-height: var(--embed-max-height);
   overflow: hidden auto;

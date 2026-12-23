@@ -43,16 +43,16 @@ Links: [[Watering plan]], [[Watering plan#Schedule|a heading]], [[Compost log]] 
 ## Lists
 
 - Level one
-  - Level two with **bold** and [[Watering plan]]
-    - Level three
-      - Level four, the deepest item of this list
+\t- Level two with **bold** and [[Watering plan]]
+\t\t- Level three
+\t\t\t- Level four, the deepest item of this list
 - A long item that reads like a definition. The balcony boxes were replanted on Tuesday, and the basil already looks happier than last year.
 
 1. First step
 2. Second step
-   1. Nested first
-   2. Nested second
-      - Bullet inside numbers
+\t1. Nested first
+\t2. Nested second
+\t\t- Bullet inside numbers
 3. Third step
 
 - [ ] To do
@@ -62,7 +62,7 @@ Links: [[Watering plan]], [[Watering plan#Schedule|a heading]], [[Compost log]] 
 - [>] Forwarded
 - [!] Important
 - [?] Question
-  - [ ] Nested open task
+\t- [ ] Nested open task
 
 ## Quotes and callouts
 

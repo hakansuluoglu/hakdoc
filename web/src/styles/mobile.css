@@ -173,7 +173,7 @@
       inset-inline: 0;
       inset-block: calc(var(--view-header-top-offset) * -1) calc(var(--size-4-4) * -1);
       z-index: -1;
-      background: linear-gradient(to bottom, var(--background-primary) 35%, transparent);
+      background: linear-gradient(to bottom, var(--background-primary) 62%, transparent);
       opacity: var(--view-top-fade-opacity);
       pointer-events: none;
     }
