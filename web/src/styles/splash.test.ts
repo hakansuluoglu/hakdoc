@@ -47,6 +47,84 @@ describe('splash markup in index.html', () => {
   });
 });
 
+/** Runs the hand-over script of index.html against a freshly mounted splash, as the browser would. */
+function startPage(stored: string | null): HTMLElement {
+  localStorage.clear();
+  if (stored) localStorage.setItem(THEME_STORAGE_KEY, stored);
+  document.body.className = '';
+  document.documentElement.setAttribute('data-hakdoc-theme', stored ?? 'dark');
+  const splash = mountSplash();
+  const script = /<\/div>\s*<script>([\s\S]*?)<\/script>\s*<script type="module"/.exec(html)?.[1];
+  if (!script) throw new Error('hand-over script not found in index.html');
+  new Function(script)();
+  return splash;
+}
+
+const settle = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('hand-over to the app (inline script of index.html)', () => {
+  it('puts the remembered scheme on body before the app runs', () => {
+    startPage('light');
+    expect(document.body.classList.contains('theme-light')).toBe(true);
+    expect(document.body.classList.contains('theme-dark')).toBe(false);
+    startPage(null);
+    expect(document.body.classList.contains('theme-dark')).toBe(true);
+  });
+
+  it('mirrors the start-up messages and leaves when start-up is done', async () => {
+    const splash = startPage(null);
+    const status = document.body.createDiv({ cls: 'app-splash' });
+    const message = status.createDiv({ cls: 'app-splash-message', text: 'Connecting' });
+    await settle();
+    expect(splash.querySelector('.hakdoc-splash-message')?.textContent).toBe('Connecting');
+    message.setText('Reading the vault');
+    await settle();
+    expect(splash.querySelector('.hakdoc-splash-message')?.textContent).toBe('Reading the vault');
+    document.body.createDiv({ cls: 'app-container' });
+    await settle();
+    expect(splash.isConnected).toBe(true);
+    status.remove();
+    await settle();
+    expect(splash.classList.contains('is-leaving')).toBe(true);
+    await settle(260);
+    expect(splash.isConnected).toBe(false);
+  });
+
+  it('uncovers the failure screen at once', async () => {
+    const splash = startPage(null);
+    const status = document.body.createDiv({ cls: 'app-splash' });
+    await settle();
+    expect(splash.isConnected).toBe(true);
+    status.addClass('mod-error');
+    await settle();
+    expect(splash.isConnected).toBe(false);
+  });
+
+  it('leaves when an app mounts without a status element of its own', async () => {
+    const splash = startPage(null);
+    document.body.createDiv({ cls: 'app-container' });
+    await settle(260);
+    expect(splash.isConnected).toBe(false);
+  });
+
+  it('records the scheme the app applies, also after the splash is gone', async () => {
+    const splash = startPage(null);
+    document.body.createDiv({ cls: 'app-container' });
+    await settle(260);
+    expect(splash.isConnected).toBe(false);
+    document.body.classList.remove('theme-dark');
+    document.body.classList.add('theme-light');
+    await settle();
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(document.documentElement.getAttribute('data-hakdoc-theme')).toBe('light');
+    expect([CHROME_COLORS.light.phone, CHROME_COLORS.light.tablet]).toContain(document.querySelector('meta[name="theme-color"]')?.getAttribute('content'));
+    // Unrelated body classes (plugins add many) change nothing.
+    document.body.classList.add('css-settings-manager');
+    await settle();
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  });
+});
+
 describe('splash helpers', () => {
   beforeEach(() => {
     localStorage.clear();

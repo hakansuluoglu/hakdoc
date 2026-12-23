@@ -1,13 +1,14 @@
 // The splash that web/index.html paints before any script runs, seen from the app's side.
 //
-// Boot owns the timing; this module owns the element. Three calls cover it:
-//   setSplashProgress(0.4, 'Indexing notes')   while a cold start parses the vault
-//   removeSplash()                             once the layout is ready
-//   rememberTheme('dark' | 'light')            whenever the app applies a colour scheme
+// Nothing has to call this module for the splash to work: a script in index.html watches for the
+// status element start-up creates (`.app-splash`, boot.ts), mirrors its messages, leaves when it
+// leaves, and records the colour scheme the app puts on `body` for the next start. These functions
+// are the explicit form of the same three things, for code that wants to drive them directly:
+//   setSplashProgress(0.4, 'Indexing notes')   a progress bar under the mark during a cold start
+//   removeSplash()                             take the splash away now
+//   rememberTheme('dark' | 'light')            record the scheme and recolour the browser chrome
 //
-// `rememberTheme` is what keeps the next start free of a flash: the inline script in index.html
-// reads the stored scheme before first paint. The key is HakDoc's own; the theme setting itself
-// stays in the vault's appearance.json.
+// The storage key is HakDoc's own; the theme setting itself stays in the vault's appearance.json.
 
 export type Scheme = 'dark' | 'light';
 

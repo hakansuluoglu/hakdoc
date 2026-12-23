@@ -18,7 +18,8 @@
       Splash. It is painted from this file alone, before any script or stylesheet of the app arrives,
       so its rules and its colours are inline. The colours are the note surface of each scheme
       (styles/tokens-palette.css); styles/splash.test.ts fails when they drift. The scheme is the one
-      the app last applied on this device (styles/splash.ts: rememberTheme), else the system's.
+      the app last applied on this device (recorded by the script after the splash markup), else the
+      system's.
     -->
     <script>
       (function () {
@@ -136,6 +137,78 @@
       <div class="hakdoc-splash-message"></div>
       <noscript>HakDoc needs JavaScript to run.</noscript>
     </div>
+    <script>
+      /*
+       * Hands the splash over to the app without the app having to know it. Start-up creates its own
+       * status element (`.app-splash`, boot.ts) under this one; its messages are mirrored here, and
+       * this splash leaves when that element does. A failed start turns the status element into the
+       * error screen, which is uncovered at once. The scheme the app applies to `body` is recorded,
+       * so the next start paints in it from the first frame.
+       */
+      (function () {
+        var root = document.documentElement;
+        var body = document.body;
+        var splash = document.getElementById('hakdoc-splash');
+        var line = splash.querySelector('.hakdoc-splash-message');
+        var seen = false;
+        var gone = false;
+        var recorded = root.getAttribute('data-hakdoc-theme');
+        /* Tokens resolve from the first frame; the app keeps exactly one of the two classes afterwards. */
+        body.classList.add(recorded === 'light' ? 'theme-light' : 'theme-dark');
+
+        function leave(now) {
+          if (gone) return;
+          gone = true;
+          if (now) {
+            splash.remove();
+            return;
+          }
+          splash.classList.add('is-leaving');
+          setTimeout(function () {
+            splash.remove();
+          }, 200);
+        }
+
+        function record() {
+          var scheme = body.classList.contains('theme-light') ? 'light' : body.classList.contains('theme-dark') ? 'dark' : null;
+          if (!scheme || scheme === recorded) return;
+          recorded = scheme;
+          try {
+            localStorage.setItem('hakdoc-theme', scheme);
+          } catch (error) {
+            /* Without storage the next start follows the system setting. */
+          }
+          root.setAttribute('data-hakdoc-theme', scheme);
+          var wide = window.matchMedia && matchMedia('(min-width: 600px) and (min-height: 600px)').matches;
+          var colors = { dark: wide ? '#0f1219' : '#171a22', light: wide ? '#f3f1ed' : '#fefdfc' };
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', colors[scheme]);
+        }
+
+        var watcher = new MutationObserver(function () {
+          record();
+          if (gone) return;
+          var status = document.querySelector('.app-splash');
+          if (status) {
+            seen = true;
+            if (status.classList.contains('mod-error')) {
+              leave(true);
+            } else {
+              var message = status.querySelector('.app-splash-message');
+              if (message && line.textContent !== message.textContent) line.textContent = message.textContent;
+            }
+          } else if (seen || document.querySelector('.app-container')) {
+            leave(false);
+          }
+          if (gone) {
+            /* From here on only the scheme matters: one attribute of one element. */
+            watcher.disconnect();
+            watcher.observe(body, { attributes: true, attributeFilter: ['class'] });
+          }
+        });
+        watcher.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true });
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
