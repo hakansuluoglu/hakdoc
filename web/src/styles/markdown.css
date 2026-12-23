@@ -1336,6 +1336,14 @@ li.task-list-item[data-task='?'] > p > input.task-list-item-checkbox::after {
   }
 }
 
+.embed-title {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+  font-weight: var(--font-semibold);
+}
+
 .file-embed-title {
   display: flex;
   align-items: center;

@@ -82,6 +82,12 @@ const answer = 42;
 const COVER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#1c2233"/><rect x="0" y="0" width="84" height="200" fill="#141928"/><rect x="104" y="28" width="150" height="14" rx="4" fill="#e6e8ef"/><rect x="104" y="58" width="190" height="8" rx="4" fill="#8a90a0"/><rect x="104" y="74" width="170" height="8" rx="4" fill="#8a90a0"/><rect x="104" y="90" width="120" height="8" rx="4" fill="#f69431"/></svg>`;
 
 async function stubRegistry(context: BrowserContext): Promise<void> {
+  // The tour never leaves the machine: pictures the browser would fetch from a registry are answered
+  // here, everything else that is not the app's own server is refused.
+  await context.route(
+    (url) => url.hostname !== '127.0.0.1' && url.protocol.startsWith('http'),
+    (route) => (route.request().url().endsWith('/cover.svg') ? route.fulfill({ contentType: 'image/svg+xml', body: COVER }) : route.abort()),
+  );
   await context.route('**/api/request', async (route) => {
     let url = '';
     try {
@@ -355,6 +361,24 @@ for (const variant of VARIANTS) {
       // -- The app ------------------------------------------------------------------------------
       await page.goto('/');
       await tour.ready();
+
+      // The vault holds a community plugin and this browser has never been asked: the question comes first.
+      await tour.step('03-trust-dialog', async () => {
+        await page.waitForSelector('.modal.mod-trust-folder', { timeout: 5000 });
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: path.join(tour.dir, '03-trust-dialog.png'), animations: 'disabled' });
+        tour.report.shots.push('03-trust-dialog.png');
+        if (variant === 'dark') await tour.dom('trust-dialog', '.modal-container');
+        await measure(tour, '03-trust-dialog');
+        await tour.press(page.locator('.modal.mod-trust-folder button.mod-cta'));
+        await page.waitForTimeout(1200);
+      });
+      if (ONLY.length && !ONLY.some((want) => '03-trust-dialog'.includes(want))) {
+        // A narrowed run still needs the answer given, or plugins and themes stay off.
+        const accept = page.locator('.modal.mod-trust-folder button.mod-cta');
+        if (await accept.count()) await accept.first().click();
+        await page.waitForTimeout(800);
+      }
       if (variant === 'minimal') {
         const css = fs.readFileSync(MINIMAL_CSS, 'utf8');
         await tour.app(
@@ -372,10 +396,10 @@ for (const variant of VARIANTS) {
       }
       await tour.reset();
 
-      await tour.step('03-empty-tab', async () => {
-        await tour.shot('03-empty-tab');
+      await tour.step('04-empty-tab', async () => {
+        await tour.shot('04-empty-tab');
         if (variant === 'dark') await tour.dom('shell', '.app-container');
-        await measure(tour, '03-empty-tab');
+        await measure(tour, '04-empty-tab');
       });
 
       await tour.step('04-reading', async () => {
@@ -400,6 +424,7 @@ for (const variant of VARIANTS) {
       await tour.step('06-live-preview-caret', async () => {
         // The caret in a line reveals its source; a selection shows the selection colour.
         const line = page.locator('.workspace-leaf.mod-active .cm-content .cm-line', { hasText: 'Plain text with' }).first();
+        await line.scrollIntoViewIfNeeded();
         await tour.press(line);
         await page.keyboard.press('Shift+ArrowRight');
         await page.keyboard.press('Shift+ArrowRight');
@@ -497,10 +522,14 @@ for (const variant of VARIANTS) {
           await page.waitForTimeout(500);
           await tour.shot('12-drawer-both');
           await measure(tour, '12-drawer-both');
-          await tour.press(page.locator('.workspace-drawer.mod-left .workspace-drawer-tab-select'));
-          await page.waitForTimeout(300);
-          await tour.shot('12-drawer-picker');
-          await tour.press(page.locator('.workspace-drawer.mod-left .workspace-drawer-tab-select'));
+          // The pane picker exists once a drawer holds panes (they arrive with the core plugins).
+          const picker = page.locator('.workspace-drawer.mod-left .workspace-drawer-tab-select');
+          if (await picker.isVisible().catch(() => false)) {
+            await tour.press(picker);
+            await page.waitForTimeout(300);
+            await tour.shot('12-drawer-picker');
+            await tour.press(picker);
+          }
           // Unpinned: the drawer floats over the note with a scrim.
           await tour.press(page.locator('.workspace-drawer.mod-left .workspace-drawer-header-icon.mod-pin'));
           await page.waitForTimeout(500);
@@ -680,30 +709,31 @@ for (const variant of VARIANTS) {
         await measure(tour, '22-theme-browser');
       });
 
-      await tour.step('23-trust-dialog', async () => {
+      await tour.step('23-plugin-settings', async () => {
+        await tour.reset();
+        await tour.app((app) => app.setting.open());
+        await page.waitForSelector('.modal.mod-settings', { timeout: 5000 });
+        await tour.press(page.locator('.modal.mod-settings .vertical-tab-nav-item[data-setting-id="tour-sample"]'));
+        await page.waitForTimeout(500);
+        await tour.pages('23-plugin-settings', '.modal.mod-settings .vertical-tab-content-container', 2);
+        if (variant === 'dark') await tour.dom('plugin-settings', '.modal.mod-settings .vertical-tab-content');
+        await measure(tour, '23-plugin-settings');
+      });
+
+      await tour.step('24-confirm', async () => {
         await tour.reset();
         await tour.app((app) => app.setting.open());
         await tour.app((app) => app.setting.openTabById('community-plugins'));
-        await page.waitForTimeout(400);
-        const enable = page.locator('.modal.mod-settings button.mod-cta, .modal.mod-settings button', { hasText: /Turn on|Enable/ }).first();
-        await tour.press(enable);
-        await page.waitForSelector('.modal.mod-trust-folder', { timeout: 5000 });
-        await tour.shot('23-trust-dialog');
-        if (variant === 'dark') await tour.dom('trust-dialog', '.modal.mod-trust-folder');
-        await measure(tour, '23-trust-dialog');
-      });
-
-      await tour.step('24-confirm-and-prompt', async () => {
-        await tour.reset();
-        await tour.open(PLAN, 'preview');
-        await tour.press(page.locator('.workspace-leaf.mod-active .view-actions .view-action[aria-label="More options"]'));
-        await page.waitForSelector('.menu', { timeout: 4000 });
-        const remove = page.locator('.menu .menu-item', { hasText: /Delete/ }).first();
-        await tour.press(remove);
-        await page.waitForSelector('.modal-container .modal', { timeout: 4000 });
-        await tour.shot('24-confirm-delete');
-        if (variant === 'dark') await tour.dom('confirm', '.modal-container');
-        await measure(tour, '24-confirm-delete');
+        await page.waitForTimeout(500);
+        await tour.shot('24-installed-plugins');
+        if (variant === 'dark') await tour.dom('installed-plugins', '.modal.mod-settings .vertical-tab-content');
+        await tour.press(page.locator('.modal.mod-settings [aria-label*="Uninstall"], .modal.mod-settings [aria-label*="Delete"]'));
+        await page.waitForSelector('.modal-container:last-of-type .modal-button-container', { timeout: 4000 });
+        await page.waitForTimeout(300);
+        await tour.shot('24-confirm');
+        if (variant === 'dark') await tour.dom('confirm', '.modal-container:last-of-type');
+        await measure(tour, '24-confirm');
+        await page.keyboard.press('Escape');
       });
 
       await tour.step('25-navbar-menu', async () => {

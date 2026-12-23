@@ -673,6 +673,16 @@
   }
 }
 
+.drag-ghost-icon {
+  display: flex;
+  flex: 0 0 auto;
+
+  & .svg-icon {
+    width: var(--icon-s);
+    height: var(--icon-s);
+  }
+}
+
 .drag-ghost-self {
   overflow: hidden;
   text-overflow: ellipsis;

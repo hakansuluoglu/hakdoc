@@ -516,6 +516,7 @@
  * --------------------------------------------------------------------------------------------- */
 
 .vertical-tab-content > .setting-item:not(.setting-item-heading),
+.installed-plugins-container > .setting-item,
 .hotkey-list-container > .setting-item {
   padding-inline: var(--setting-items-padding-x);
   border-inline: var(--setting-items-border-width) solid var(--setting-items-border-color);
@@ -524,6 +525,7 @@
 
 .vertical-tab-content > .setting-item:not(.setting-item-heading):not(.setting-item:not(.setting-item-heading) + *),
 .vertical-tab-content > .setting-item:not(.setting-item-heading):first-child,
+.installed-plugins-container > .setting-item:first-child,
 .hotkey-list-container > .setting-item:first-child {
   border-block-start: var(--setting-items-border-width) solid var(--setting-items-border-color);
   border-start-start-radius: var(--setting-items-radius);
@@ -531,6 +533,7 @@
 }
 
 .vertical-tab-content > .setting-item:not(.setting-item-heading):not(:has(+ .setting-item:not(.setting-item-heading))),
+.installed-plugins-container > .setting-item:last-child,
 .hotkey-list-container > .setting-item:last-child {
   margin-block-end: var(--size-4-2);
   border-block-end: var(--setting-items-border-width) solid var(--setting-items-border-color);

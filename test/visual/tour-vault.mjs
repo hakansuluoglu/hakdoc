@@ -163,7 +163,9 @@ graph LR
 
 ![[Watering plan#Schedule]]
 
-![[Attachments/pixel.png|120]]
+An image in a sentence ![[Attachments/roof at dusk.png|96]] and one alone:
+
+![[Attachments/roof at dusk.png]]
 
 ![[missing-photo.png]]
 
@@ -188,7 +190,42 @@ A short plan that other notes link to and embed.
 See [[Roof garden log]] for the readings.
 `;
 
+// A small community plugin of our own, so the tour meets what plugins add: the question asked before
+// the first plugin may run, a ribbon icon, a status bar item and a settings tab built with `Setting`.
+const pluginManifest = JSON.stringify({ id: 'tour-sample', name: 'Garden almanac', version: '1.2.0', minAppVersion: '1.0.0', description: 'Shows the next sowing date in the status bar. A plugin written for the tour.', author: 'HakDoc tour' }, null, 2);
+
+const pluginMain = `const o = require('obsidian');
+class AlmanacTab extends o.PluginSettingTab {
+  display() {
+    const el = this.containerEl;
+    el.empty();
+    new o.Setting(el).setName('Almanac').setHeading();
+    new o.Setting(el).setName('Region').setDesc('Used to pick the sowing calendar.').addDropdown((d) => d.addOption('aegean', 'Aegean coast').addOption('anatolia', 'Central Anatolia').setValue('aegean'));
+    new o.Setting(el).setName('Show in the status bar').setDesc('The next sowing date, next to the word count.').addToggle((t) => t.setValue(true));
+    new o.Setting(el).setName('Note for sowing dates').setDesc('Dates are appended to this note.').addText((t) => t.setPlaceholder('Garden/Seedling calendar').setValue('Garden/Seedling calendar'));
+    new o.Setting(el).setName('Days of notice').addSlider((s) => s.setLimits(1, 14, 1).setValue(5).setDynamicTooltip());
+    new o.Setting(el).setName('Reminders').setHeading();
+    new o.Setting(el).setName('Reminder text').setDesc('One reminder per line.').addTextArea((t) => t.setValue('Sow basil\\nTurn the compost'));
+    new o.Setting(el).setName('Reset the almanac').setDesc('Forgets every recorded date.').addButton((b) => b.setButtonText('Reset').setWarning());
+  }
+}
+module.exports = class Almanac extends o.Plugin {
+  async onload() {
+    this.addRibbonIcon('sprout', 'Garden almanac', () => new o.Notice('Next sowing: basil, in 5 days.'));
+    this.addRibbonIcon('calendar-days', 'Sowing calendar', () => {});
+    const item = this.addStatusBarItem();
+    item.setText('Basil in 5 days');
+    this.addStatusBarItem().setText('412 words');
+    this.addCommand({ id: 'next', name: 'Show the next sowing date', callback: () => new o.Notice('Next sowing: basil, in 5 days.') });
+    this.addSettingTab(new AlmanacTab(this.app, this));
+  }
+};
+`;
+
 const files = {
+  '.obsidian/plugins/tour-sample/manifest.json': pluginManifest,
+  '.obsidian/plugins/tour-sample/main.js': pluginMain,
+  '.obsidian/community-plugins.json': JSON.stringify(['tour-sample']),
   'Garden/Roof garden log.md': everything,
   'Garden/Watering plan.md': wateringPlan,
   'Garden/Seedling calendar.md': '# Seedling calendar\n\n- [ ] Sow basil\n- [x] Sow tomatoes\n',
