@@ -42,7 +42,6 @@ const UNSTYLED: Record<string, string> = {
   'mod-confirmation': 'a confirmation is laid out as any dialog',
   'inline-embed': 'kind of an embed; .markdown-embed carries the look',
   'mod-generic': 'kind of a file embed; .file-embed carries the look',
-  'mod-pin': 'kind of a drawer header button; .clickable-icon carries the look',
   'mod-pinned': 'kind of a tab status icon; .workspace-tab-header-status-icon carries the look',
   'mod-list': 'variant of a settings group that looks like the default',
   'edit-block-button': 'styled as .embed-action',
