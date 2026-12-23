@@ -5,7 +5,7 @@ import { Component, TFile, debounce, getIcon, parseFrontMatterAliases } from '@o
 import { editNoteText, readLiveText } from './kit/active-note';
 import { groupByLine, lineContext } from './kit/context';
 import { inlineToPlain } from './kit/inline';
-import { excludedRanges, findMentions, mentionNames, type Mention } from './kit/mentions';
+import { excludedRanges, findMentions, findMentionsInText, mentionNames, type Mention } from './kit/mentions';
 import { ResultTree, openNoteFromPane, type ResultEntry, type ResultMatch } from './kit/result-tree';
 import { sortByFile, type FileSortOrder } from './kit/sort';
 import { asButton } from './kit/tree';
@@ -35,8 +35,9 @@ interface BacklinkSource {
   getBacklinksForFile(file: O.TFile): { data: Map<string, Reference[]> };
 }
 
-interface SearchApi {
-  search(query: string, options?: { caseSensitive?: boolean; limit?: number }): Promise<{ results: Array<{ path: string }>; truncated: boolean }>;
+interface TermLookupApi {
+  /** Which notes contain which of the terms, from the server's in-memory index (bit i = `terms[i]`). */
+  searchTerms(terms: string[]): Promise<{ files: Array<[path: string, mask: number]>; indexed: number }>;
 }
 
 interface Section {
@@ -47,7 +48,8 @@ interface Section {
 
 /** Most notes looked at for unlinked mentions when the server cannot narrow the candidates down. */
 const SCAN_LIMIT = 1500;
-const CANDIDATE_LIMIT = 200;
+/** Most terms the server's index takes in one question: its answer has one bit per term. */
+const LOOKUP_TERMS = 30;
 
 function matchesQuery(haystack: string, query: string): boolean {
   const text = haystack.toLocaleLowerCase();
@@ -283,22 +285,28 @@ export class BacklinkList extends Component {
 
   // --- Unlinked mentions ----------------------------------------------------------------------------
 
-  private async candidates(names: string[], file: O.TFile): Promise<O.TFile[]> {
+  /**
+   * The notes that may contain one of `names`, as the server's in-memory index answers it (it reads
+   * no file to do so); `null` once another note is shown.
+   */
+  private async candidates(names: string[], file: O.TFile, generation: number): Promise<O.TFile[] | null> {
     const { vault } = this.app;
-    const api = (this.app as O.App & { api?: Partial<SearchApi> }).api;
-    const paths = new Set<string>();
-    let narrowed = typeof api?.search === 'function';
-    if (narrowed) {
+    const api = (this.app as O.App & { api?: Partial<TermLookupApi> }).api;
+    let paths: Set<string> | null = null;
+    if (typeof api?.searchTerms === 'function') {
+      paths = new Set();
       try {
-        for (const name of names) {
-          const { results } = await (api as SearchApi).search(name, { limit: CANDIDATE_LIMIT });
-          for (const result of results) paths.add(result.path);
+        for (let start = 0; start < names.length; start += LOOKUP_TERMS) {
+          const { files } = await (api as TermLookupApi).searchTerms(names.slice(start, start + LOOKUP_TERMS));
+          if (generation !== this.unlinkedGeneration) return null;
+          for (const [path, mask] of files) if (mask !== 0) paths.add(path);
         }
       } catch {
-        narrowed = false;
+        if (generation !== this.unlinkedGeneration) return null;
+        paths = null;
       }
     }
-    const files = narrowed
+    const files = paths
       ? Array.from(paths, (path) => vault.getAbstractFileByPath(path)).filter((item): item is TFile => item instanceof TFile)
       : (vault.getMarkdownFiles().slice(0, SCAN_LIMIT) as TFile[]);
     return files.filter((candidate) => candidate.extension === 'md' && candidate !== file);
@@ -315,7 +323,9 @@ export class BacklinkList extends Component {
     const names = this.namesOf(file);
     const found = new Map<string, Mention[]>();
     try {
-      for (const candidate of await this.candidates(names, file)) {
+      const candidates = await this.candidates(names, file, generation);
+      if (candidates === null) return;
+      for (const candidate of candidates) {
         if (generation !== this.unlinkedGeneration) return;
         const text = await this.app.vault.cachedRead(candidate);
         const mentions = findMentions(text, names, excludedRanges(this.app.metadataCache.getFileCache(candidate)));
@@ -363,7 +373,7 @@ export class BacklinkList extends Component {
     // The open editor's text when there is one: a mention that was just linked there is not saved yet.
     const text = await readLiveText(this.app, source);
     let valid = mentions.filter((mention) => text.slice(mention.from, mention.to) === mention.text);
-    if (valid.length !== mentions.length) valid = findMentions(text, this.namesOf(target));
+    if (valid.length !== mentions.length) valid = findMentionsInText(text, this.namesOf(target));
     return valid.map((mention): ResultMatch => ({
       ...lineContext(text, [[mention.from, mention.to]], { extra }),
       action: { label: STRINGS.linkTooltip, icon: 'lucide-link', run: () => this.linkMention(target, source, mention) },
@@ -376,8 +386,7 @@ export class BacklinkList extends Component {
       // Positions are those of the stored file; an open editor may have moved on.
       let from = mention.from;
       if (text.slice(from, from + mention.text.length) !== mention.text) {
-        const names = [mention.text];
-        const again = findMentions(text, names).sort((a, b) => Math.abs(a.from - mention.from) - Math.abs(b.from - mention.from))[0];
+        const again = findMentionsInText(text, [mention.text]).sort((a, b) => Math.abs(a.from - mention.from) - Math.abs(b.from - mention.from))[0];
         if (!again) return null;
         from = again.from;
       }

@@ -56,8 +56,15 @@ export class FilePropertiesView extends ItemView {
   }
 
   protected async onOpen(): Promise<void> {
-    // A change of mode can swap which text is current; a type change redraws the widgets.
-    this.registerEvent(this.app.workspace.on('layout-change', () => this.editor.synchronize(this.text())));
+    // A change of mode can swap which text is current; a type change redraws the widgets. A tab can
+    // also switch the note to another kind of view (a plugin's board or drawing) without `file-open`.
+    this.registerEvent(
+      this.app.workspace.on('layout-change', () => {
+        const view = this.view();
+        this.setEditable(!!view);
+        this.editor.synchronize(view ? view.getViewData() : '');
+      }),
+    );
     this.follower.start();
   }
 
@@ -75,14 +82,20 @@ export class FilePropertiesView extends ItemView {
     this.updateHeader();
     const view = this.view();
     this.editor.clear();
-    this.editor.containerEl.toggle(!!view);
-    this.emptyEl.toggle(!view);
+    this.setEditable(!!view);
     if (view) this.editor.synchronize(view.getViewData());
+  }
+
+  private setEditable(editable: boolean): void {
+    this.editor.containerEl.toggle(editable);
+    this.emptyEl.toggle(!editable);
   }
 
   private replaceText(from: number, to: number, insert: string): void {
     const file = this.follower.file;
-    if (!file) return;
+    // The editor's offsets refer to the Markdown view's text; without that view they mean nothing
+    // in the stored file.
+    if (!file || !this.view()) return;
     void editNoteText(this.app, file, (text) => text.slice(0, from) + insert + text.slice(to));
   }
 
