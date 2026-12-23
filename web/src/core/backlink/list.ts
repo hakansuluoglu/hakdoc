@@ -5,7 +5,7 @@ import { Component, TFile, debounce, getIcon, parseFrontMatterAliases } from '@o
 import { editNoteText, readLiveText } from './kit/active-note';
 import { groupByLine, lineContext } from './kit/context';
 import { inlineToPlain } from './kit/inline';
-import { excludedRanges, findMentions, mentionNames, type Mention } from './kit/mentions';
+import { excludedRanges, findMentions, findMentionsInText, mentionNames, type Mention } from './kit/mentions';
 import { ResultTree, openNoteFromPane, type ResultEntry, type ResultMatch } from './kit/result-tree';
 import { sortByFile, type FileSortOrder } from './kit/sort';
 import { asButton } from './kit/tree';
@@ -363,7 +363,7 @@ export class BacklinkList extends Component {
     // The open editor's text when there is one: a mention that was just linked there is not saved yet.
     const text = await readLiveText(this.app, source);
     let valid = mentions.filter((mention) => text.slice(mention.from, mention.to) === mention.text);
-    if (valid.length !== mentions.length) valid = findMentions(text, this.namesOf(target));
+    if (valid.length !== mentions.length) valid = findMentionsInText(text, this.namesOf(target));
     return valid.map((mention): ResultMatch => ({
       ...lineContext(text, [[mention.from, mention.to]], { extra }),
       action: { label: STRINGS.linkTooltip, icon: 'lucide-link', run: () => this.linkMention(target, source, mention) },
@@ -376,8 +376,7 @@ export class BacklinkList extends Component {
       // Positions are those of the stored file; an open editor may have moved on.
       let from = mention.from;
       if (text.slice(from, from + mention.text.length) !== mention.text) {
-        const names = [mention.text];
-        const again = findMentions(text, names).sort((a, b) => Math.abs(a.from - mention.from) - Math.abs(b.from - mention.from))[0];
+        const again = findMentionsInText(text, [mention.text]).sort((a, b) => Math.abs(a.from - mention.from) - Math.abs(b.from - mention.from))[0];
         if (!again) return null;
         from = again.from;
       }

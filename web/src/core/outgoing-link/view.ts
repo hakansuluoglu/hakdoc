@@ -5,7 +5,7 @@ import { ItemView, Keymap, TFile, getIcon, getLinkpath, parseFrontMatterAliases,
 import { extractMetadata } from '@shared/markdown/metadata.ts';
 import { NoteFollower, editNoteText, findMarkdownLeaf, readLiveText } from '../backlink/kit/active-note';
 import { lineContext } from '../backlink/kit/context';
-import { excludedRanges, findMentions, type Mention } from '../backlink/kit/mentions';
+import { excludedRanges, findMentions, findMentionsInText, type Mention } from '../backlink/kit/mentions';
 import { ResultTree, openNoteFromPane, type ResultEntry, type ResultMatch } from '../backlink/kit/result-tree';
 import { compareNames } from '../backlink/kit/sort';
 import { asButton, enableTreeKeyboard, refreshTreeTabStop } from '../backlink/kit/tree';
@@ -380,7 +380,7 @@ export class OutgoingLinkView extends ItemView {
     await editNoteText(this.app, file, (text) => {
       let from = mention.from;
       if (text.slice(from, from + mention.text.length) !== mention.text) {
-        const again = findMentions(text, [mention.text]).sort((a, b) => Math.abs(a.from - mention.from) - Math.abs(b.from - mention.from))[0];
+        const again = findMentionsInText(text, [mention.text]).sort((a, b) => Math.abs(a.from - mention.from) - Math.abs(b.from - mention.from))[0];
         if (!again) return null;
         from = again.from;
       }

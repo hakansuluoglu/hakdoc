@@ -1,5 +1,6 @@
 // Unlinked mentions: places where a note's name (or one of its aliases) is written as plain text.
 // DOM-free.
+import { extractMetadata } from '@shared/markdown/metadata.ts';
 
 export interface Mention {
   from: number;
@@ -82,4 +83,12 @@ export function excludedRanges(cache: {
   }
   if (cache.frontmatterPosition) out.push([cache.frontmatterPosition.start.offset, cache.frontmatterPosition.end.offset]);
   return out;
+}
+
+/**
+ * Mentions in a note's text as it is now, for when the index may be behind it (unsaved typing, a
+ * change made elsewhere): its frontmatter, code, math and links are read from the text itself.
+ */
+export function findMentionsInText(text: string, names: string[]): Mention[] {
+  return findMentions(text, names, excludedRanges(extractMetadata(text)));
 }
