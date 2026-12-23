@@ -67,6 +67,8 @@ export function registerLinkDomEvents(container: HTMLElement, info: LinkDomEvent
     if (!link || event.defaultPrevented) return;
 
     if (link.classList.contains('internal-link')) {
+      // An app without a workspace (yet) has nowhere to open a note.
+      if (typeof app.workspace?.openLinkText !== 'function') return;
       event.preventDefault();
       event.stopPropagation();
       void app.workspace.openLinkText(linktextOf(link), sourcePath(), Keymap.isModEvent(event));
@@ -119,7 +121,7 @@ export function registerLinkDomEvents(container: HTMLElement, info: LinkDomEvent
     if (!link || !link.classList.contains('internal-link')) return;
     // Once per entry into the link, not for every element crossed inside it.
     if (event.relatedTarget instanceof Node && link.contains(event.relatedTarget)) return;
-    app.workspace.trigger('hover-link', {
+    app.workspace?.trigger('hover-link', {
       event,
       source: info.source ?? 'preview',
       hoverParent: info.hoverParent,
@@ -151,5 +153,29 @@ export function registerLinkDomEvents(container: HTMLElement, info: LinkDomEvent
     container.removeEventListener('auxclick', activate);
     container.removeEventListener('mouseover', hover);
     container.removeEventListener('dragstart', drag);
+  });
+}
+
+const fallbackInstalled = new WeakSet<object>();
+
+/**
+ * The same behaviour for the whole document, as a last resort: Markdown rendered into a plugin's
+ * own element (a side pane, a modal, a Live Preview widget) has anchors and no handlers, and in a
+ * browser an unhandled internal link would navigate to an address that does not exist. Containers
+ * with handlers of their own stop the event before it gets here; a click a plugin already
+ * prevented is left alone. Links resolve against the active file. Installed once per app.
+ */
+export function registerGlobalLinkFallback(app: O.App, root: HTMLElement = document.body): void {
+  if (fallbackInstalled.has(app)) return;
+  fallbackInstalled.add(app);
+  registerLinkDomEvents(root, {
+    app,
+    sourcePath: () => {
+      try {
+        return app.workspace.getActiveFile()?.path ?? '';
+      } catch {
+        return '';
+      }
+    },
   });
 }

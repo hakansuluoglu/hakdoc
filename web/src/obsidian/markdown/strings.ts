@@ -9,10 +9,7 @@ const STRINGS = {
   'embed.pdf.failed': 'This PDF could not be shown.',
   'embed.pdf.open': 'Open PDF',
   'mermaid.failed': 'This diagram could not be drawn.',
-  'callout.toggle': 'Toggle callout',
   'fold.toggle': 'Toggle fold',
-  'link.open-new-tab': 'Open in new tab',
-  'link.open-to-right': 'Open to the right',
 } as const;
 
 export type StringKey = keyof typeof STRINGS;
