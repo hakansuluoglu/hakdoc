@@ -195,7 +195,7 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
   private cleanCallbacks: Array<() => void>;
   private tagCounts: Record<string, number> | null;
   private frontmatterTagCounts: Record<string, number> | null;
-  private propertyInfos: Record<string, I.VaultPropertyInfo> | null;
+  private propertyScan: Map<string, { name: string; occurrences: number; widget: string | null }> | null;
   private lastProgressAt: number;
   private applySlicer: Slicer;
 
@@ -235,7 +235,7 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
     this.cleanCallbacks = [];
     this.tagCounts = null;
     this.frontmatterTagCounts = null;
-    this.propertyInfos = null;
+    this.propertyScan = null;
     this.lastProgressAt = 0;
     this.applySlicer = new Slicer();
 
@@ -351,28 +351,33 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
   }
 
   getAllPropertyInfos(): Record<string, I.VaultPropertyInfo> {
-    if (this.propertyInfos) return this.propertyInfos;
-    const seen = new Map<string, { name: string; occurrences: number; widget: string | null }>();
-    this.eachFrontmatter((frontmatter) => {
-      for (const name of Object.keys(frontmatter)) {
-        const key = name.toLowerCase();
-        const inferred = inferPropertyWidget(frontmatter[name]);
-        const info = seen.get(key);
-        if (info) {
-          info.occurrences += 1;
-          info.widget = mergeInferredWidgets(info.widget, inferred);
-        } else {
-          seen.set(key, { name, occurrences: 1, widget: inferred });
+    // The scan over the vault is kept until a note changes; assignments are looked up each time,
+    // because they change without the cache hearing of it.
+    let seen = this.propertyScan;
+    if (!seen) {
+      seen = new Map();
+      const scan = seen;
+      this.eachFrontmatter((frontmatter) => {
+        for (const name of Object.keys(frontmatter)) {
+          const key = name.toLowerCase();
+          const inferred = inferPropertyWidget(frontmatter[name]);
+          const info = scan.get(key);
+          if (info) {
+            info.occurrences += 1;
+            info.widget = mergeInferredWidgets(info.widget, inferred);
+          } else {
+            scan.set(key, { name, occurrences: 1, widget: inferred });
+          }
         }
-      }
-    });
+      });
+      this.propertyScan = seen;
+    }
     const types = this.app.metadataTypeManager as I.MetadataTypeManager | undefined;
     const out: Record<string, I.VaultPropertyInfo> = {};
     for (const [key, info] of seen) {
       const widget = types?.getAssignedWidget?.(info.name) ?? info.widget ?? 'text';
       setOwn(out, key, { name: info.name, widget, occurrences: info.occurrences });
     }
-    this.propertyInfos = out;
     return out;
   }
 
@@ -1108,7 +1113,7 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
   private invalidateDerived(): void {
     this.tagCounts = null;
     this.frontmatterTagCounts = null;
-    this.propertyInfos = null;
+    this.propertyScan = null;
   }
 
   private fileAt(path: string): O.TFile | null {

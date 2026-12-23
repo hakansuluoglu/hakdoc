@@ -150,7 +150,7 @@ export class FakeVault extends Events {
   /** Adds a file and fires `create`, parents first. */
   add(path: string, text: string = '', mtime?: number): O.TFile {
     const parent = this.folder(parentOf(path));
-    const file = { stat: this.stat(text, mtime), parent, vault: this } as FakeFile;
+    const file: FakeFile = { path: '', name: '', basename: '', extension: '', stat: this.stat(text, mtime), parent, vault: this };
     setNames(file, path);
     parent.children.push(file);
     this.fileMap[path] = file;
