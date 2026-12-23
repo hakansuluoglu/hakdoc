@@ -75,17 +75,17 @@ and nothing else.
 |---|---|---|---|---|
 | `app.vault.adapter.basePath` | vault/ | plugin/ (`loadData`/`saveData`, `loadCSS`, manifests), vault/; plugins: Templater, Kanban | PS §2 | no |
 | `app.vault.adapter.fs` | vault/ | plugin/ (`loadData`/`saveData`, `loadCSS`, manifests), vault/; plugins: Templater | PS §2 | no |
-| `app.vault.adapter.queuedWrites()` | vault/ | plugin/ (shell status, settings) | seams.md Decision 26 | no |
-| `app.vault.adapter.retryFailed()` | vault/ | plugin/ (shell status, settings) | seams.md Decision 26 | no |
-| `app.vault.adapter.discardQueued()` | vault/ | plugin/ (shell status, settings) | seams.md Decision 26 | no |
+| `app.vault.adapter.queuedWrites()` | vault/ | plugin/ (shell status, settings) | seams.md vault contract | no |
+| `app.vault.adapter.retryFailed()` | vault/ | plugin/ (shell status, settings) | seams.md vault contract | no |
+| `app.vault.adapter.discardQueued()` | vault/ | plugin/ (shell status, settings) | seams.md vault contract | no |
 | `app.vault.adapter` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Dataview, Templater, Kanban, Copilot | PL §7.4 | yes — Dataview, Templater, Kanban, Copilot read `vault.adapter` |
 | `app.vault.on` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
 | `app.vault.config` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Kanban | PL §6.10, ED §3.6 | no |
 | `app.vault.fileMap` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
 | `app.vault.isOnline` | vault/ | plugin/ (shell status), editor/ | ARCH data flow | no |
 | `app.vault.pendingWrites` | vault/ | plugin/ (shell status), editor/ | ARCH data flow | no |
-| `app.vault.failedWrites` | vault/ | plugin/ (shell status) | seams.md Decision 26 | no |
-| `app.vault.recentConflicts` | vault/ | plugin/ (shell status), vault/ (`FileManager` notices) | seams.md Decision 26 | no |
+| `app.vault.failedWrites` | vault/ | plugin/ (shell status) | seams.md vault contract | no |
+| `app.vault.recentConflicts` | vault/ | plugin/ (shell status), vault/ (`FileManager` notices) | seams.md vault contract | no |
 | `app.vault.modify()` | vault/ | editor/ (save with `ifMtime`, conflict choice); plugins: Voice, Templater, Kanban, Copilot | ARCH data flow | no |
 | `app.vault.modifyBinary()` | vault/ | editor/, core plugins; plugins: Voice, Copilot | ARCH data flow | no |
 | `app.vault.getConfig()` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Kanban | PL §6.10, ED §3.6 | no |
@@ -902,6 +902,41 @@ the host; the host's own signal is `css-change`.
 | `hakdoc:write-failed` | `(info: { path: string, code: string, message: string })` | vault/, when the server refuses a queued write for good | **no** (HakDoc's own) |
 | `closed`, `unreadable`, `external-watch` | not observed | — | **no** (name only, PL §6.10) |
 
+#### Vault write and sync contract
+
+What the events above and `app.vault.adapter` promise to the other owners. It lives here, next to
+the vault's events, rather than among the numbered decisions.
+
+- **Writes carry the version they are based on.** `vault.modify`, `modifyBinary`, `process`, `create`
+  and the settings save send `ifMtime` (server-api.md); nothing replaces a version this client has
+  not seen. `modify` takes the base from its `ifMtime` option (`VaultWriteOptions`) and otherwise
+  from `file.stat.mtime` at the moment the write runs, so a caller that holds text across a remote
+  `modify` event (an editor with unsaved changes) passes the `stat.mtime` it loaded the text at and
+  takes `file.stat.mtime` as its new base after each save. A refusal is settled silently only when
+  nothing can be lost (the server already holds that content, or still holds the base content with
+  another time); otherwise the call rejects with a `VaultConflict` (`code === 'ECONFLICT'`, also an
+  `ApiError`) after `file.stat` was moved to the server's version and `modify` fired. "Keep mine"
+  is writing again, "take theirs" is reading. `process` re-runs its callback on the newer text
+  instead. `adapter.write` without `ifMtime` stays unconditional, as plugins expect of it.
+- **Offline writes are queued, never merged blindly.** A write the server cannot receive — no
+  connection, no answer within the deadline (15 s plus time for the size), or a 5xx — resolves
+  normally: it is stored per path in memory and IndexedDB (`<appId>-hakdoc-writes`, shared by the
+  tabs of the origin), the tree and every read show it, and it is sent when the server answers
+  again, against the version it was first based on. If that version is gone the queued content is
+  written next to the file as `<name> (conflict <date> <time>).<ext>`, the file keeps the server's
+  version, and the vault fires `hakdoc:conflict`; a file deleted on the server in the meantime is
+  written back. Queued writes without a base (`adapter.write` of plugin data) replace what is there
+  when they are sent. Folder operations, renames and deletions are not queued: offline they reject
+  with `code: 'EOFFLINE'`. `vault.isOnline`, `pendingWrites`, `failedWrites`, `recentConflicts`,
+  `adapter.queuedWrites()` and the `hakdoc:sync` event expose the state.
+- **The event `origin` is not used.** The server attributes changes by path and a ten-second
+  window, so foreign changes carry this client's id too. The vault instead applies every reported
+  state idempotently (same size and modification time: nothing to do), holds reports about a path
+  while its own operation on that path is in flight, and recognises late echoes of its own
+  superseded writes by their stat. A deletion and a creation with equal size and modification time
+  that arrive within 500 ms, in either order, become one `rename` of the same `TFile`; a remote
+  folder rename is reported as a `rename` per file plus `create` / `delete` for the folders.
+
 ### 4.3 Metadata cache (`MetadataCacheEventMap`)
 
 | Event | Arguments | Fired by | Public? |
@@ -1057,33 +1092,6 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     configurable core plugins only. Here the manager assigns `{}` to every instance at
     `loadPlugin(def)` and replaces it with the parsed data file before `onload`; a superset of the
     observation, chosen so that one owner (the manager) writes the field.
-
-25. **Writes carry the version they are based on.** `vault.modify`, `modifyBinary`, `process`, `create`
-    and the settings save send `ifMtime` (server-api.md); nothing replaces a version this client has
-    not seen. `modify` takes the base from its `ifMtime` option (`VaultWriteOptions`) and otherwise
-    from `file.stat.mtime` at the moment the write runs, so a caller that holds text across a remote
-    `modify` event (an editor with unsaved changes) passes the `stat.mtime` it loaded the text at.
-    A refusal is settled silently only when nothing can be lost (the server already holds that
-    content, or still holds the base content with another time); otherwise the call rejects with a
-    `VaultConflict` (`code === 'ECONFLICT'`, also an `ApiError`) after `file.stat` was moved to the
-    server's version and `modify` fired. "Keep mine" is writing again, "take theirs" is reading.
-    `process` re-runs its callback on the newer text instead. `adapter.write` without `ifMtime` stays
-    unconditional, as plugins expect of it.
-26. **Offline writes are queued, never merged blindly.** A write the server cannot receive (`EOFFLINE`)
-    resolves normally: it is stored per path in memory and IndexedDB (`<appId>-hakdoc-writes`), the
-    tree and every read show it, and it is sent when the server answers again, against the version it
-    was first based on. If that version is gone the queued content is written next to the file as
-    `<name> (conflict <date> <time>).<ext>`, the file keeps the server's version, and the vault fires
-    `hakdoc:conflict`; a file deleted on the server in the meantime is written back. Folder
-    operations, renames and deletions are not queued: offline they reject with `code: 'EOFFLINE'`.
-    `vault.isOnline`, `vault.pendingWrites` and the `hakdoc:sync` event expose the state.
-27. **The event `origin` is not used.** The server attributes changes by path and a ten-second
-    window, so foreign changes carry this client's id too. The vault instead applies every reported
-    state idempotently (same size and modification time: nothing to do), holds reports about a path
-    while its own operation on that path is in flight, and recognises late echoes of its own
-    superseded writes by their stat. A deletion and a creation with equal size and modification time
-    that arrive within 500 ms, in either order, become one `rename` of the same `TFile`; a remote
-    folder rename is reported as a `rename` per file plus `create` / `delete` for the folders.
 
 ## 7. Open requests
 
