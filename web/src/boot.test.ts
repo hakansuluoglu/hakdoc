@@ -74,7 +74,7 @@ describe('boot (architecture "Start-up sequence", seams §2.1 phases 1-2)', () =
     expect(api.calls).toEqual([
       'health',
       'tree',
-      'readMany:.obsidian/app.json,.obsidian/appearance.json,.obsidian/core-plugins.json,.obsidian/community-plugins.json,.obsidian/hotkeys.json,.obsidian/types.json,.obsidian/workspace.json',
+      'readMany:.obsidian/app.json,.obsidian/appearance.json,.obsidian/core-plugins.json,.obsidian/community-plugins.json,.obsidian/hotkeys.json,.obsidian/types.json,.obsidian/workspace-mobile.json,.obsidian/workspace.json',
     ]);
     expect(app.appId).toBe('feedfacefeedface');
     expect(app.vault.getName()).toBe('Test vault');
