@@ -1,4 +1,4 @@
-import type { ChangeFile } from '../../../shared/agent/protocol.ts';
+import type { Change, ChangeFile } from '../../../shared/agent/protocol.ts';
 import type { VaultFs } from '../../vault/vault-fs.ts';
 import { sha256, type PlannedFile } from '../changes.ts';
 import { ToolFailure } from '../errors.ts';
@@ -105,4 +105,24 @@ export function baseNameWithoutExtension(vaultPath: string): string {
 export function changeSummary(verb: string, vaultPath: string, files: ChangeFile[]): string {
   const file = files.find((candidate) => candidate.path === vaultPath && candidate.op !== 'move') ?? files[0];
   return `${verb} ${vaultPath} (+${file?.added ?? 0} −${file?.removed ?? 0})`;
+}
+
+/**
+ * Bring a reader's memory of what it last saw up to date after its own change was applied: after a
+ * write it knows the file's new state, and after a move its knowledge moves along. Notes whose
+ * links a move rewrote are left as they were, because the reader has not seen their new text.
+ */
+export function rememberWrites(readHashes: Map<string, string>, tool: string, change: Change): void {
+  for (const file of change.files) {
+    if (file.op === 'move' && file.fromPath !== undefined) {
+      for (const [known, hash] of [...readHashes]) {
+        if (known === file.fromPath || known.startsWith(file.fromPath + '/')) {
+          readHashes.delete(known);
+          readHashes.set(file.path + known.slice(file.fromPath.length), hash);
+        }
+      }
+    } else if (tool !== 'move_path' && file.newHash !== null) {
+      readHashes.set(file.path, file.newHash);
+    }
+  }
 }

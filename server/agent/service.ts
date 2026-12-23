@@ -20,6 +20,7 @@ import { AnthropicBackend, type ModelBackend } from './backend.ts';
 import { ChangeStore, sha256, type ApplyOutcome } from './changes.ts';
 import { AgentConfig, type AgentRuntimeOptions } from './config.ts';
 import { AgentError, ToolFailure } from './errors.ts';
+import { ExternalAccess } from './external.ts';
 import { runTurn, type ToolCall, type ToolCallResult } from './loop.ts';
 import {
   buildContextBlock,
@@ -32,7 +33,7 @@ import {
   undoNote,
 } from './prompt.ts';
 import { LiveSession, SessionStore, turnsFromEvents } from './sessions.ts';
-import { STALE_MESSAGE, type ToolChange, type ToolContext } from './tools/common.ts';
+import { rememberWrites, STALE_MESSAGE, type ToolChange, type ToolContext } from './tools/common.ts';
 import { AgentPaths } from './tools/paths.ts';
 import { AGENT_TOOLS, isToolName, TOOLS_VERSION, validateCall } from './tools/registry.ts';
 import { VaultIndex } from './vault-index.ts';
@@ -116,7 +117,7 @@ function invalid(error: z.ZodError): AgentError {
 }
 
 /** Long strings in a tool input are left out of the event log; the diff carries the content. */
-function redactInput(value: unknown): unknown {
+export function redactInput(value: unknown): unknown {
   if (typeof value === 'string') return value.length > OMIT_INPUT_STRINGS_OVER ? { $omitted: value.length } : value;
   if (Array.isArray(value)) return value.map(redactInput);
   if (typeof value === 'object' && value !== null) {
@@ -147,6 +148,8 @@ export class AgentService {
   readonly changes: ChangeStore;
   readonly index: VaultIndex;
   readonly paths: AgentPaths;
+  /** The vault for outside agents (the MCP endpoint): same tools and rules, no model loop. */
+  readonly external: ExternalAccess;
   /** Resolves when storage is set up and interrupted turns have been closed. */
   readonly ready: Promise<void>;
   private readonly vault: VaultFs;
@@ -165,6 +168,15 @@ export class AgentService {
     // Read straight from the stored settings: this runs for every path a tool looks at.
     this.paths = new AgentPaths(options.vault, () => this.config.storedSettings.excludedFolders);
     this.changes = new ChangeStore(this.config.agentDir, options.vault, options.watcher, this.index);
+    this.external = new ExternalAccess({
+      config: this.config,
+      store: this.store,
+      changes: this.changes,
+      vault: options.vault,
+      paths: this.paths,
+      index: this.index,
+      redactInput,
+    });
     this.ready = this.init();
   }
 
@@ -280,6 +292,9 @@ export class AgentService {
     const parsed = sessionOptionsSchema.safeParse(raw ?? {});
     if (!parsed.success) throw invalid(parsed.error);
     if (this.store.isRunning(id)) throw new AgentError('EAGENT_BUSY', 'a turn is running in this session');
+    if (meta.kind === 'external' && (parsed.data.model !== undefined || parsed.data.effort !== undefined || parsed.data.writeMode !== undefined)) {
+      throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes; only its title can be changed');
+    }
     const session = await this.store.load(id);
     const changed: { title?: string; model?: string; effort?: SessionDetail['effort']; writeMode?: SessionDetail['writeMode'] } = {};
     const { title, model, effort, writeMode } = parsed.data;
@@ -322,6 +337,9 @@ export class AgentService {
     const settings = this.requireUsable();
     this.requireStorage();
     const meta = this.store.meta(sessionId);
+    if (meta.kind === 'external') {
+      throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes, not a chat; start a new chat instead');
+    }
     if (meta.toolsVersion !== TOOLS_VERSION) {
       throw new AgentError('EAGENT_ARCHIVED', 'this chat was created with an older tool set; continue in a new chat');
     }
@@ -745,25 +763,8 @@ export class AgentService {
       changeId: change.id,
       files: change.files.map((file) => ({ op: file.op, path: file.path, ...(file.fromPath === undefined ? {} : { fromPath: file.fromPath }) })),
     });
-    this.rememberWrites(session, call.name, change);
+    rememberWrites(session.readHashes, call.name, change);
     return { content: JSON.stringify(plan.result(change.id)), isError: false, summary: change.summary, changeId: change.id };
-  }
-
-  /** After a write the model knows the file's new state; after a move its knowledge moves along. */
-  private rememberWrites(session: LiveSession, tool: string, change: Change): void {
-    for (const file of change.files) {
-      if (file.op === 'move' && file.fromPath !== undefined) {
-        for (const [known, hash] of [...session.readHashes]) {
-          if (known === file.fromPath || known.startsWith(file.fromPath + '/')) {
-            session.readHashes.delete(known);
-            session.readHashes.set(file.path + known.slice(file.fromPath.length), hash);
-          }
-        }
-      } else if (tool !== 'move_path' && file.newHash !== null) {
-        // Notes whose links a move rewrote are left as they were: the model has not seen their new text.
-        session.readHashes.set(file.path, file.newHash);
-      }
-    }
   }
 
   private awaitDecision(change: Change, session: LiveSession, timeoutMs: number, signal: AbortSignal): Promise<Decision> {
@@ -826,7 +827,8 @@ export class AgentService {
     const sessionId = this.store.sessionOfTurn(turnId);
     if (!sessionId) throw new AgentError('ENOENT', 'no such turn');
     const session = await this.store.load(sessionId);
-    return this.withMaintenance(session, async () => {
+    // Undo and an outside agent's writes share one lock: both rewrite files and snapshot manifests.
+    return this.external.exclusive(() => this.withMaintenance(session, async () => {
       // Only the latest turn that still has file operations can be undone; an older one would need a merge.
       let latest: TurnRecord | undefined;
       for (const turn of [...session.meta.turns].reverse()) {
@@ -847,11 +849,12 @@ export class AgentService {
           if (contents?.change.status === 'applied') await this.changes.setStatus(changeId, 'undone');
         }
       }
-      if (result.restored.length > 0) session.meta.pendingUndo.push({ kind: 'turn', paths: result.restored });
+      // The note for the model's next message; an external session has no next message.
+      if (result.restored.length > 0 && session.meta.kind !== 'external') session.meta.pendingUndo.push({ kind: 'turn', paths: result.restored });
       this.store.emit(session, turnId, { type: 'turn.undone', restored: result.restored, conflicts: result.conflicts });
       await this.store.saveMeta(session);
       return { restored: result.restored, conflicts: result.conflicts };
-    });
+    }));
   }
 
   /** Revert one applied change (an addition to design/agent.md section 9, which has per-turn undo only). */
@@ -861,9 +864,9 @@ export class AgentService {
     if (!contents) throw new AgentError('ENOENT', 'no such change');
     if (contents.change.status !== 'applied') throw new AgentError('EINVAL', 'only an applied change can be undone');
     const session = await this.store.load(contents.change.sessionId);
-    return this.withMaintenance(session, async () => {
+    return this.external.exclusive(() => this.withMaintenance(session, async () => {
       const result = await this.changes.undoChange(id, force, `agent:${contents.change.turnId}`);
-      if (result.restored.length > 0) session.meta.pendingUndo.push({ kind: 'changes', paths: result.restored });
+      if (result.restored.length > 0 && session.meta.kind !== 'external') session.meta.pendingUndo.push({ kind: 'changes', paths: result.restored });
       const turn = session.turn(contents.change.turnId);
       if (turn) turn.undoable = await this.changes.hasSnapshot(turn.id).catch(() => false);
       this.store.emit(session, contents.change.turnId, {
@@ -874,6 +877,6 @@ export class AgentService {
       });
       await this.store.saveMeta(session);
       return { restored: result.restored, conflicts: result.conflicts };
-    });
+    }));
   }
 }

@@ -6,6 +6,7 @@ import type {
   AgentEventBody,
   Effort,
   FinishReason,
+  ProviderId,
   SessionDetail,
   SessionSummary,
   TurnRecord,
@@ -45,6 +46,13 @@ export interface SessionMeta {
   lastContextTokens: number;
   /** Undos since the last turn, to tell the model about in the next user message. */
   pendingUndo: Array<{ kind: 'turn' | 'changes'; paths: string[] }>;
+  /** `external`: the record of an outside agent's writes over MCP; never has a model turn. */
+  kind?: 'external';
+  /** External sessions: the outside agent's name, and the local day the session collects. */
+  client?: string;
+  day?: string;
+  /** The provider the session was created for. Absent on older sessions: Claude. */
+  provider?: ProviderId;
 }
 
 interface OpenBlock {
@@ -271,7 +279,10 @@ export class SessionStore {
       updatedAt: meta.updatedAt,
       model: meta.model,
       running: this.isRunning(meta.id),
-      archived: meta.toolsVersion !== toolsVersion,
+      // An external session has no conversation to continue, so "archived" does not apply to it.
+      archived: meta.kind !== 'external' && meta.toolsVersion !== toolsVersion,
+      ...(meta.kind === 'external' ? { kind: 'external' as const, ...(meta.client ? { client: meta.client } : {}) } : {}),
+      ...(meta.provider ? { provider: meta.provider } : {}),
     };
   }
 
@@ -285,6 +296,11 @@ export class SessionStore {
     };
   }
 
+  /** Every session record, in no particular order. */
+  allMetas(): SessionMeta[] {
+    return [...this.metas.values()];
+  }
+
   /** Newest first. */
   list(toolsVersion: number): SessionSummary[] {
     return [...this.metas.values()]
@@ -294,7 +310,10 @@ export class SessionStore {
 
   // ------------------------------------------------------------- lifecycle
 
-  async create(init: Pick<SessionMeta, 'model' | 'effort' | 'writeMode' | 'toolsVersion' | 'system' | 'tools'>): Promise<LiveSession> {
+  async create(
+    init: Pick<SessionMeta, 'model' | 'effort' | 'writeMode' | 'toolsVersion' | 'system' | 'tools'> &
+      Partial<Pick<SessionMeta, 'title' | 'titleSet' | 'kind' | 'client' | 'day' | 'provider'>>,
+  ): Promise<LiveSession> {
     const now = Date.now();
     const meta: SessionMeta = {
       id: 's_' + randomBytes(9).toString('base64url'),

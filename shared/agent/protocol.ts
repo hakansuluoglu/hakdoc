@@ -6,6 +6,8 @@
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type WriteMode = 'ask' | 'auto';
 
+export type ProviderId = 'anthropic' | 'openai';
+
 export type FinishReason =
   | 'end_turn'
   | 'cancelled'
@@ -91,6 +93,16 @@ export interface SessionSummary {
   running: boolean;
   /** Created with an older tool set: readable, cannot continue. */
   archived: boolean;
+  /**
+   * `external`: not a chat but the record of what an outside agent changed through the MCP
+   * endpoint. It has turns, changes, diffs and undo like any session, and cannot be continued.
+   * Absent means an ordinary chat with the built-in agent.
+   */
+  kind?: 'agent' | 'external';
+  /** For an external session: the name the outside agent gave for itself. */
+  client?: string;
+  /** Which model provider the session talks to. Absent on sessions from before there was a choice (Claude). */
+  provider?: ProviderId;
 }
 
 export interface SessionDetail extends SessionSummary {
@@ -114,6 +126,8 @@ export interface TurnRecord {
   undone?: boolean;
   /** Its snapshots and change records were removed by retention. */
   pruned?: boolean;
+  /** Bytes its change records and snapshots take on disk (kept for external sessions, which are capped by size). */
+  snapshotBytes?: number;
 }
 
 export type ChangeStatus = 'pending' | 'applied' | 'rejected' | 'stale' | 'failed' | 'undone';
@@ -156,6 +170,25 @@ export interface Change {
 export interface ChangeContents {
   change: Change;
   files: Array<{ path: string; before: string | null; after: string | null }>;
+}
+
+/** `GET /api/agent/mcp`: what the owner needs to connect an agent of their own over MCP. */
+export interface McpInfo {
+  /** False when the endpoint is switched off on the server (`HAKDOC_MCP=off`). */
+  enabled: boolean;
+  /**
+   * The endpoint's address as far as the server can tell from the request. Behind a reverse proxy
+   * the port may be missing: a page should prefer its own `location.origin + path`.
+   */
+  url: string;
+  /** The endpoint's path on this server (`/mcp`). */
+  path: string;
+  /** The bearer token a client must send. Empty when the endpoint is off. */
+  token: string;
+  /** False: the endpoint is read-only (`HAKDOC_MCP_WRITES=off`). */
+  writes: boolean;
+  /** `env`: fixed by `HAKDOC_MCP_TOKEN` and cannot be rotated from here. `file`: minted and kept by the server. */
+  tokenSource: 'env' | 'file';
 }
 
 export interface TurnContext {
@@ -232,6 +265,8 @@ export type AgentEvent =
       context: LoggedTurnContext;
       model: string;
       writeMode: WriteMode;
+      /** Present when the "turn" is one write an outside agent made through the MCP endpoint. */
+      external?: { client: string };
     })
   | (TurnEventBase & { type: 'block.start'; blockId: string; kind: 'text' | 'thinking' })
   | (TurnEventBase & { type: 'block.delta'; blockId: string; text: string; full?: true })

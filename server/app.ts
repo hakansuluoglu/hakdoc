@@ -12,6 +12,7 @@ import { requestProxyRoutes } from './http/request-proxy.ts';
 import { vaultAppId } from './http/identity.ts';
 import { SecretStore, secretRoutes } from './http/secrets.ts';
 import { createAgent, type AgentHandle } from './agent/index.ts';
+import { createMcp, MCP_PATH } from './mcp/index.ts';
 
 export interface HakdocServer {
   config: ServerConfig;
@@ -48,8 +49,20 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
   api.use('/fs', fsRoutes(vault, watcher));
   api.use('/request', requestProxyRoutes({ allowHosts: config.proxyAllowHosts }));
   const agent = createAgent({ dataDir: config.dataDir, vault, watcher, agent: config.agent });
+  const mcp = createMcp({
+    mcp: config.mcp ?? { enabled: true, writes: true },
+    dataDir: config.dataDir,
+    version: config.version,
+    allowedHosts: config.allowedHosts ?? [],
+    agent: agent.service,
+  });
+  api.use('/agent/mcp', mcp.info);
   api.use('/agent', agent.router);
   app.use('/api', api);
+  // The MCP endpoint for the owner's own agents. Outside `/api` (an MCP client cannot send the API's
+  // client header) and before the web client's catch-all route; it has its own guards and token.
+  app.all(MCP_PATH, mcp.handler);
+  app.use(/^\/\.well-known\/(oauth-|openid-configuration)/, mcp.wellKnown);
   // Mounted after `api` so routers added later still come before the 404 and error handlers.
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: { code: 'ENOENT', message: 'unknown API route' } });
@@ -98,6 +111,7 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
     },
     async close() {
       // First: open event streams would keep `server.close` waiting for ever.
+      await mcp.close().catch(() => undefined);
       await agent.close();
       events.close();
       await watcher.stop();
