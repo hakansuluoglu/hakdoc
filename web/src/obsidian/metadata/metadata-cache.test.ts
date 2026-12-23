@@ -473,3 +473,44 @@ describe('link graph against a from-scratch computation', () => {
     }
   });
 });
+
+describe('reading through the batch route', () => {
+  it('reads singly what the batch answer leaves out, and tells a missing file from an unreadable one', async () => {
+    const { cache, vault, fake } = createCache({ readMany: true });
+    for (let i = 0; i < 6; i++) vault.add(`${i}.md`, `# Note ${i}`);
+    const inner = fake.api!.readMany;
+    // The server's route answers `null` for what it will not read (over its budget, not a file).
+    fake.api!.readMany = async (paths) => {
+      const out = await inner(paths);
+      out['2.md'] = null;
+      delete out['4.md'];
+      return out;
+    };
+    await cache.initialize();
+    expect(vault.reads.sort()).toEqual(['2.md', '4.md']);
+    expect(cache.getCachedFiles().sort()).toEqual(['0.md', '1.md', '2.md', '3.md', '4.md', '5.md']);
+    expect(cache.getCache('2.md')?.headings?.[0]?.heading).toBe('Note 2');
+  });
+
+  it('gives the parser the same text as a single read: no byte-order mark', async () => {
+    const { cache, vault, fake } = createCache({ readMany: true });
+    for (let i = 0; i < 5; i++) vault.add(`${i}.md`, `---\nk: ${i}\n---\n# H`);
+    const inner = fake.api!.readMany;
+    fake.api!.readMany = async (paths) => {
+      const out = await inner(paths);
+      for (const path of Object.keys(out)) if (out[path]) out[path]!.data = '﻿' + out[path]!.data;
+      return out;
+    };
+    const seen: string[] = [];
+    cache.on('changed', (_file, data) => seen.push(data));
+    await cache.initialize();
+    expect(seen.every((text) => text.startsWith('---'))).toBe(true);
+    expect(cache.getCache('3.md')?.frontmatter).toEqual({ k: 3 });
+    expect(cache.getCache('3.md')?.frontmatterPosition?.start.offset).toBe(0);
+    // Re-indexed through the single-file path later: the same record, hence the same positions.
+    const before = cache.getCache('3.md');
+    vault.change('3.md', '---\nk: 3\n---\n# H');
+    await settled(cache);
+    expect(cache.getCache('3.md')).toBe(before);
+  });
+});

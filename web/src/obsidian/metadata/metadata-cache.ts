@@ -469,8 +469,13 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
       const stale: O.TFile[] = [];
       for (const file of files) {
         const path = file.path;
-        // Deleted since the snapshot, or already handled by a vault event.
-        if (!this.linkResolver.has(path) || own(this.fileCache, path)) continue;
+        // Deleted since the snapshot: its record, if any, is swept below.
+        if (!this.linkResolver.has(path)) continue;
+        // Already indexed by a vault event that arrived meanwhile: its record is the fresh one.
+        if (own(this.fileCache, path)) {
+          persisted.files.delete(path);
+          continue;
+        }
         if (file.extension !== 'md') {
           setOwn(this.fileCache, path, { mtime: file.stat.mtime, size: file.stat.size, hash: '' });
         } else {
@@ -871,18 +876,33 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
   /** Texts of a batch, in order: a result, `null` for a file that no longer exists, or the error. */
   private async readBatch(tasks: Task[]): Promise<Array<ReadResult | null | Error>> {
     const readMany = this.app.api?.readMany;
+    let many: Record<string, ReadResult | null> | null = null;
     if (tasks.length >= READ_MANY_MIN && typeof readMany === 'function') {
       try {
-        const paths = tasks.map((task) => task.file.path);
-        const files = await withTimeout(readMany.call(this.app.api, paths), READ_TIMEOUT_MS);
-        return paths.map((path) => own(files, path) ?? null);
+        many = await withTimeout(
+          readMany.call(
+            this.app.api,
+            tasks.map((task) => task.file.path),
+          ),
+          READ_TIMEOUT_MS,
+        );
       } catch {
-        // Fall through: one by one, so one bad path does not cost the whole batch.
+        // One by one instead, so one bad path does not cost the whole batch.
       }
     }
     return Promise.all(
       tasks.map(async (task): Promise<ReadResult | null | Error> => {
         const file = task.file;
+        const batched = many ? own(many, file.path) : undefined;
+        if (batched) {
+          // The batch route hands the file's text over as it is on disk; the single-file route
+          // decodes it the way `TextDecoder` does, without a byte-order mark. Positions must refer
+          // to the text `vault.cachedRead` returns, so both are made the same here.
+          const data = batched.data.charCodeAt(0) === 0xfeff ? batched.data.slice(1) : batched.data;
+          return { data, mtime: batched.mtime, size: batched.size };
+        }
+        // Not in the batch answer: the route also leaves out what it would not read (not a file,
+        // over its size budget). The single read tells a missing file from the rest.
         try {
           const data = await withTimeout(this.vault.cachedRead(file), READ_TIMEOUT_MS);
           return { data, mtime: file.stat.mtime, size: file.stat.size };

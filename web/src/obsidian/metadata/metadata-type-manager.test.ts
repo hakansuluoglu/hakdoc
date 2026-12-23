@@ -194,6 +194,31 @@ describe('MetadataTypeManager', () => {
     expect(types.getPropertyInfo('mine')).toBeUndefined();
   });
 
+  it('keeps a change made while its own write is coming back, and one made while someone else writes', async () => {
+    const { types, vault } = create();
+    await types.load();
+    types.setType('first', 'number');
+    // Saved at 500 ms; the echo of that write schedules a re-read at about 1000 ms.
+    await wait(700);
+    expect(JSON.parse(vault.hidden.get(TYPES)!).types.first).toBe('number');
+    types.setType('second', 'date');
+    await wait(450);
+    // The re-read ran in between and must not have dropped what is not saved yet.
+    expect(types.getAssignedWidget('second')).toBe('date');
+    await wait(400);
+    expect(JSON.parse(vault.hidden.get(TYPES)!).types).toMatchObject({ first: 'number', second: 'date' });
+
+    // Someone else writes while a local change is still waiting to be saved.
+    types.setType('mine', 'checkbox');
+    types.unsetType('first');
+    vault.hidden.set(TYPES, JSON.stringify({ types: { aliases: 'aliases', cssclasses: 'multitext', tags: 'tags', first: 'number', second: 'date', theirs: 'text' } }, null, 2));
+    types['requestSave'].cancel();
+    await types['reload']();
+    expect(types.assignedWidgets).toEqual({ aliases: 'aliases', cssclasses: 'multitext', tags: 'tags', second: 'date', theirs: 'text', mine: 'checkbox' });
+    await types.save();
+    expect(JSON.parse(vault.hidden.get(TYPES)!).types).toEqual({ aliases: 'aliases', cssclasses: 'multitext', tags: 'tags', second: 'date', theirs: 'text', mine: 'checkbox' });
+  });
+
   it('validate tells a fitting value from a mismatch', () => {
     const { types } = create();
     const w = types.registeredTypeWidgets;

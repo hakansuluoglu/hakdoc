@@ -38,6 +38,8 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
   private assignedNames: Map<string, string>;
   /** Text of `types.json` as last read or written here, to tell an own write from a foreign one. */
   private lastText: string | null;
+  /** Changes made here that are not in the file yet: lower-cased key → name and widget (`null` = unset). */
+  private unsaved: Map<string, { name: string; type: string | null }>;
   private loaded: boolean;
   private requestSave: O.Debouncer<[], void>;
   private requestReload: O.Debouncer<[], void>;
@@ -51,6 +53,7 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
     this.registeredTypeWidgets = createBuiltinWidgets();
     this.assignedNames = new Map();
     this.lastText = null;
+    this.unsaved = new Map();
     this.loaded = false;
     this.requestSave = debounce(() => void this.save(), SAVE_DELAY_MS, true);
     this.requestReload = debounce(() => void this.reload(), RELOAD_DELAY_MS, true);
@@ -65,7 +68,7 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
 
   /** Reads `types.json`; a vault without one gets the three built-in assignments. Never rejects. */
   async load(): Promise<void> {
-    await this.read();
+    await this.read(true);
     if (this.loaded) return;
     this.loaded = true;
     const vault = this.app.vault;
@@ -88,13 +91,19 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
     return vault.getConfigFile ? vault.getConfigFile('types') : `${vault.configDir}/types.json`;
   }
 
-  private async read(): Promise<boolean> {
+  /** Takes over what the file says. Returns whether the assignments changed. */
+  private async read(initial: boolean): Promise<boolean> {
     let data: unknown = null;
     try {
       data = await this.app.vault.readConfigJson('types');
     } catch (error) {
       console.warn('[metadata] could not read types.json', error);
     }
+    // The file in the form it is always written in, so an own write is recognised when it comes back.
+    const text = data === null || data === undefined ? null : JSON.stringify(data, null, 2);
+    if (!initial && text === this.lastText) return false;
+    this.lastText = text;
+
     const types: Record<string, string> = {};
     const stored = data && typeof data === 'object' ? (data as { types?: unknown }).types : null;
     if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
@@ -105,13 +114,22 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
     }
     const before = JSON.stringify(this.assignedWidgets);
     this.assign({ ...BUILTIN_TYPES, ...types });
-    this.lastText = data === null ? null : this.serialise();
+    // What was changed here and not written yet stays on top of what someone else wrote.
+    for (const [key, change] of this.unsaved) {
+      const existing = this.assignedNames.get(key);
+      if (existing !== undefined) delete this.assignedWidgets[existing];
+      this.assignedNames.delete(key);
+      if (change.type !== null) {
+        setOwn(this.assignedWidgets, change.name, change.type);
+        this.assignedNames.set(key, change.name);
+      }
+    }
     this.refreshProperties(false);
     return before !== JSON.stringify(this.assignedWidgets);
   }
 
   private async reload(): Promise<void> {
-    if (await this.read()) this.trigger('changed');
+    if (await this.read(false)) this.trigger('changed');
   }
 
   /** Replaces all assignments. A reserved key keeps its widget whatever the file says. */
@@ -192,6 +210,7 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
     if (stored !== undefined) delete this.assignedWidgets[stored];
     setOwn(this.assignedWidgets, name, type);
     this.assignedNames.set(key, name);
+    this.unsaved.set(key, { name, type });
     this.refreshProperties(false);
     this.requestSave();
     this.trigger('changed', name);
@@ -204,6 +223,7 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
     if (stored === undefined || this.reservedWidget(key) !== null) return;
     delete this.assignedWidgets[stored];
     this.assignedNames.delete(key);
+    this.unsaved.set(key, { name: stored, type: null });
     this.refreshProperties(false);
     this.requestSave();
     this.trigger('changed', name);
@@ -217,11 +237,23 @@ export class MetadataTypeManager extends Events implements I.MetadataTypeManager
   async save(): Promise<void> {
     this.requestSave.cancel();
     const text = this.serialise();
-    if (text === this.lastText) return;
+    const written = new Map(this.unsaved);
+    const settle = (): void => {
+      // Only what this write carried is settled; a change made while it was under way is not.
+      for (const [key, change] of written) if (this.unsaved.get(key) === change) this.unsaved.delete(key);
+    };
+    if (text === this.lastText) {
+      settle();
+      return;
+    }
+    const previous = this.lastText;
+    // Set before the write: the change event for it can arrive before the write call returns.
+    this.lastText = text;
     try {
-      await this.app.vault.writeConfigJson('types', { types: this.assignedWidgets });
-      this.lastText = text;
+      await this.app.vault.writeConfigJson('types', JSON.parse(text));
+      settle();
     } catch (error) {
+      if (this.lastText === text) this.lastText = previous;
       console.warn('[metadata] could not write types.json', error);
     }
   }
