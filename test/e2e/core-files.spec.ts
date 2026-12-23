@@ -28,6 +28,9 @@ async function boot(page: Page, testInfo: TestInfo): Promise<void> {
     const app = (window as any).app;
     app.vault.setConfig('alwaysUpdateLinks', true);
     app.vault.setConfig('promptDelete', true);
+    // An earlier test may have left another pane of the drawer on show.
+    const leaf = app.workspace.getLeavesOfType('file-explorer')[0];
+    leaf?.parent?.selectTab?.(leaf);
   });
   if (isPhone(testInfo)) await openDrawer(page);
   await expect(page.locator('.nav-files-container')).toBeVisible();
@@ -134,9 +137,7 @@ test.describe('file explorer', () => {
     await expect(row(page, 'Markdown Tour.md')).not.toHaveClass(/is-active/);
 
     // The fold state survives a reload (kept per vault on this device).
-    await page.reload();
-    await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 30_000 });
-    if (isPhone(testInfo)) await openDrawer(page);
+    await boot(page, testInfo);
     await expect(row(page, 'Attachments/pixel.png')).toBeVisible();
     await row(page, 'Attachments').click();
     await expect(row(page, 'Attachments/pixel.png')).toHaveCount(0);
@@ -157,6 +158,13 @@ test.describe('file explorer', () => {
     const height = (await row(page, 'Welcome.md').boundingBox())!.height;
     expect(height).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 24);
     await expect(page.locator('.nav-files-container')).toHaveAttribute('role', 'tree');
+    await expect(page.getByRole('tree', { name: 'Files of the vault' })).toBeVisible();
+    // The tree shows the keyboard on a row; the pane itself carries neither a ring nor a tooltip.
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('file-explorer:open'));
+    await expect(page.locator('.nav-files-container')).toBeFocused();
+    expect(await page.locator('.nav-files-container').evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+    await page.waitForTimeout(900);
+    await expect(page.locator('.tooltip')).toHaveCount(0);
     await expect(row(page, 'Welcome.md')).toHaveAttribute('role', 'treeitem');
   });
 
@@ -289,6 +297,8 @@ test.describe('file explorer', () => {
     await openRowMenu(page, testInfo, row(page, 'Welcome.md'));
     await menuItem(page, 'Make a copy').click();
     await expect(row(page, 'Welcome 1.md')).toBeVisible();
+    // The copy is read for the index; it is removed once that is done.
+    await page.waitForFunction(() => !!(window as any).app.metadataCache.getCache('Welcome 1.md'));
     await page.evaluate(async () => {
       const app = (window as any).app;
       await app.vault.delete(app.vault.getAbstractFileByPath('Welcome 1.md'));
@@ -326,8 +336,11 @@ test.describe('file explorer', () => {
       .toBe(false);
     await page.reload();
     await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 30_000 });
+    // It is the first tab again; the pane that was on show stays on show until the user asks for the files.
     await expect.poll(() => page.evaluate(() => (window as any).app.workspace.leftSplit.children[0]?.view.getViewType())).toBe('file-explorer');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('file-explorer:open'));
     await expect(row(page, 'Welcome.md')).toBeVisible();
+    await expect(page.locator('.nav-files-container')).toBeFocused();
   });
 });
 
@@ -588,6 +601,255 @@ test.describe('file explorer with a mouse and a keyboard', () => {
         .poll(async () => ((await (await request.get('/api/fs/tree')).json()) as { entries: unknown[] }).entries.length, { timeout: 90_000, intervals: [1000] })
         .toBeLessThan(1000);
     }
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('bookmarks', () => {
+  const bookmarkRow = (page: Page, dataPath: string): Locator => page.locator(`.workspace-leaf-content[data-type="bookmarks"] .tree-item[data-path="${dataPath}"] > .tree-item-self`);
+
+  const showBookmarks = async (page: Page): Promise<void> => {
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('bookmarks:open'));
+    await expect(page.locator('.workspace-leaf-content[data-type="bookmarks"] .view-content')).toBeVisible();
+    await page.waitForTimeout(350);
+  };
+
+  const showFiles = async (page: Page): Promise<void> => {
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('file-explorer:open'));
+    await expect(page.locator('.nav-files-container')).toBeVisible();
+    await page.waitForTimeout(350);
+  };
+
+  /** The list as the pane's plugin holds it, as titles; groups as `[title, members]`. */
+  const outline = (page: Page): Promise<unknown[]> =>
+    page.evaluate(() => {
+      const items = (window as any).app.internalPlugins.plugins.bookmarks.instance.items;
+      const name = (item: any): string => item.title ?? item.path ?? item.query ?? item.url ?? item.type;
+      const walk = (list: any[]): unknown[] => list.map((item) => (item.type === 'group' ? [name(item), walk(item.items)] : name(item) + (item.subpath ?? '')));
+      return walk(items);
+    });
+
+  const reset = async (page: Page, items: unknown[]): Promise<void> => {
+    await page.evaluate(async (list) => {
+      const instance = (window as any).app.internalPlugins.plugins.bookmarks.instance;
+      instance.items.splice(0, instance.items.length, ...(list as any[]));
+      instance.changed();
+    }, items);
+  };
+
+  test('bookmarks a note from the file tree, opens it from the pane and keeps bookmarks.json in the reference shape', async ({ page, request }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await reset(page, []);
+    await showBookmarks(page);
+    await expect(page.locator('.bookmarks-pane-empty')).toBeVisible();
+    await expect(page.locator('.bookmarks-pane-empty')).toContainText('No bookmarks yet');
+
+    await showFiles(page);
+    await openRowMenu(page, testInfo, row(page, 'Welcome.md'));
+    await menuItem(page, /^Bookmark$/).click();
+    await expect(page.locator('.notice').filter({ hasText: 'Bookmarked' })).toBeVisible();
+    await openRowMenu(page, testInfo, row(page, 'Projects'));
+    await menuItem(page, /^Bookmark$/).click();
+    // The same menu now offers the way back.
+    await openRowMenu(page, testInfo, row(page, 'Welcome.md'));
+    await expect(menuItem(page, 'Remove bookmark')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu')).toHaveCount(0);
+
+    const stored = async (): Promise<any> => JSON.parse(await (await request.get(`/api/fs/file?path=${encodeURIComponent('.obsidian/bookmarks.json')}`)).text());
+    await expect.poll(async () => (await stored()).items.map((item: any) => `${item.type}:${item.path}`)).toEqual(['file:Welcome.md', 'folder:Projects']);
+    const file = await stored();
+    expect(Object.keys(file)).toEqual(['items']);
+    expect(Object.keys(file.items[0]).sort()).toEqual(['ctime', 'path', 'type']);
+    expect(typeof file.items[0].ctime).toBe('number');
+    // Other plugins read the list on the instance (Dataview does).
+    expect(await page.evaluate(() => (window as any).app.internalPlugins.getPluginById('bookmarks').instance.items.map((item: any) => item.path))).toEqual(['Welcome.md', 'Projects']);
+
+    await showBookmarks(page);
+    await expect(bookmarkRow(page, 'Welcome.md')).toBeVisible();
+    await expect(bookmarkRow(page, 'Welcome.md')).toHaveText('Welcome');
+    const height = (await bookmarkRow(page, 'Welcome.md').boundingBox())!.height;
+    expect(height).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 24);
+    await page.evaluate(() => (window as any).app.workspace.getLeaf(false).setViewState({ type: 'empty' }));
+    await bookmarkRow(page, 'Welcome.md').click();
+    await expect.poll(() => activeFile(page)).toBe('Welcome.md');
+    if (isPhone(testInfo)) await showBookmarks(page);
+    await expect(bookmarkRow(page, 'Welcome.md')).toHaveClass(/is-active/);
+    await expect(page.locator('.workspace-leaf-content[data-type="bookmarks"] .nav-action-button').first()).toHaveAttribute('aria-label', 'Remove the bookmark of the active tab');
+
+    // A folder bookmark shows the folder in the file tree.
+    await bookmarkRow(page, 'Projects').click();
+    await expect(row(page, 'Projects')).toBeVisible();
+    await expect(row(page, 'Projects')).toHaveClass(/is-selected/);
+
+    // Renaming the note keeps its bookmark pointing at it.
+    await page.evaluate(async () => {
+      const app = (window as any).app;
+      await app.vault.create('Bookmarked note.md', 'x');
+      app.internalPlugins.plugins.bookmarks.instance.toggleFile(app.vault.getAbstractFileByPath('Bookmarked note.md'));
+      await app.fileManager.renameFile(app.vault.getAbstractFileByPath('Bookmarked note.md'), 'Projects/Bookmarked and moved.md');
+    });
+    await expect.poll(async () => (await stored()).items.map((item: any) => item.path)).toEqual(['Welcome.md', 'Projects', 'Projects/Bookmarked and moved.md']);
+    await page.evaluate(async () => {
+      const app = (window as any).app;
+      await app.vault.delete(app.vault.getAbstractFileByPath('Projects/Bookmarked and moved.md'));
+    });
+    await showBookmarks(page);
+    // The file is gone: the bookmark stays, marked as pointing nowhere.
+    await expect(bookmarkRow(page, 'Projects/Bookmarked and moved.md')).toHaveClass(/is-unresolved/);
+    await reset(page, []);
+    expect(problems).toEqual([]);
+  });
+
+  test('bookmarks the heading under the cursor and jumps to it', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await reset(page, []);
+    const note = `Headings ${testInfo.project.name}.md`;
+    await createFile(page, note, `# Top\n\nintro\n\n${'filler\n\n'.repeat(60)}## Far below\n\ntext ^anchor\n`);
+    await page.waitForFunction((p) => (window as any).app.metadataCache.getCache(p)?.headings?.length === 2, note);
+    await page.evaluate(async (p) => {
+      const app = (window as any).app;
+      await app.workspace.openLinkText(p, '', false, { state: { mode: 'source' } });
+      const view = app.workspace.activeLeaf.view;
+      const line = view.editor.lastLine() - 3;
+      view.editor.setCursor({ line, ch: 0 });
+      app.commands.executeCommandById('bookmarks:bookmark-current-heading');
+    }, note);
+    await expect.poll(() => outline(page)).toEqual([`${note}#Far below`]);
+    await page.evaluate(async () => {
+      const app = (window as any).app;
+      app.workspace.activeLeaf.view.editor.setCursor({ line: 0, ch: 0 });
+    });
+    await showBookmarks(page);
+    const heading = bookmarkRow(page, `${note}#Far below`);
+    await expect(heading).toHaveText(`Headings ${testInfo.project.name} > Far below`);
+    await heading.click();
+    await expect.poll(() => page.evaluate(() => (window as any).app.workspace.getMostRecentLeaf().view.editor?.getCursor().line ?? -1)).toBeGreaterThan(100);
+    await reset(page, []);
+    expect(problems).toEqual([]);
+  });
+
+  test('arranges bookmarks with the row menu: titles, groups, order, removal', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await reset(page, [
+      { type: 'file', ctime: 1, path: 'Welcome.md' },
+      { type: 'file', ctime: 2, path: 'Markdown Tour.md' },
+      { type: 'search', ctime: 3, query: 'tag:#idea' },
+    ]);
+    await showBookmarks(page);
+    await page.locator('.workspace-leaf-content[data-type="bookmarks"] .nav-action-button[aria-label="New bookmark group"]').click();
+    const promptInput = page.locator('.modal .modal-prompt-input');
+    await expect(promptInput).toBeFocused();
+    await promptInput.fill('Reading list');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => outline(page)).toEqual(['Welcome.md', 'Markdown Tour.md', 'tag:#idea', ['Reading list', []]]);
+
+    await openRowMenu(page, testInfo, bookmarkRow(page, 'Markdown Tour.md'));
+    await menuItem(page, 'Move to group').click();
+    await expect(page.locator('.prompt')).toBeVisible();
+    await page.locator('.prompt .suggestion-item', { hasText: 'Reading list' }).click();
+    await expect.poll(() => outline(page)).toEqual(['Welcome.md', 'tag:#idea', ['Reading list', ['Markdown Tour.md']]]);
+    await expect(bookmarkRow(page, 'Markdown Tour.md')).toBeVisible();
+
+    await openRowMenu(page, testInfo, bookmarkRow(page, 'Welcome.md'));
+    await menuItem(page, 'Move down').click();
+    await expect.poll(() => outline(page)).toEqual(['tag:#idea', 'Welcome.md', ['Reading list', ['Markdown Tour.md']]]);
+
+    await openRowMenu(page, testInfo, bookmarkRow(page, 'Welcome.md'));
+    await menuItem(page, 'Edit title').click();
+    await expect(promptInput).toBeFocused();
+    await promptInput.fill('Start here');
+    await page.keyboard.press('Enter');
+    await expect(bookmarkRow(page, 'Welcome.md')).toHaveText('Start here');
+
+    // Folding a group hides its members and survives a redraw.
+    await bookmarkRow(page, 'Reading list').click();
+    await expect(bookmarkRow(page, 'Markdown Tour.md')).toHaveCount(0);
+    await bookmarkRow(page, 'Reading list').click();
+    await expect(bookmarkRow(page, 'Markdown Tour.md')).toBeVisible();
+
+    await openRowMenu(page, testInfo, bookmarkRow(page, 'tag:#idea'));
+    await menuItem(page, /^Remove$/).click();
+    await expect.poll(() => outline(page)).toEqual(['Start here', ['Reading list', ['Markdown Tour.md']]]);
+    // A group with members asks before it goes.
+    await openRowMenu(page, testInfo, bookmarkRow(page, 'Reading list'));
+    await menuItem(page, 'Remove group').click();
+    await expect(page.locator('.modal-container.mod-confirmation')).toContainText('Reading list');
+    await page.locator('.modal-container.mod-confirmation button.mod-warning').click();
+    await expect.poll(() => outline(page)).toEqual(['Start here']);
+    await reset(page, []);
+    expect(problems).toEqual([]);
+  });
+
+  test('reorders and groups by dragging: the row lands where the line showed', async ({ page }, testInfo) => {
+    test.skip(isPhone(testInfo), 'dragging needs a mouse; the phone arranges through the row menu');
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await reset(page, [
+      { type: 'file', ctime: 1, path: 'Welcome.md' },
+      { type: 'file', ctime: 2, path: 'Markdown Tour.md' },
+      { type: 'search', ctime: 3, query: 'tag:#idea' },
+      { type: 'group', ctime: 4, title: 'Shelf', items: [{ type: 'url', ctime: 5, url: 'https://example.com', title: 'Example' }] },
+    ]);
+    await showBookmarks(page);
+    const indicator = page.locator('.bookmarks-drop-indicator');
+    const drag = async (from: Locator, to: Locator, fraction: number, check?: () => Promise<void>): Promise<void> => {
+      const a = (await from.boundingBox())!;
+      const b = (await to.boundingBox())!;
+      await page.mouse.move(a.x + 50, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + 60, a.y + a.height / 2 + 3, { steps: 3 });
+      await page.mouse.move(b.x + 60, b.y + b.height * fraction, { steps: 5 });
+      await page.mouse.move(b.x + 62, b.y + b.height * fraction, { steps: 2 });
+      if (check) await check();
+      await page.mouse.up();
+    };
+
+    // To below the search row: a line at that row's lower edge, and that is where it lands.
+    const search = bookmarkRow(page, 'tag:#idea');
+    await drag(bookmarkRow(page, 'Welcome.md'), search, 0.8, async () => {
+      await expect(indicator).toBeVisible();
+      const line = (await indicator.boundingBox())!;
+      const target = (await search.boundingBox())!;
+      expect(Math.abs(line.y + line.height / 2 - (target.y + target.height))).toBeLessThan(3);
+    });
+    await expect.poll(() => outline(page)).toEqual(['Markdown Tour.md', 'tag:#idea', 'Welcome.md', ['Shelf', ['Example']]]);
+    await expect(indicator).toHaveCount(0);
+
+    // Onto the group: the group lights up (no line) and takes the row as its first member.
+    await drag(bookmarkRow(page, 'Markdown Tour.md'), bookmarkRow(page, 'Shelf'), 0.5, async () => {
+      await expect(bookmarkRow(page, 'Shelf')).toHaveClass(/is-being-dragged-over/);
+      await expect(indicator).toHaveCount(0);
+    });
+    await expect.poll(() => outline(page)).toEqual(['tag:#idea', 'Welcome.md', ['Shelf', ['Markdown Tour.md', 'Example']]]);
+
+    // Out of the group, above the first row.
+    await drag(bookmarkRow(page, 'Example'), bookmarkRow(page, 'tag:#idea'), 0.2, async () => {
+      await expect(indicator).toBeVisible();
+    });
+    await expect.poll(() => outline(page)).toEqual(['Example', 'tag:#idea', 'Welcome.md', ['Shelf', ['Markdown Tour.md']]]);
+
+    // A group cannot be dropped into itself: no line, no highlight, nothing moves.
+    await drag(bookmarkRow(page, 'Shelf'), bookmarkRow(page, 'Markdown Tour.md'), 0.8, async () => {
+      await expect(indicator).toHaveCount(0);
+    });
+    expect(await outline(page)).toEqual(['Example', 'tag:#idea', 'Welcome.md', ['Shelf', ['Markdown Tour.md']]]);
+    await expect(page.locator('body')).not.toHaveClass(/is-grabbing/);
+
+    // The keyboard does the same: Alt+arrows move the row that has the focus.
+    await bookmarkRow(page, 'Example').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect.poll(() => outline(page)).toEqual(['tag:#idea', 'Example', 'Welcome.md', ['Shelf', ['Markdown Tour.md']]]);
+    await expect(bookmarkRow(page, 'Example')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(bookmarkRow(page, 'Welcome.md')).toBeFocused();
+    await page.keyboard.press('Delete');
+    await expect.poll(() => outline(page)).toEqual(['tag:#idea', 'Example', ['Shelf', ['Markdown Tour.md']]]);
+    await expect(bookmarkRow(page, 'Shelf')).toBeFocused();
+    await reset(page, []);
     expect(problems).toEqual([]);
   });
 });

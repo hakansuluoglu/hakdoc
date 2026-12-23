@@ -17,6 +17,7 @@ import { MoveModal } from './move-modal';
 import { InlineRename } from './rename';
 import { DEFAULT_SORT_ORDER, comparator, dependsOnTime, isSortOrder, type SortOrder } from './sort';
 import { t } from './strings';
+import { LongPress } from './touch';
 
 export const FILE_EXPLORER_VIEW_TYPE = 'file-explorer';
 
@@ -29,8 +30,8 @@ const OVERSCAN_ROWS = 12;
 /** Used until a real row has been measured, and where nothing has a size (a hidden pane, unit tests). */
 const FALLBACK_ROW_PX = 28;
 const FALLBACK_VIEWPORT_PX = 1400;
-const LONG_PRESS_MS = 500;
-const LONG_PRESS_SLOP_PX = 10;
+
+let labelCount = 0;
 
 /** What the view needs from the plugin that owns it. */
 export interface ExplorerOwner {
@@ -60,6 +61,8 @@ export class FileExplorerView extends View implements DndHost {
   /** Rows by vault path, for plugins. Items are made on first use; the keys are every shown path. */
   fileItems: Record<string, ExplorerItem>;
   layout: TreeLayout = new TreeLayout();
+  /** The page preview opened from a row, if any (the view is the popover's parent). */
+  hoverPopover: O.HoverPopover | null = null;
 
   private items = new Map<O.TAbstractFile, ExplorerItem>();
   private sorted = new Map<O.TFolder, O.TAbstractFile[]>();
@@ -85,8 +88,7 @@ export class FileExplorerView extends View implements DndHost {
   private saveUnfold = debounce(() => this.storeUnfold(), 300, true);
   /** A note made from the tree waits here until its first name is settled, then it is opened. */
   private openAfterRename: O.TAbstractFile | null = null;
-  private longPress: { timer: number; x: number; y: number; pointerId: number } | null = null;
-  private suppressClick = false;
+  private longPress: LongPress<ExplorerItem> | null = null;
   private lastPointerType = 'mouse';
   private stateLoaded = false;
   private emptyShown = false;
@@ -100,9 +102,13 @@ export class FileExplorerView extends View implements DndHost {
 
     this.navHeaderEl = this.containerEl.createDiv('nav-header');
     this.navButtonsEl = this.navHeaderEl.createDiv('nav-buttons-container');
+    // The name of the tree is a hidden element, not an `aria-label`: the host shows every
+    // `aria-label` as a tooltip, which is right for a button and wrong for a whole pane.
+    const labelId = `file-explorer-label-${++labelCount}`;
+    this.navHeaderEl.createSpan({ text: t('tree.label'), attr: { id: labelId, hidden: '' } });
     this.filesEl = this.containerEl.createDiv({
       cls: ['nav-files-container', 'node-insert-event'],
-      attr: { tabindex: '0', role: 'tree', 'aria-label': t('tree.label'), 'aria-multiselectable': 'true' },
+      attr: { tabindex: '0', role: 'tree', 'aria-labelledby': labelId, 'aria-multiselectable': 'true' },
     });
     this.treeEl = this.filesEl.createDiv();
     this.sizerEl = this.treeEl.createDiv();
@@ -208,9 +214,22 @@ export class FileExplorerView extends View implements DndHost {
     this.registerDomEvent(el, 'contextmenu', (evt) => this.onContextMenu(evt));
     // Also taps on the header buttons say what kind of pointer is in use.
     this.registerDomEvent(this.containerEl, 'pointerdown', (evt) => (this.lastPointerType = evt.pointerType || 'mouse'), true);
-    this.registerDomEvent(el, 'pointerdown', (evt) => this.onPointerDown(evt));
-    this.registerDomEvent(el, 'pointermove', (evt) => this.onPointerMove(evt));
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.registerDomEvent(el, type, () => this.cancelLongPress());
+    this.registerDomEvent(el, 'pointerdown', () => this.onPointerDown());
+    // Touch has no right button, and iOS sends no `contextmenu`: holding a row opens its menu.
+    const longPress = new LongPress<ExplorerItem>(
+      el,
+      (target) => (this.rename.owns(target) ? null : this.itemAt(target)),
+      (item, position) => this.openMenuFor(item.file, position),
+    );
+    this.longPress = longPress;
+    this.register(() => longPress.destroy());
+    // Lets the page preview show a note while the pointer rests on its row.
+    this.registerDomEvent(el, 'mouseover', (evt) => {
+      const item = this.itemAt(evt.target);
+      if (!item || !(item.file instanceof TFile) || this.rename.active) return;
+      if (evt.relatedTarget instanceof Node && item.selfEl.contains(evt.relatedTarget)) return;
+      this.app.workspace.trigger('hover-link', { event: evt, source: FILE_EXPLORER_VIEW_TYPE, hoverParent: this, targetEl: item.selfEl, linktext: item.file.path, sourcePath: '' });
+    });
     this.registerDomEvent(el, 'focus', () => this.onFocus());
     this.registerDomEvent(el, 'blur', () => this.refreshRows());
     this.register(this.dnd.attach());
@@ -230,7 +249,6 @@ export class FileExplorerView extends View implements DndHost {
     if (this.renderFrame !== null) cancelAnimationFrame(this.renderFrame);
     this.rebuildFrame = null;
     this.renderFrame = null;
-    this.cancelLongPress();
     this.storeUnfold();
   }
 
@@ -666,8 +684,8 @@ export class FileExplorerView extends View implements DndHost {
   // -------------------------------------------------------------------------------------------
 
   private onClick(evt: MouseEvent): void {
-    if (this.suppressClick) {
-      this.suppressClick = false;
+    // The release of a held finger is not a tap on the row.
+    if (this.longPress?.fired) {
       evt.preventDefault();
       return;
     }
@@ -706,57 +724,11 @@ export class FileExplorerView extends View implements DndHost {
     void this.openFile(file, 'tab');
   }
 
-  private onPointerDown(evt: PointerEvent): void {
-    this.suppressClick = false;
+  private onPointerDown(): void {
     if (this.keyboardMode) {
       this.keyboardMode = false;
       this.refreshRows();
     }
-    this.cancelLongPress();
-    if (evt.pointerType === 'mouse' || this.rename.owns(evt.target)) return;
-    // Touch has no right button, and iOS sends no `contextmenu`: holding a row opens its menu.
-    const item = this.itemAt(evt.target);
-    if (!item) return;
-    const { clientX: x, clientY: y, pointerId } = evt;
-    const timer = window.setTimeout(() => {
-      this.longPress = null;
-      this.suppressClick = true;
-      this.swallowReleaseClick();
-      this.openMenuFor(item.file, { x, y });
-    }, LONG_PRESS_MS);
-    this.longPress = { timer, x, y, pointerId };
-  }
-
-  private onPointerMove(evt: PointerEvent): void {
-    const press = this.longPress;
-    if (!press || evt.pointerId !== press.pointerId) return;
-    if (Math.hypot(evt.clientX - press.x, evt.clientY - press.y) > LONG_PRESS_SLOP_PX) this.cancelLongPress();
-  }
-
-  /**
-   * The menu of a held row opens under the finger that is still down. Lifting the finger must not
-   * count as a tap on whatever menu item happens to be there, so the click that follows the release
-   * is taken out before anything sees it.
-   */
-  private swallowReleaseClick(): void {
-    const doc = this.filesEl.ownerDocument;
-    const swallow = (evt: Event): void => {
-      evt.stopPropagation();
-      evt.preventDefault();
-    };
-    const types = ['click', 'mousedown', 'mouseup'] as const;
-    for (const type of types) doc.addEventListener(type, swallow, true);
-    let stopTimer: number | null = null;
-    const stop = (): void => {
-      for (const type of types) doc.removeEventListener(type, swallow, true);
-      for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const) doc.removeEventListener(type, released, true);
-      if (stopTimer !== null) window.clearTimeout(stopTimer);
-    };
-    // The click comes right after the release, if it comes at all.
-    const released = (): void => {
-      if (stopTimer === null) stopTimer = window.setTimeout(stop, 350);
-    };
-    for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const) doc.addEventListener(type, released, true);
   }
 
   /**
@@ -771,21 +743,11 @@ export class FileExplorerView extends View implements DndHost {
     return () => input.remove();
   }
 
-  private cancelLongPress(): void {
-    if (!this.longPress) return;
-    window.clearTimeout(this.longPress.timer);
-    this.longPress = null;
-  }
-
   private onContextMenu(evt: MouseEvent): void {
     if (this.rename.owns(evt.target)) return;
     evt.preventDefault();
     // A long press that already opened the menu is followed by this event on some systems.
-    if (this.suppressClick) return;
-    if (this.longPress) {
-      this.cancelLongPress();
-      this.suppressClick = true;
-    }
+    if (this.longPress?.claimContextMenu()) return;
     const item = this.itemAt(evt.target);
     if (item) {
       this.openMenuFor(item.file, evt);

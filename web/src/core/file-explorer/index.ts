@@ -21,6 +21,7 @@ export class FileExplorerPlugin extends Plugin {
 
   async onload(): Promise<void> {
     this.registerView(FILE_EXPLORER_VIEW_TYPE, (leaf) => new FileExplorerView(leaf, this) as unknown as O.View);
+    this.registerHoverLinkSource(FILE_EXPLORER_VIEW_TYPE, { display: t('plugin.name'), defaultMod: true });
 
     this.addCommand({ id: 'new-file', name: t('command.new-file'), icon: 'lucide-file-plus', callback: () => void this.newNote(null) });
     this.addCommand({
@@ -71,7 +72,7 @@ export class FileExplorerPlugin extends Plugin {
       },
     });
 
-    this.app.workspace.onLayoutReady(() => void this.ensureLeaf());
+    this.app.workspace.onLayoutReady(() => void this.ensureLeaf().catch((error: unknown) => console.error(error)));
   }
 
   /** The pane, if it is open and its view exists. */

@@ -8,12 +8,17 @@
   --hd-nav-indent: calc(var(--nav-item-children-margin-start) + var(--nav-item-children-padding-start) + var(--nav-indentation-guide-width));
 
   position: relative;
-  outline: none;
   /* Rows are clicked, dragged and held; their text is never selected by accident. */
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+
+  /* The keyboard's place is shown on a row (`has-focus`), not around the whole pane. */
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
 
   /* The drop target when it is the vault itself. */
   &.is-being-dragged-over {

@@ -1,0 +1,53 @@
+/*
+ * Bookmarks pane: what it needs on top of the shared tree rows (navigation.css). Only existing
+ * custom properties are used.
+ */
+
+.workspace-leaf-content[data-type='bookmarks'] > .view-content {
+  /* Rows are clicked, dragged and held; their text is never selected by accident. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tree-item-self.bookmark {
+  touch-action: pan-y;
+
+  /* A bookmark whose file or folder is gone. */
+  &.is-unresolved {
+    color: var(--text-faint);
+
+    & .tree-item-inner-text {
+      text-decoration: line-through;
+      text-decoration-color: var(--text-faint);
+    }
+  }
+}
+
+/* Where a dragged bookmark will land: a line between two rows, starting at the row's icon. */
+.bookmarks-drop-indicator {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: var(--size-4-2);
+  height: 2px;
+  margin-block-start: -1px;
+  border-radius: 1px;
+  background-color: var(--interactive-accent);
+  pointer-events: none;
+}
+
+.pane-empty.bookmarks-pane-empty {
+  padding-block-start: var(--size-4-8);
+}
+
+@media (pointer: coarse) {
+  .tree-item-self.bookmark {
+    -webkit-user-drag: none;
+  }
+}
+
+/* The last rows scroll clear of the navigation bar that floats over the bottom of a phone. */
+.is-phone .workspace-leaf-content[data-type='bookmarks'] > .view-content {
+  padding-block-end: var(--view-bottom-spacing);
+}
