@@ -16,6 +16,8 @@ const DISMISS_RATIO = 0.35;
 const DISMISS_MAX_DISTANCE = 160;
 /** Pixels per millisecond; a quick flick dismisses regardless of distance. */
 const DISMISS_VELOCITY = 0.6;
+/** A finger that rests this long before lifting is no longer flicking, however fast it moved before. */
+const FLICK_MAX_PAUSE_MS = 80;
 /** Movement before a touch in the content is read as a drag or a scroll. */
 const SLOP = 6;
 
@@ -45,7 +47,9 @@ export function enableSheetDrag(options: SheetDragOptions): () => void {
     offset = Math.max(0, y - startY);
     sheetEl.style.transform = offset > 0 ? `translateY(${offset}px)` : '';
   };
-  const end = (): void => {
+  const end = (time: number): void => {
+    // The speed is that of the last movement: after a pause it says nothing about the release.
+    if (time - lastTime > FLICK_MAX_PAUSE_MS) velocity = 0;
     const height = sheetEl.getBoundingClientRect().height;
     const distance = height > 0 ? Math.min(height * DISMISS_RATIO, DISMISS_MAX_DISTANCE) : DISMISS_MAX_DISTANCE;
     const dismiss = offset > 0 && (offset > distance || velocity > DISMISS_VELOCITY);
@@ -85,7 +89,7 @@ export function enableSheetDrag(options: SheetDragOptions): () => void {
   const onPointerUp = (evt: PointerEvent): void => {
     if (evt.pointerId !== pointerId) return;
     pointerId = null;
-    end();
+    end(evt.timeStamp);
   };
   const onPointerCancel = (evt: PointerEvent): void => {
     if (evt.pointerId !== pointerId) return;
@@ -131,7 +135,7 @@ export function enableSheetDrag(options: SheetDragOptions): () => void {
     touch = null;
     if (!dragging) return;
     if (evt.type === 'touchcancel') cancel();
-    else end();
+    else end(evt.timeStamp);
   };
 
   handleEl.addEventListener('pointerdown', onPointerDown);

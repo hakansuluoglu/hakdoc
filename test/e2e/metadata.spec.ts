@@ -317,7 +317,7 @@ test.describe('property widgets with real key presses', () => {
     expect(await changes(page)).toEqual([['two  spaces']]);
   });
 
-  test('text: Shift+Enter is a line break, spaces stay spaces, Enter commits', async ({ page }) => {
+  test('text: Shift+Enter is a line break, spaces stay spaces, Enter commits', async ({ page, browserName }) => {
     await mount(page, 'text', '');
     const input = page.locator('.metadata-input-longtext');
     await input.click();
@@ -331,7 +331,8 @@ test.describe('property widgets with real key presses', () => {
     await page.evaluate(() => (window as any).component.setValue('one\ntwo'));
     await input.click();
     await page.keyboard.press('End');
-    await page.keyboard.press('Control+End');
+    // The end of the text: Safari on a Mac knows it only by the Mac's own key.
+    await page.keyboard.press(browserName === 'webkit' ? 'Meta+ArrowDown' : 'Control+End');
     await page.keyboard.type('!');
     await page.keyboard.press('Enter');
     expect((await changes(page))[1]).toBe('one\ntwo!');

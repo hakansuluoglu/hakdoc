@@ -180,6 +180,10 @@ export class SettingModal extends Modal implements I.SettingModal {
     const tab = this.activeTab as Tab | null;
     if (!tab) return;
     this.activeTab = null;
+    // The tab empties its container: a field in it that holds the focus must hear `blur` first
+    // (Safari and Firefox send none to an element that is removed), or its suggestion list stays.
+    const focused = this.containerEl.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && focused !== this.containerEl.ownerDocument.body && this.contentEl.contains(focused)) focused.blur();
     tab.navEl?.removeClass('is-active');
     tab.navEl?.setAttr('aria-selected', 'false');
     if (guarded) {

@@ -256,9 +256,11 @@ class TextWidget extends Widget {
     input.setAttribute('aria-label', label(ctx, t('text')));
     input.setAttribute('enterkeyhint', 'done');
     pastePlain(input);
+    let lineBreakWanted = false;
     input.addEventListener('keydown', (event) => {
       // A key the suggestion popup already took (choosing an entry, closing it) is not ours.
       if (event.isComposing || event.defaultPrevented) return;
+      lineBreakWanted = event.key === 'Enter' && event.shiftKey;
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         this.commit();
@@ -272,8 +274,19 @@ class TextWidget extends Widget {
     });
     // On-screen keyboards do not always report Enter as a key; the input event names the intent.
     input.addEventListener('beforeinput', (event) => {
-      if (event.inputType !== 'insertParagraph') return;
+      if (event.inputType !== 'insertParagraph') {
+        // The key press was answered some other way (Chrome: a line break of its own): it must not
+        // colour a later Enter that arrives without a key event, as on-screen keyboards send it.
+        lineBreakWanted = false;
+        return;
+      }
       event.preventDefault();
+      // Safari can report Shift+Enter as a paragraph too; the key that was pressed decides.
+      if (lineBreakWanted) {
+        lineBreakWanted = false;
+        input.ownerDocument.execCommand('insertLineBreak');
+        return;
+      }
       this.commit();
       this.blur();
     });

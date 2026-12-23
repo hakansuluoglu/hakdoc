@@ -114,6 +114,9 @@ export class Modal implements O.Modal, I.ModalInternal {
     // the focus out of the one on top.
     const active = this.containerEl.ownerDocument.activeElement;
     const holdsFocus = !active || active === this.containerEl.ownerDocument.body || this.containerEl.contains(active);
+    // A field that is removed while focused gets no `blur` in Safari or Firefox: whatever hangs on
+    // it (a suggestion list, a value saved on leaving the field) would stay as it was.
+    if (active instanceof HTMLElement && active !== this.containerEl.ownerDocument.body && this.containerEl.contains(active)) active.blur();
     keymapOf(this.app)?.popScope(this.scope);
     removeOverlay(this);
     this.containerEl.detach();

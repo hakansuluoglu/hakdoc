@@ -133,6 +133,31 @@ describe('SettingModal (plugin-loader §6.3, dom-and-css §7.4)', () => {
     setting.close();
   });
 
+  it('a field that holds the focus hears blur before its tab is emptied, on leaving the tab and on closing', () => {
+    // Safari and Firefox send no `blur` to a focused element that is removed: a suggestion list
+    // that hangs on the field would stay on the screen after the settings are gone.
+    const setting = test.app.setting;
+    const first = new ClassicTab(test.app, plugin(test.app, 'first', 'First')) as any;
+    const second = new ClassicTab(test.app, plugin(test.app, 'second', 'Second')) as any;
+    setting.addSettingTab(first);
+    setting.addSettingTab(second);
+    setting.open();
+    const heard: boolean[] = [];
+    const focusField = (tab: any): void => {
+      const field = tab.containerEl.createEl('input') as HTMLInputElement;
+      field.addEventListener('blur', () => heard.push(field.isConnected));
+      field.focus();
+      expect(document.activeElement).toBe(field);
+    };
+    setting.openTab(first);
+    focusField(first);
+    setting.openTab(second);
+    expect(heard).toEqual([true]);
+    focusField(second);
+    setting.close();
+    expect(heard).toEqual([true, true]);
+  });
+
   it('opens the first built-in tab when there is no last tab', () => {
     const setting = test.app.setting;
     const about = new BuiltinTab(test.app, 'about', 'About');

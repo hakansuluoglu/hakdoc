@@ -206,6 +206,19 @@ describe('Modal', () => {
     expect(document.activeElement).toBe(outside);
   });
 
+  it('a field that holds the focus leaves it before the dialog goes away', () => {
+    // Safari and Firefox send no `blur` to a focused element that is removed; a suggestion list
+    // that closes on blur would stay on the screen.
+    const modal = new Modal(fake.app);
+    const field = modal.contentEl.createEl('input');
+    modal.open();
+    field.focus();
+    let blurredWhileAttached: boolean | null = null;
+    field.addEventListener('blur', () => (blurredWhileAttached = field.isConnected));
+    modal.close();
+    expect(blurredWhileAttached).toBe(true);
+  });
+
   it('Tab cycles inside the dialog', () => {
     const modal = new Modal(fake.app);
     const a = modal.contentEl.createEl('input');

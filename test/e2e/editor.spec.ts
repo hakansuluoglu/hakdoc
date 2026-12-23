@@ -871,6 +871,9 @@ test.describe('ordinary typing paths', () => {
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Backspace');
+    // On iOS the editor holds a Backspace for a moment to see what the browser does with it; a
+    // letter typed inside that moment is taken for the key's own effect. No finger is that fast.
+    await page.waitForTimeout(150);
     await page.keyboard.type('D');
     const doc = await page.evaluate(() => h.doc());
     expect(doc.startsWith('---\ntitle: Garden\n---\n')).toBe(true);
