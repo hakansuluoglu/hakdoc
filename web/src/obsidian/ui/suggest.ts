@@ -126,6 +126,16 @@ export class Chooser<T> implements I.SuggestChooser<T> {
   }
 }
 
+/** Fills a `.prompt-instructions` element: one `.prompt-instruction` per entry (command span, purpose span) [DC §7.2]. */
+export function renderInstructions(el: HTMLElement, instructions: O.Instruction[]): void {
+  el.empty();
+  for (const instruction of instructions ?? []) {
+    const row = el.createDiv('prompt-instruction');
+    row.createSpan({ cls: 'prompt-instruction-command', text: instruction.command });
+    row.createSpan({ text: instruction.purpose });
+  }
+}
+
 export abstract class PopoverSuggest<T> implements O.PopoverSuggest<T>, I.PopoverSuggestInternal<T> {
   app: O.App;
   scope: Scope;
@@ -198,6 +208,17 @@ export abstract class PopoverSuggest<T> implements O.PopoverSuggest<T>, I.Popove
       style.bottom = '';
       style.top = `${Math.round(rect.bottom)}px`;
     }
+  }
+
+  /**
+   * Shows key hints under the list: `div.prompt-instructions` inside the popup [DC §7.3]. Not on
+   * `PopoverSuggest` in the typings (`EditorSuggest` declares it); it lives here so every popup
+   * that wants the footer renders the same one.
+   */
+  setInstructions(instructions: O.Instruction[]): void {
+    let el = this.suggestEl.querySelector<HTMLElement>(':scope > .prompt-instructions');
+    if (!el) el = this.suggestEl.createDiv('prompt-instructions');
+    renderInstructions(el, instructions);
   }
 
   /** Phone: a bottom sheet with a grabber that can be dragged down. Otherwise a floating popup. */

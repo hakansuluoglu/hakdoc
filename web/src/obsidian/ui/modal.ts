@@ -6,7 +6,7 @@ import { setIcon } from '../icons/icons';
 import { ConfirmationButton, type ConfirmationButtonOwner } from './components/buttons';
 import { addClassList, keymapOf, makeButtonLike, overlayDocument, setContent } from './dom-util';
 import { t } from './strings';
-import { Chooser } from './suggest';
+import { Chooser, renderInstructions } from './suggest';
 import { trackKeyboardInset } from './viewport';
 
 /** What was focused and selected when a modal opened, to be put back when it closes. */
@@ -268,16 +268,6 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
   abstract getSuggestions(query: string): T[] | Promise<T[]>;
   abstract renderSuggestion(value: T, el: HTMLElement): void;
   abstract onChooseSuggestion(item: T, evt: MouseEvent | KeyboardEvent): void;
-}
-
-/** Fills a `.prompt-instructions` element: one `.prompt-instruction` per entry (command span, purpose span) [DC §7.2]. */
-export function renderInstructions(el: HTMLElement, instructions: O.Instruction[]): void {
-  el.empty();
-  for (const instruction of instructions ?? []) {
-    const row = el.createDiv('prompt-instruction');
-    row.createSpan({ cls: 'prompt-instruction-command', text: instruction.command });
-    row.createSpan({ text: instruction.purpose });
-  }
 }
 
 export abstract class FuzzySuggestModal<T> extends SuggestModal<O.FuzzyMatch<T>> implements O.FuzzySuggestModal<T> {

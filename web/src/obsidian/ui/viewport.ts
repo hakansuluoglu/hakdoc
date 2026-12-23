@@ -19,8 +19,9 @@ export function keyboardHeight(win: Window = window): number {
 }
 
 /**
- * Keeps `--keyboard-height` on `body` up to date and scrolls the focused field of an open overlay
- * back into view when the keyboard covers it. Idempotent per window; returns the function that stops it.
+ * Keeps `--keyboard-height` on `body` up to date, declares `--safe-area-inset-*` there, and scrolls
+ * the focused field of an open overlay back into view when the keyboard covers it. Idempotent per
+ * window; returns the function that stops it.
  */
 export function trackKeyboardInset(win: Window = window): () => void {
   const existing = tracked.get(win);
@@ -40,6 +41,12 @@ export function trackKeyboardInset(win: Window = window): () => void {
       focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   };
+  // The safe-area insets (notch, home indicator) are published the same way [DC §11.2]. The value
+  // is the `env()` expression itself: the browser resolves it wherever the property is used.
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const name = `--safe-area-inset-${side}`;
+    if (!doc.body.style.getPropertyValue(name)) doc.body.style.setProperty(name, `env(safe-area-inset-${side}, 0px)`);
+  }
   const visual = win.visualViewport;
   visual?.addEventListener('resize', refresh);
   visual?.addEventListener('scroll', refresh);

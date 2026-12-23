@@ -282,3 +282,27 @@ describe('AbstractInputSuggest', () => {
     expect(suggest.suggestInnerEl.children.length).toBe(2);
   });
 });
+
+describe('PopoverSuggest instructions', () => {
+  it('setInstructions renders the footer inside the popup, once', () => {
+    const suggest = new Words(fake.app);
+    suggest.setInstructions([{ command: '↵', purpose: 'to accept' }]);
+    suggest.setInstructions([
+      { command: '↑↓', purpose: 'to navigate' },
+      { command: 'esc', purpose: 'to dismiss' },
+    ]);
+    expect(tree(suggest.suggestEl)).toBe(
+      [
+        'div.suggestion-container',
+        '  div.suggestion',
+        '  div.prompt-instructions',
+        '    div.prompt-instruction',
+        '      span.prompt-instruction-command',
+        '      span',
+        '    div.prompt-instruction',
+        '      span.prompt-instruction-command',
+        '      span',
+      ].join('\n'),
+    );
+  });
+});
