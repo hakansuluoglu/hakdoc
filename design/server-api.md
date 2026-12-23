@@ -50,6 +50,9 @@ Implementation: `server/`; tests: `server/test/`.
 vault file can be shown as an image, audio, video or PDF but never runs as a page
 on the app's origin.
 
+`GET /list` and `GET /file` accept `quiet=1`: a missing entry is then answered with `204` and the header
+`X-Hakdoc-Missing: 1` instead of `404`, so routine probes do not print errors in the browser console.
+
 Write safety: the `ifMtime` check and the write are one step per file, so of several conditional writes
 that arrive together exactly one succeeds (the others get `409 ECONFLICT`). `POST /append` accepts
 `ifMtime` too, which makes a retry after a lost answer safe. Every write moves the file's `mtime` forward

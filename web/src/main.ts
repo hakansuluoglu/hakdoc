@@ -11,7 +11,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 void (async () => {
-  const [{ boot }, { appParts }] = await Promise.all([import('./boot'), import('./compose')]);
+  const [{ boot }, { appParts, prepareHost }] = await Promise.all([import('./boot'), import('./compose')]);
+  prepareHost(window);
   // A failed start has already put its error screen on the page and logged the cause.
   await boot(appParts).catch(() => {});
 })();

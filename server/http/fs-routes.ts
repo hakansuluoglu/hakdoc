@@ -46,6 +46,19 @@ function bodyBuffer(req: Request): Buffer {
   return Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
 }
 
+/**
+ * The app probes for files that often do not exist (a plugin's data.json, the themes folder), and a
+ * browser prints every 404 as an error in the console. With `quiet=1` a missing entry is answered
+ * with an empty 204 and a marker header instead; the client turns that back into `ENOENT`.
+ */
+function answerQuietlyMissing(req: Request, res: Response, error: unknown): boolean {
+  if (req.query.quiet !== '1' || !(error instanceof VaultError) || error.code !== 'ENOENT') return false;
+  res.setHeader('X-Hakdoc-Missing', '1');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(204).end();
+  return true;
+}
+
 export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
   const router = express.Router();
   const json = express.json({ limit: '4mb' });
@@ -56,7 +69,11 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
   }));
 
   router.get('/list', route(async (req, res) => {
-    res.json(await vault.list(req.query.path ?? ''));
+    try {
+      res.json(await vault.list(req.query.path ?? ''));
+    } catch (error) {
+      if (!answerQuietlyMissing(req, res, error)) throw error;
+    }
   }));
 
   router.get('/stat', route(async (req, res) => {
@@ -67,7 +84,11 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
   router.get('/file', route(async (req, res) => {
     const { vaultPath, absolute } = await vault.resolver.resolve(req.query.path);
     const stat = await vault.stat(vaultPath);
-    if (!stat) throw new VaultError('ENOENT', `no such file: ${vaultPath}`);
+    if (!stat) {
+      const missing = new VaultError('ENOENT', `no such file: ${vaultPath}`);
+      if (answerQuietlyMissing(req, res, missing)) return;
+      throw missing;
+    }
     if (stat.type !== 'file') throw new VaultError('EISDIR', `is a folder: ${vaultPath}`);
     res.setHeader('X-Hakdoc-Mtime', String(stat.mtime));
     res.setHeader('X-Hakdoc-Ctime', String(stat.ctime));

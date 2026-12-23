@@ -32,9 +32,17 @@ function t(key: keyof typeof STRINGS): string {
 
 /** The names of the config files fetched in one round trip before the app exists. */
 function prefetchPaths(configDir: string): string[] {
-  // Phones keep their own layout file; the two never mix.
-  const layout = Platform.isPhone ? 'workspace-mobile.json' : 'workspace.json';
-  return ['app.json', 'appearance.json', 'core-plugins.json', 'community-plugins.json', 'hotkeys.json', 'types.json', layout].map(
+  // One layout file on every device (seams Decision 25); the desktop file is only ever imported.
+  return [
+    'app.json',
+    'appearance.json',
+    'core-plugins.json',
+    'community-plugins.json',
+    'hotkeys.json',
+    'types.json',
+    'workspace-mobile.json',
+    'workspace.json',
+  ].map(
     (name) => `${configDir}/${name}`,
   );
 }

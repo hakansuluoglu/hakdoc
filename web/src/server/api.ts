@@ -146,7 +146,8 @@ export class ServerApi {
   }
 
   async list(path: string): Promise<ListedFiles> {
-    return this.json('GET', `/api/fs/list?path=${encodeURIComponent(path)}`);
+    const response = await this.send('GET', `/api/fs/list?path=${encodeURIComponent(path)}&quiet=1`);
+    return (await response.json()) as ListedFiles;
   }
 
   async stat(path: string): Promise<Stat | null> {
@@ -154,7 +155,7 @@ export class ServerApi {
   }
 
   async readBinary(path: string): Promise<{ data: ArrayBuffer; mtime: number; ctime: number; size: number }> {
-    const response = await this.send('GET', `/api/fs/file?path=${encodeURIComponent(path)}`);
+    const response = await this.send('GET', `/api/fs/file?path=${encodeURIComponent(path)}&quiet=1`);
     return {
       data: await response.arrayBuffer(),
       mtime: Number(response.headers.get('x-hakdoc-mtime') ?? 0),
@@ -283,6 +284,10 @@ export class ServerApi {
       });
     } catch (error) {
       throw new ApiError('EOFFLINE', `server unreachable: ${(error as Error).message}`, 0);
+    }
+    // A probe for something that is not there, answered without an error status (see `quiet=1`).
+    if (response.status === 204 && response.headers.get('x-hakdoc-missing') === '1') {
+      throw new ApiError('ENOENT', 'no such file or folder', 404);
     }
     if (response.ok) return response;
     let code: ApiErrorCode = 'EIO';
