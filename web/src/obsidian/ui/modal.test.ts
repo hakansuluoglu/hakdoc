@@ -336,6 +336,25 @@ describe('SuggestModal', () => {
     expect(modal.resultContainerEl.children.length).toBe(4);
   });
 
+  it('a prompt that is opened again starts with an empty query and the full list', () => {
+    const modal = new Fruits(fake.app);
+    modal.open();
+    type(modal.inputEl, 'ban');
+    press('Enter');
+    expect(modal.chosen).toEqual([['banana', 'keydown']]);
+    // The query is still readable after the choice was handed over.
+    expect(modal.inputEl.value).toBe('ban');
+    modal.open();
+    expect(modal.inputEl.value).toBe('');
+    expect(Array.from(modal.resultContainerEl.children, (row) => row.textContent)).toEqual(['apple', 'apricot', 'banana', 'cherry']);
+    modal.close();
+    // A query set by the plugin between two openings is kept.
+    modal.inputEl.value = 'ch';
+    modal.open();
+    expect(modal.inputEl.value).toBe('ch');
+    expect(Array.from(modal.resultContainerEl.children, (row) => row.textContent)).toEqual(['cherry']);
+  });
+
   it('honours limit', () => {
     const modal = new Fruits(fake.app);
     modal.limit = 2;
