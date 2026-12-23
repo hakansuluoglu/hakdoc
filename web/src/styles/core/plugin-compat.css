@@ -1,0 +1,19 @@
+/*
+ * Adjustments for community plugins whose mobile styles assume something this host does not have.
+ * HakDoc presents the mobile profile on every device (architecture, principle 7), so a plugin's
+ * `.is-mobile` rules also apply on a Mac. Each rule here names the plugin and the assumption, and
+ * touches only what that plugin exposes for the purpose. Found by the conformance suite.
+ */
+
+/*
+ * Tasks: while a text field of its task editor has focus, `.is-mobile` reserves
+ * `--tasks-keyboard-space-allowance` (about a third of the screen) under the form for the
+ * on-screen keyboard, and the Apply / Cancel row sticks above that band. A device with a real
+ * keyboard and a pointer shows no on-screen keyboard, so there the band is an empty gap with the
+ * buttons floating in the middle of the form.
+ */
+@media (hover: hover) and (pointer: fine) {
+  body.is-mobile .tasks-edit-modal-container {
+    --tasks-keyboard-space-allowance: 0px;
+  }
+}
