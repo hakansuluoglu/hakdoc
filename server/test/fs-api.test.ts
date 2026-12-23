@@ -35,6 +35,43 @@ describe('files', () => {
     expect(missing.stat).toBeNull();
   });
 
+  it('a read that races a write returns one whole version, never the start of the new one cut at the old length', async () => {
+    const short = '{}\n';
+    const long = `${JSON.stringify({ theme: 'obsidian', cssTheme: 'Minimal', enabledCssSnippets: ['reading-room'] }, null, 2)}\n`;
+    await t.call('PUT', '/api/fs/file?path=race.json', short);
+    let writing = true;
+    const writer = (async () => {
+      for (let i = 0; writing; i++) await t.call('PUT', '/api/fs/file?path=race.json', i % 2 ? short : long);
+    })();
+    const seen = new Set<string>();
+    try {
+      for (let i = 0; i < 300; i++) {
+        const res = await t.call('GET', '/api/fs/file?path=race.json');
+        const body = await res.text();
+        expect([short, long]).toContain(body);
+        expect(res.headers.get('x-hakdoc-size')).toBe(String(Buffer.byteLength(body)));
+        seen.add(body);
+      }
+    } finally {
+      writing = false;
+      await writer;
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  it('answers a conditional read with 304 and a range read with the slice', async () => {
+    await t.call('PUT', '/api/fs/file?path=cond.md', '0123456789');
+    const first = await t.call('GET', '/api/fs/file?path=cond.md');
+    expect(first.headers.get('content-type')).toContain('text/markdown');
+    const etag = first.headers.get('etag');
+    expect(etag).toBeTruthy();
+    const again = await t.call('GET', '/api/fs/file?path=cond.md', undefined, { 'If-None-Match': etag! });
+    expect(again.status).toBe(304);
+    const slice = await t.call('GET', '/api/fs/file?path=cond.md', undefined, { Range: 'bytes=2-5' });
+    expect(slice.status).toBe(206);
+    expect(await slice.text()).toBe('2345');
+  });
+
   it('round-trips binary data unchanged', async () => {
     const bytes = new Uint8Array([0, 255, 1, 254, 13, 10, 0]);
     await t.call('PUT', '/api/fs/file?path=bin/blob.bin', bytes);

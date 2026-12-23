@@ -6,7 +6,8 @@ const port = Number(process.env.HAKDOC_E2E_PORT ?? 14388);
 // whose vault is a throwaway copy of test/fixtures/vault.
 export default defineConfig({
   testDir: './test',
-  testMatch: ['e2e/**/*.spec.ts', 'conformance/**/*.spec.ts'],
+  // The conformance suite has its own configuration (test/conformance/playwright.config.ts).
+  testMatch: ['e2e/**/*.spec.ts'],
   outputDir: './test-results',
   fullyParallel: false,
   workers: 1,

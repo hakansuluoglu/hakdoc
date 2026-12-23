@@ -191,6 +191,8 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
   chooser: Chooser<T>;
   /** Bumped per query, so a slow async `getSuggestions` cannot overwrite a newer result. */
   private queryId: number;
+  /** What the input held when the prompt was last closed; `null` before the first close. */
+  private queryAtClose: string | null;
 
   constructor(app: O.App) {
     super(app);
@@ -198,6 +200,7 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
     this.emptyStateText = t('noResults');
     this.instructionsEl = null;
     this.queryId = 0;
+    this.queryAtClose = null;
 
     this.modalEl.empty();
     this.modalEl.removeClass('modal');
@@ -225,9 +228,21 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
   }
 
   open(): void {
+    const wasOpen = !!this.containerEl.parentNode;
+    // A prompt that is opened again starts empty: plugins keep one instance and call `open()` every
+    // time (Templater's template picker). A query the plugin put in while it was closed stays.
+    if (!wasOpen && this.queryAtClose !== null && this.inputEl.value === this.queryAtClose) this.inputEl.value = '';
+    this.queryAtClose = null;
     super.open();
     this.inputEl.focus();
     this.updateSuggestions();
+  }
+
+  close(): void {
+    // Kept in the input until the next `open()`: `onChooseSuggestion` runs after the prompt has
+    // closed and may still read what was typed.
+    if (this.containerEl.parentNode) this.queryAtClose = this.inputEl.value;
+    super.close();
   }
 
   setPlaceholder(placeholder: string): void {

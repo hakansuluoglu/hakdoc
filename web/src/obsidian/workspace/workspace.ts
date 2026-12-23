@@ -147,6 +147,15 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     this.drawerBackdropEl = createDiv({ cls: 'workspace-drawer-backdrop', attr: { 'aria-label': t('drawer.close') } });
     this.drawerBackdropEl.style.display = 'none';
     this.drawerBackdropEl.addEventListener('click', () => this.closeOverlayDrawers());
+    // The workspace never scrolls as a whole. Its box clips a drawer while it slides in, and a
+    // clipped box still scrolls when something inside that drawer is focused or scrolled into view
+    // before it has arrived (a plugin focusing its input on open). The workspace then stayed shifted
+    // sideways, and the next press landed on whatever moved under the finger when it snapped back.
+    this.containerEl.addEventListener('scroll', () => {
+      const el = this.containerEl;
+      if (el.scrollLeft !== 0) el.scrollLeft = 0;
+      if (el.scrollTop !== 0) el.scrollTop = 0;
+    });
 
     // The notifiers behind the four events that wait for readiness (seams Decision 23). Each calls
     // its method through `this`, so the methods stay patchable.

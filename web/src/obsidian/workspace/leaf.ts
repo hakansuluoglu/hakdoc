@@ -15,6 +15,12 @@ import type { Workspace } from './workspace';
 
 const HISTORY_LIMIT = 50;
 
+/** Whether the page is handling a click, tap or key press of the user right now (or just did). */
+function hasUserActivation(el: HTMLElement): boolean {
+  const activation = (el.ownerDocument.defaultView?.navigator as (Navigator & { userActivation?: { isActive?: boolean } }) | undefined)?.userActivation;
+  return activation?.isActive === true;
+}
+
 /** One step of a leaf's navigation history. */
 export interface LeafHistoryEntry {
   state: SavedViewState;
@@ -302,7 +308,14 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
 
     if (this.historyMuted === 0 && previous && (result.history || (replaced && previousType !== type))) this.history.push(previous);
     this.updateHeader();
-    if (viewState.active) workspace.setActiveLeaf(this, { focus: true });
+    if (viewState.active) {
+      // A pane the user has just asked for is shown even when its sidebar is closed: plugins open
+      // theirs with `getRightLeaf(false).setViewState({ type, active: true })` and nothing more
+      // (Copilot's ribbon button). The same call from start-up code leaves the sidebar as it was.
+      const top = this.getRoot() as unknown as Partial<WorkspaceMobileDrawer> | null;
+      if (top && top.collapsed === true && typeof top.expand === 'function' && hasUserActivation(this.containerEl)) top.expand();
+      workspace.setActiveLeaf(this, { focus: true });
+    }
     workspace.onLeafViewChanged(this);
   }
 

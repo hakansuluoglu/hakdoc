@@ -29,7 +29,7 @@ export interface WriteOptions {
 export const TRASH_DIR = '.trash';
 const READ_MANY_MAX_BYTES = 64 * 1024 * 1024;
 
-function toStat(stats: import('node:fs').Stats): Stat {
+export function toStat(stats: import('node:fs').Stats): Stat {
   const isDir = stats.isDirectory();
   return {
     type: isDir ? 'folder' : 'file',

@@ -1,0 +1,52 @@
+/* @settings
+
+name: Reading room
+id: reading-room
+settings:
+    -
+        id: rr-spaced
+        title: Spaced titles
+        description: Sets first-level headings in capitals with wide letter spacing
+        type: class-toggle
+    -
+        id: rr-title-size
+        title: Title size
+        description: Size of first-level headings in pixels
+        type: variable-number
+        default: 30
+        format: px
+    -
+        id: rr-rule
+        title: Rule under titles
+        description: The line drawn under first-level headings
+        type: variable-select
+        default: solid
+        options:
+            - solid
+            - dashed
+            - dotted
+    -
+        id: rr-ink
+        title: Title colour
+        type: variable-color
+        format: hex
+        default: '#7a3e12'
+
+*/
+
+body {
+  --rr-title-size: 30px;
+  --rr-rule: solid;
+  --rr-ink: #7a3e12;
+}
+
+.markdown-rendered h1 {
+  border-bottom: 2px var(--rr-rule) var(--rr-ink);
+  color: var(--rr-ink);
+  font-size: var(--rr-title-size);
+}
+
+body.rr-spaced .markdown-rendered h1 {
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}

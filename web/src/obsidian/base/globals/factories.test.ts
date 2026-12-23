@@ -156,6 +156,14 @@ describe('node.createEl / createDiv / createSpan / createSvg', () => {
     expect(b.className).toBe('a');
   });
 
+  it('returns a detached element when the receiver is a document', () => {
+    const div = document.createDiv({ cls: 'probe' });
+    expect(div.className).toBe('probe');
+    expect(div.parentNode).toBeNull();
+    expect(document.createEl('span').parentNode).toBeNull();
+    expect(document.createSvg('svg').parentNode).toBeNull();
+  });
+
   it('ignores an explicit parent', () => {
     const p1 = createEl('p');
     const p2 = createEl('p');

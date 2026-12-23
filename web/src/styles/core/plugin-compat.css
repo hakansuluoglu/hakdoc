@@ -1,0 +1,142 @@
+/*
+ * Adjustments for community plugins whose mobile styles assume something this host does not have.
+ * HakDoc presents the mobile profile on every device (architecture, principle 7), so a plugin's
+ * `.is-mobile` rules also apply on a Mac. Each rule here names the plugin and the assumption, and
+ * touches only what that plugin exposes for the purpose. Found by the conformance suite.
+ */
+
+/*
+ * Tasks: while a text field of its task editor has focus, `.is-mobile` reserves
+ * `--tasks-keyboard-space-allowance` (about a third of the screen) under the form for the
+ * on-screen keyboard, and the Apply / Cancel row sticks above that band. A device with a real
+ * keyboard and a pointer shows no on-screen keyboard, so there the band is an empty gap with the
+ * buttons floating in the middle of the form.
+ */
+@media (hover: hover) and (pointer: fine) {
+  body.is-mobile .tasks-edit-modal-container {
+    --tasks-keyboard-space-allowance: 0px;
+  }
+}
+
+/*
+ * Markdown rendered outside a note's reading view. Plugins render into their own
+ * `.markdown-preview-view.markdown-rendered` elements (every Kanban card and lane title is one) and
+ * rely on `--file-margins` being the only source of its padding: Kanban sets `--file-margins: 0`
+ * and nothing else. The room for the floating view header (block start) and for the phone's bottom
+ * bar (block end) belongs to the reading view of a note alone; applied to every preview element it
+ * put 32 px above each card title and, on a phone, a bottom-bar's worth of space under it.
+ *
+ * This restores the contract from here because the rules it corrects live in `markdown.css` and
+ * `mobile.css` (another unit's files): the lasting fix is to scope their `padding-block-start` /
+ * `padding-block-end` to `.markdown-reading-view > .markdown-preview-view` and delete this block.
+ * The element selector only lifts these above the rules they correct, whatever the file order.
+ */
+div.markdown-preview-view:where(:not(.markdown-reading-view > .markdown-preview-view)) {
+  padding: var(--file-margins);
+}
+
+.is-phone div.markdown-preview-view:where(:not(.markdown-reading-view > .markdown-preview-view)) {
+  padding-block-end: 0;
+}
+
+/*
+ * An editor nested in a widget. `.cm-table-widget` is the host's class for a widget that holds its
+ * own small editor (a table cell); Kanban puts the same class on the editor of a card and expects
+ * the host to lay that editor out as a compact field: no page margins, no room for the view header
+ * or the bottom bar, as tall as its text.
+ */
+.cm-table-widget .markdown-source-view.mod-cm6 {
+  height: auto;
+
+  & .cm-editor {
+    height: auto;
+  }
+
+  & div.cm-scroller {
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+/*
+ * The handles of the host's table widget need room around the table; a plugin's field that only
+ * borrows the class (Kanban's card editor is `.cm-table-widget` without `.cm-embed-block`) does not.
+ * Lasting fix: scope that padding in `editor.css` to `.cm-embed-block.cm-table-widget`.
+ */
+div.cm-table-widget:where(:not(.cm-embed-block)) {
+  padding: 0;
+  overflow-x: visible;
+}
+
+/*
+ * A plugin view on a phone keeps clear of the floating view header and of the bottom bar. The shell
+ * reserves the room at the top with a padding on `.view-content`, and full-bleed plugin views reset
+ * exactly that padding (`.workspace-leaf-content[data-type=kanban] .view-content { padding: 0 }`),
+ * which slid the list titles of a board under the header buttons; at the bottom nothing was
+ * reserved, so the last row of a short view (the last setting of Style Settings) lay under the bar
+ * and could not be tapped. Notes are excluded: their own scrollers carry both spacings so that text
+ * can scroll under the header. The empty tab centres its own message.
+ * Lasting fix: reserve the room in `mobile.css` with something a view's own padding cannot undo.
+ */
+.is-phone .mod-root .workspace-leaf-content:not([data-type='markdown'], [data-type='empty']) > .view-content {
+  padding-block: var(--view-top-spacing) var(--view-bottom-spacing);
+}
+
+/*
+ * Calendar: under `.is-mobile` its month view drops its own side padding because the mobile drawer
+ * it was written for pads its content. The drawers here leave padding to each view, so the month
+ * title and the first and last weekday sat on the drawer's edges.
+ */
+.is-mobile #calendar-container.is-mobile {
+  padding-inline: var(--size-4-3);
+}
+
+/*
+ * Style Settings: its tab view brings no padding of its own and stacks each setting (text above,
+ * control below) by turning the row into a column. The host gives `.view-content` no default
+ * padding, and it sizes the text block of a setting with a 14em flex basis, which in a column is a
+ * height: the view touched the pane's edges and every setting had a 14em gap above its control.
+ * Lasting fixes: a default padding for `.view-content` of non-note views (Kanban resets one,
+ * Style Settings and Calendar rely on one), and no length as the flex basis of
+ * `.setting-item-info` in `settings.css`.
+ */
+.workspace-leaf-content[data-type='style-settings'] > .view-content {
+  padding: var(--size-4-4);
+}
+
+.view-content .style-settings-container .setting-item:not(.setting-item-heading) > .setting-item-info {
+  flex-basis: auto;
+}
+
+/*
+ * Minimal (and themes like it) take the task checkbox of the reading view back into the text flow
+ * (`position: relative` with a small `top` / `left`). The host hangs that checkbox in the list
+ * indent with absolute positioning and no margin, so under such a theme the box touched the first
+ * letter of the task. A margin after the box does nothing while it is absolutely positioned and
+ * gives the gap once a theme puts it in flow.
+ * Lasting fix: lay the checkbox out in flow in `markdown.css` (negative start margin into the
+ * indent), which is the model theme rules are written against.
+ */
+.markdown-rendered input.task-list-item-checkbox {
+  margin-inline-end: 0.5em;
+}
+
+/*
+ * A drawer on a phone covers the bottom bar. The bar floated above an open drawer and hid the last
+ * rows of whatever pane was in it: the send row of Copilot's chat could not be reached.
+ * Lasting fix: in the shell, put the bar under an open drawer (or pad the drawer for it).
+ */
+.is-phone .app-container:has(.workspace:is(.is-left-sidedock-open, .is-right-sidedock-open)) > .mobile-navbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/*
+ * The workspace clips its drawers and must not scroll. With `overflow: hidden` it is still a scroll
+ * container: a focus or a scroll-into-view inside a drawer that is sliding in (a plugin focusing
+ * its input on open) scrolled the whole workspace sideways and left it there. `clip` cannot scroll.
+ * Lasting fix: `overflow: clip` on `.workspace` in `workspace.css`.
+ */
+div.workspace {
+  overflow: clip;
+}
