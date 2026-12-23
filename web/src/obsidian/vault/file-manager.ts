@@ -15,7 +15,7 @@ import { normalizePath } from '../base/util';
 import type { AppInternal } from '../internal';
 import { TFile, TFolder } from './files';
 import type * as I from './internal';
-import { ROOT_PATH, fileName, joinPath, parentPath } from './paths';
+import { ROOT_PATH, checkPath, fileName, joinPath, parentPath } from './paths';
 import type { Choice, ChoiceSpec } from './prompts';
 import { plural, t } from './strings';
 
@@ -190,6 +190,43 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
   /** The older name of `promptForDeletion`; Calendar calls it. */
   promptForFileDeletion(file: O.TAbstractFile): Promise<unknown> {
     return this.promptForDeletion(file);
+  }
+
+  /**
+   * Asks for a new name for `file` and renames it, links following as the settings say. Resolves
+   * once the dialog is closed, whether or not anything was renamed. Copilot calls it.
+   */
+  async promptForFileRename(file: O.TAbstractFile): Promise<void> {
+    const vault = this.app.vault;
+    if (file === vault.getRoot() || file.path === ROOT_PATH) return;
+    const extension = file instanceof TFile && file.extension ? `.${file.extension}` : '';
+    const current = file instanceof TFile ? file.basename : file.name;
+    const folder = parentPath(file.path);
+    const target = (name: string): string => joinPath(folder, name.trim() + extension);
+    const name = await this.askForName(file, current, (value) => {
+      const trimmed = value.trim();
+      if (trimmed === '') return t('rename.empty');
+      if (trimmed.includes('/')) return t('rename.slash');
+      try {
+        checkPath(trimmed);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      const existing = vault.getAbstractFileByPath(target(trimmed));
+      return existing && existing !== file ? t('rename.exists', { name: trimmed + extension }) : null;
+    });
+    if (name === null || name.trim() === current) return;
+    try {
+      await this.renameFile(file, target(name));
+    } catch (error) {
+      this.notify(t('rename.failed', { name: file.name, reason: error instanceof Error ? error.message : String(error) }));
+    }
+  }
+
+  /** The rename dialog; replaced in tests. Resolves with the accepted name, or `null` when dismissed. */
+  async askForName(file: O.TAbstractFile, current: string, validate: (value: string) => string | null): Promise<string | null> {
+    const widgets = await import('../ui/widgets');
+    return widgets.prompt(this.app, { title: t(file instanceof TFolder ? 'rename.title.folder' : 'rename.title.file'), value: current, cta: t('rename.confirm'), validate });
   }
 
   // -------------------------------------------------------------------------------------------

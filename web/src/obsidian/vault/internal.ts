@@ -407,6 +407,8 @@ export interface FileManagerInternal extends O.FileManager {
   createNewMarkdownFile(folder: O.TFolder, filename?: string): Promise<O.TFile>;
   /** Older name of the public `promptForDeletion`; Calendar 1.5.10 calls it with one file and ignores the result [PL §7.3]. */
   promptForFileDeletion(file: O.TAbstractFile): Promise<unknown>;
+  /** Asks for a new name and renames; resolves when the dialog is closed [plugins: Copilot 4.2, file menu; core-files hand-off]. */
+  promptForFileRename(file: O.TAbstractFile): Promise<void>;
 }
 
 /** `new FileManager(app)`. May read `app.vault`; reaches `metadataCache` and `workspace` lazily. */

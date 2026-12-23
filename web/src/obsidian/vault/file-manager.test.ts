@@ -280,6 +280,25 @@ describe('FileManager: deletion', () => {
     expect(await none.fileManager.trashFile(none.vault.getRoot())).toBe(false);
   });
 
+  it('renames through the rename dialog: validates the name, keeps the extension, leaves a dismissed dialog alone', async () => {
+    const h = await setup({ 'Folder/a.md': '', 'Folder/b.md': '' });
+    const file = h.vault.getFileByPath('Folder/a.md')!;
+    let answer: string | null = null;
+    const problems: Array<string | null> = [];
+    h.fileManager.askForName = async (_file, current, validate) => {
+      expect(current).toBe('a');
+      for (const candidate of ['', 'x/y', 'b', 'c']) problems.push(validate(candidate));
+      return answer;
+    };
+    await h.fileManager.promptForFileRename(file);
+    expect(h.vault.getFileByPath('Folder/a.md')).not.toBeNull();
+    expect(problems.map((problem) => problem !== null)).toEqual([true, true, true, false]);
+    answer = ' c ';
+    await h.fileManager.promptForFileRename(file);
+    expect(h.vault.getFileByPath('Folder/a.md')).toBeNull();
+    expect(h.vault.getFileByPath('Folder/c.md')).not.toBeNull();
+  });
+
   it('asks before deleting unless promptDelete is off', async () => {
     const h = await setup({ 'a.md': '', 'b.md': '' });
     const asked: string[] = [];

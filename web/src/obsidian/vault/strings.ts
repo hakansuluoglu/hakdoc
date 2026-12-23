@@ -26,6 +26,13 @@ const STRINGS = {
   'attachments.keep': 'Keep',
   'sync.conflict': 'Your offline changes to "{name}" met a newer version from another device. They were saved as "{copy}".',
   'sync.failed': 'Changes to "{name}" could not be saved to the server ({reason}). They are kept on this device.',
+  'rename.title.file': 'Rename file',
+  'rename.title.folder': 'Rename folder',
+  'rename.confirm': 'Rename',
+  'rename.empty': 'A name is needed.',
+  'rename.slash': 'A name cannot contain "/". Use "Move to…" to change the folder.',
+  'rename.exists': '"{name}" already exists here.',
+  'rename.failed': 'Could not rename "{name}": {reason}',
   'rename.failedLinks': 'Renamed, but the links in {files} could not be updated: {reason}',
 } as const;
 
