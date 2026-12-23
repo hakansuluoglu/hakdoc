@@ -94,6 +94,11 @@ body.is-phone .prompt-cancel-button {
 
 .prompt.mod-quick-switcher,
 .prompt.mod-command-palette {
+  /* The text of the rows starts where the text of the field does. */
+  & .prompt-results {
+    padding-inline: var(--size-4-2);
+  }
+
   & .suggestion-item.mod-complex {
     min-height: calc(var(--size-4-8) + 12px * var(--hd-touch));
   }
@@ -142,7 +147,8 @@ body.is-phone .prompt.mod-quick-switcher .suggestion-note {
     color: var(--text-muted);
   }
 
-  & .suggestion-item.mod-create {
+  /* Set off from the matches above it; alone, it sits as any first row does. */
+  & .suggestion-item + .suggestion-item.mod-create {
     margin-block-start: var(--size-2-1);
   }
 }

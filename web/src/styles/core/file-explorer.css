@@ -107,3 +107,8 @@
 .prompt.mod-move-file .suggestion-item {
   overflow-wrap: anywhere;
 }
+
+/* The text of the rows starts where the text of the field does. */
+.prompt.mod-move-file .prompt-results {
+  padding-inline: var(--size-4-2);
+}
