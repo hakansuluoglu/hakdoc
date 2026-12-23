@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -220,6 +221,41 @@ describe('request guard', () => {
     const sameOrigin = await t.call('GET', '/api/fs/tree', undefined, { origin: t.base, 'sec-fetch-site': 'same-origin' });
     expect(sameOrigin.status).toBe(200);
   });
+
+  /** A request with a Host header of our choosing, which fetch does not allow. */
+  function rawRequest(method: string, route: string, headers: Record<string, string>, body?: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const request = http.request(`${t.base}${route}`, { method, headers, agent: false }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      request.on('error', reject);
+      request.end(body);
+    });
+  }
+
+  it('judges a DNS-rebinding page by its Host header, whatever X-Forwarded-Host it adds', async () => {
+    const rebound = { host: 'evil.example:14296', 'sec-fetch-site': 'same-origin' };
+    expect(await rawRequest('GET', '/api/fs/tree', rebound)).toBe(403);
+    // A page script can set X-Forwarded-Host on its own same-origin fetch; it cannot set Host.
+    expect(await rawRequest('GET', '/api/fs/tree', { ...rebound, 'x-forwarded-host': 'localhost' })).toBe(403);
+    expect(await rawRequest('GET', '/api/fs/tree', { host: 'localhost', 'x-forwarded-host': 'evil.example' })).toBe(403);
+  });
+
+  it('serves a reverse proxy that keeps or rewrites Host and names the public host in X-Forwarded-Host', async () => {
+    const publicName = 'hakdoc.tail1234.ts.net';
+    const post = (host: string) =>
+      rawRequest('POST', '/api/fs/mkdir', {
+        host,
+        'x-forwarded-host': publicName,
+        origin: `https://${publicName}`,
+        'sec-fetch-site': 'same-origin',
+        'x-hakdoc-client': 'test-client',
+        'content-type': 'application/json',
+      }, JSON.stringify({ path: `proxied-${host.length}` }));
+    expect(await post(publicName)).toBe(200);
+    expect(await post(new URL(t.base).host)).toBe(200);
+  });
 });
 
 describe('search', () => {
@@ -259,6 +295,22 @@ describe('events', () => {
     expect(external.event).toBe('create');
     expect(external.stat).toMatchObject({ type: 'file', size: 9 });
     ws.close();
+  });
+
+  it('refuses a WebSocket whose Host is foreign, whatever X-Forwarded-Host says', async () => {
+    const open = (headers: Record<string, string>) => {
+      const ws = new WebSocket(`${t.base.replace('http', 'ws')}/api/events`, { headers });
+      return new Promise<string>((resolve) => {
+        ws.once('open', () => {
+          ws.close();
+          resolve('open');
+        });
+        ws.once('error', () => resolve('refused'));
+      });
+    };
+    expect(await open({ host: 'evil.example:14296' })).toBe('refused');
+    expect(await open({ host: 'evil.example:14296', 'x-forwarded-host': 'localhost' })).toBe('refused');
+    expect(await open({ host: 'localhost' })).toBe('open');
   });
 
   it('refuses a WebSocket opened from another site', async () => {

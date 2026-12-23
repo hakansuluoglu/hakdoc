@@ -26,6 +26,11 @@ Implementation: `server/`; tests: `server/test/`.
   header (a random id the client generates once per tab). Requests that the
   browser marks as cross-site are refused. There is no login: the server is
   reachable only from the tailnet.
+- **Host check (DNS rebinding).** The `Host` header must name an allowed host
+  (see `HAKDOC_ALLOWED_HOSTS`), and so must `X-Forwarded-Host` when a reverse
+  proxy sends it; otherwise `403`. `X-Forwarded-Host` never stands in for
+  `Host`, because a page script can add it to its own requests. The same check
+  applies to the `/api/events` WebSocket and to `/mcp`.
 
 ## Files — `/api/fs`
 

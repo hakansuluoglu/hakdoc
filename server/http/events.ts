@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { VaultChange, VaultWatcher } from '../vault/watcher.ts';
-import { isAllowedHost, isSameOriginRequest } from './security.ts';
+import { isAllowedRequestHost, isSameOriginRequest } from './security.ts';
 
 export const EVENTS_PATH = '/api/events';
 const PING_INTERVAL_MS = 25_000;
@@ -32,9 +32,7 @@ export function attachEvents(
   server.on('upgrade', (req, socket, head) => {
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (pathname !== EVENTS_PATH) return;
-    const forwardedHost = req.headers['x-forwarded-host'];
-    const host = typeof forwardedHost === 'string' ? forwardedHost : req.headers.host;
-    if (!isAllowedHost(host, allowedHosts) || !isSameOriginRequest(req)) {
+    if (!isAllowedRequestHost(req, allowedHosts) || !isSameOriginRequest(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
