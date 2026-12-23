@@ -49,13 +49,15 @@ test('Copilot opens its chat view and renders its input', async ({ open }) => {
     const viewport = page.viewportSize()!;
     expect(box.width).toBeGreaterThan(150);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-    // Nothing of the shell lies over the bottom of the pane, where the send row is.
-    const covered = await view.evaluate((el) => {
-      const content = el.querySelector('.view-content')!.getBoundingClientRect();
-      const hits = [0.2, 0.5, 0.9].map((share) => document.elementFromPoint(content.left + content.width * share, content.bottom - 12));
-      return hits.filter((hit) => !hit || !el.contains(hit)).map((hit) => (hit as HTMLElement | null)?.className ?? 'nothing');
-    });
-    expect(covered).toEqual([]);
+    // Nothing of the shell lies over the bottom of the pane, where the send row is. Asked until it
+    // holds: on the phone the drawer is still sliding in, and what is under a point changes with it.
+    const covered = (): Promise<string[]> =>
+      view.evaluate((el) => {
+        const content = el.querySelector('.view-content')!.getBoundingClientRect();
+        const hits = [0.2, 0.5, 0.9].map((share) => document.elementFromPoint(content.left + content.width * share, content.bottom - 12));
+        return hits.filter((hit) => !hit || !el.contains(hit)).map((hit) => (hit as HTMLElement | null)?.className ?? 'nothing');
+      });
+    await expect.poll(covered, { timeout: 5_000 }).toEqual([]);
     await s.shot('chat view');
   });
 
