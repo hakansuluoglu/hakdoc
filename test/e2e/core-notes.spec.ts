@@ -345,6 +345,142 @@ test.describe('templates', () => {
   });
 });
 
+/** Opens the "More options" menu of the active tab. */
+async function moreOptions(page: Page, testInfo: TestInfo): Promise<void> {
+  // On the phone the keyboard goes away first, as it does when the user taps outside the text.
+  if (isPhone(testInfo)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.locator('.workspace-leaf.mod-active .view-actions [aria-label="More options"]').click();
+}
+
+test.describe('note composer', () => {
+  test('a heading is extracted into a note of its own, and links to what moved follow', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    const p = testInfo.project.name;
+    const source = `Composer/Src ${p}.md`;
+    const ref = `Composer/Ref ${p}.md`;
+    const created = `Alpha ${p}.md`;
+    const original = `# Plan\n\nSee [[#Alpha ${p}]] and [[#Deep part|deep]].\n\n## Alpha ${p}\n\nBody of alpha with a block. ^alpha-block\n\nBack to [[#Plan]].\n\n### Deep part\n\nDeep text.\n\n## Rest\n\nStays here.\n`;
+    await putFile(request, source, original);
+    await putFile(request, ref, `Links: [[Src ${p}#Alpha ${p}]] and [[Src ${p}#Deep part]] and [[Src ${p}#^alpha-block]] and [[Src ${p}#Rest]].\n`);
+    await boot(page);
+    try {
+      await openNote(page, source);
+      const heading = page.locator('.workspace-leaf.mod-active .cm-line', { hasText: new RegExp(`^(## )?Alpha ${p}$`) });
+      await heading.click();
+      // The editor's context menu on a heading line; a tab's "More options" offers the same by touch.
+      if (isPhone(testInfo)) await moreOptions(page, testInfo);
+      else await heading.click({ button: 'right' });
+      await page.screenshot({ path: testInfo.outputPath('composer-menu.png') });
+      await page.locator('.menu .menu-item', { hasText: 'Extract this heading...' }).click();
+
+      // The heading is offered as the name of the new note.
+      const prompt = page.locator('.modal-container .prompt');
+      await expect(prompt.locator('input')).toHaveValue(`Alpha ${p}`);
+      await expect(prompt.locator('.suggestion-item.is-selected')).toContainText('Create new note');
+      await page.screenshot({ path: testInfo.outputPath('composer-picker.png') });
+      if (isPhone(testInfo)) await prompt.locator('.suggestion-item.is-selected').tap();
+      else await page.keyboard.press('Enter');
+      await expect(page.locator('.notice', { hasText: `Moved to "Alpha ${p}". Updated 5 links.` })).toBeVisible();
+
+      // The new note holds the section; its link back to a heading that stayed now names the source.
+      await expect.poll(() => readFile(request, created)).toBe(`Body of alpha with a block. ^alpha-block\n\nBack to [[Src ${p}#Plan]].\n\n### Deep part\n\nDeep text.\n`);
+      // The source keeps a link in place of the section, and its own links to what moved follow.
+      const after = `# Plan\n\nSee [[Alpha ${p}]] and [[Alpha ${p}#Deep part|deep]].\n\n[[Alpha ${p}]]\n\n## Rest\n\nStays here.\n`;
+      await expect.poll(() => readFile(request, source)).toBe(after);
+      // So do links in other notes; a link to a heading that stayed is left alone.
+      await expect.poll(() => readFile(request, ref)).toBe(`Links: [[Alpha ${p}]] and [[Alpha ${p}#Deep part]] and [[Alpha ${p}#^alpha-block]] and [[Src ${p}#Rest]].\n`);
+      await page.screenshot({ path: testInfo.outputPath('composer-extracted.png') });
+
+      // In the source it was one step: a single undo brings the section and the links back.
+      await runCommand(page, 'editor:undo');
+      await expect.poll(() => readFile(request, source)).toBe(original);
+      expect(problems).toEqual([]);
+    } finally {
+      for (const file of [source, ref, created]) await removeFile(request, file);
+      await removeFolder(request, 'Composer');
+    }
+  });
+
+  test('a selection is moved to the end of an existing note, leaving an embed when the setting says so', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    const p = testInfo.project.name;
+    const source = `Selection source ${p}.md`;
+    const target = `Selection target ${p}.md`;
+    await putFile(request, source, 'Keep this.\n\nMove this sentence. ^moved\n\nKeep that too, see [[#^moved]].\n');
+    await putFile(request, target, 'Already here.\n');
+    await boot(page);
+    try {
+      await openSettingsTab(page, testInfo, 'Note composer');
+      await settingRow(page, 'Text after extraction').locator('select').selectOption('embed');
+      await page.screenshot({ path: testInfo.outputPath('composer-settings.png') });
+      await closeSettings(page);
+      await expectConfig(request, 'note-composer', { replacementText: 'embed' });
+
+      await openNote(page, source);
+      await page.locator('.workspace-leaf.mod-active .cm-content').click();
+      // The middle paragraph, selected the way a triple click selects it.
+      await page.evaluate(() => (window as any).app.workspace.activeEditor.editor.setSelection({ line: 2, ch: 0 }, { line: 2, ch: 26 }));
+      await moreOptions(page, testInfo);
+      await page.locator('.menu .menu-item', { hasText: 'Extract current selection...' }).click();
+      const prompt = page.locator('.modal-container .prompt');
+      await prompt.locator('input').fill(`selection target ${p}`);
+      // A name that is already a note selects that note instead of offering a new one.
+      await expect(prompt.locator('.suggestion-item.is-selected')).toHaveText(`Selection target ${p}`);
+      if (isPhone(testInfo)) await prompt.locator('.suggestion-item.is-selected').tap();
+      else await page.keyboard.press('Enter');
+
+      await expect.poll(() => readFile(request, target)).toBe('Already here.\n\nMove this sentence. ^moved\n');
+      await expect.poll(() => readFile(request, source)).toBe(`Keep this.\n\n![[Selection target ${p}]]\n\nKeep that too, see [[Selection target ${p}#^moved]].\n`);
+      expect(problems).toEqual([]);
+    } finally {
+      for (const file of [source, target]) await removeFile(request, file);
+      await restoreConfig(request, 'note-composer', null);
+    }
+  });
+
+  test('a note is merged into another: content appended, properties merged, links retargeted, the merged note deleted', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    const p = testInfo.project.name;
+    const a = `Merge A ${p}.md`;
+    const b = `Merge B ${p}.md`;
+    const ref = `Merge Ref ${p}.md`;
+    await putFile(request, a, '---\ntags:\n  - from-a\n---\n## From A\n\nA body with [[Welcome]].\n');
+    await putFile(request, b, 'B body.\n');
+    await putFile(request, ref, `See [[Merge A ${p}]], [[Merge A ${p}#From A|the section]] and [md](<Merge A ${p}.md>).\n`);
+    await boot(page);
+    try {
+      await openNote(page, a);
+      await moreOptions(page, testInfo);
+      await page.locator('.menu .menu-item', { hasText: 'Merge entire file with...' }).click();
+      const prompt = page.locator('.modal-container .prompt');
+      // The note itself is not offered as its own target.
+      await prompt.locator('input').fill(`Merge ${p}`);
+      await expect(prompt.locator('.suggestion-item', { hasText: `Merge A ${p}` })).toHaveCount(0);
+      await prompt.locator('input').fill(`Merge B ${p}`);
+      await expect(prompt.locator('.suggestion-item.is-selected')).toHaveText(`Merge B ${p}`);
+      if (isPhone(testInfo)) await prompt.locator('.suggestion-item.is-selected').tap();
+      else await page.keyboard.press('Enter');
+
+      // Merging deletes a note, so it asks first.
+      const confirm = page.locator('.modal-container.mod-confirmation');
+      await expect(confirm).toContainText(`"Merge A ${p}" will be added to the end of "Merge B ${p}" and then deleted.`);
+      await page.screenshot({ path: testInfo.outputPath('composer-confirm.png') });
+      await confirm.locator('button', { hasText: /^Merge$/ }).click();
+
+      await expect(page.locator('.notice', { hasText: `Merged "Merge A ${p}" into "Merge B ${p}". Updated 3 links.` })).toBeVisible();
+      await expect.poll(() => readFile(request, b)).toBe('---\ntags:\n  - from-a\n---\nB body.\n\n## From A\n\nA body with [[Welcome]].\n');
+      await expect.poll(() => readFile(request, ref)).toBe(`See [[Merge B ${p}]], [[Merge B ${p}#From A|the section]] and [md](<Merge B ${p}.md>).\n`);
+      await expect.poll(() => readFile(request, a)).toBeNull();
+      // The tab that showed the merged note now shows the note it became part of.
+      await expect.poll(() => activePath(page)).toBe(b);
+      await expect(page.locator('.workspace-leaf.mod-active .cm-content')).toContainText('A body with');
+      expect(problems).toEqual([]);
+    } finally {
+      for (const file of [a, b, ref, `.trash/Merge A ${p}.md`]) await removeFile(request, file);
+    }
+  });
+});
+
 // The public bundles of the acceptance plugins live outside the repository; found by walking up
 // from the working directory (a worktree sits two levels below the main checkout).
 async function findBundles(): Promise<string | null> {

@@ -1,0 +1,53 @@
+// Every user-visible string of the note composer plugin.
+const STRINGS = {
+  name: 'Note composer',
+  description: 'Merges notes, and extracts a selection or a heading into a note of its own, keeping links intact.',
+  'command.merge': 'Merge current file with another file...',
+  'command.extractSelection': 'Extract current selection...',
+  'command.extractHeading': 'Extract this heading...',
+  'menu.merge': 'Merge entire file with...',
+  'menu.extractSelection': 'Extract current selection...',
+  'menu.extractHeading': 'Extract this heading...',
+  'picker.merge.placeholder': 'Select the note to merge into…',
+  'picker.extract.placeholder': 'Name a new note, or select one to append to…',
+  'picker.empty': 'No note matches.',
+  'picker.create': 'Create new note',
+  'picker.navigate': 'to navigate',
+  'picker.merge': 'to merge',
+  'picker.extract': 'to move there',
+  'picker.createKey': 'to create a new note',
+  'picker.dismiss': 'to dismiss',
+  'confirm.title': 'Merge notes',
+  'confirm.message': '"{source}" will be added to the end of "{target}" and then deleted. Links to "{source}" will point to "{target}".',
+  'confirm.dontAsk': 'Do not ask again',
+  'confirm.merge': 'Merge',
+  'confirm.cancel': 'Cancel',
+  'notice.noFile': 'Open a note first.',
+  'notice.noSelection': 'Select the text to extract first.',
+  'notice.noHeading': 'The cursor is not under a heading.',
+  'notice.changed': 'The note changed in the meantime. Nothing was extracted.',
+  'notice.badName': '"{name}" cannot be used as a note name.',
+  'notice.merged': 'Merged "{source}" into "{target}".',
+  'notice.extracted': 'Moved to "{target}".',
+  'notice.links.one': ' Updated 1 link.',
+  'notice.links.other': ' Updated {count} links.',
+  'notice.failed': 'The note composer could not finish: {reason}',
+  'notice.templateMissing': 'The note composer template "{path}" was not found; the note was created without it.',
+  'setting.replacement': 'Text after extraction',
+  'setting.replacement.desc': 'What is left in place of the text that was moved out.',
+  'setting.replacement.link': 'Link to the new note',
+  'setting.replacement.embed': 'Embed the new note',
+  'setting.replacement.none': 'Nothing',
+  'setting.template': 'Template file location',
+  'setting.template.desc': 'A note used as the frame of extracted notes. Variables: {{content}}, {{fromTitle}}, {{newTitle}}, {{date}}, {{time}}.',
+  'setting.template.placeholder': 'Example: Templates/Extract',
+  'setting.template.missing': 'This file does not exist.',
+  'setting.confirm': 'Confirm file merge',
+  'setting.confirm.desc': 'Ask before one note is merged into another.',
+} as const;
+
+export type StringKey = keyof typeof STRINGS;
+
+export function t(key: StringKey, vars: Record<string, string | number> = {}): string {
+  return STRINGS[key].replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
+}
