@@ -208,6 +208,41 @@ test.describe('updates', () => {
       await writeFile(swPath, original);
     }
   });
+
+  test('a waiting version that a newer deployment replaces leaves no cache behind', async ({ page }) => {
+    const swPath = path.join(dist, 'sw.js');
+    const original = await readFile(swPath, 'utf8');
+    let version = '';
+    const waitingVersion = (): Promise<string | null> =>
+      page.evaluate(async () => {
+        const waiting = (await navigator.serviceWorker.getRegistration())?.waiting;
+        if (!waiting) return null;
+        return new Promise<string>((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (event) => resolve(event.data.version);
+          waiting.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+        });
+      });
+    const deploy = async (next: string): Promise<void> => {
+      await writeFile(swPath, original.replace(`"version":"${version}"`, `"version":"${next}"`));
+      await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update());
+      await expect.poll(waitingVersion, { timeout: 15_000 }).toBe(next);
+    };
+    try {
+      await open(page);
+      version = await controlled(page);
+      // Two deployments while the notice is ignored: the first one waits and is then replaced.
+      await deploy(`${version}-next`);
+      await deploy(`${version}-later`);
+      await expect
+        .poll(() => page.evaluate(async () => (await caches.keys()).filter((name) => name.startsWith('hakdoc-shell-')).sort()))
+        .toEqual([`hakdoc-shell-${version}`, `hakdoc-shell-${version}-later`]);
+      // The open page still runs on its own version's files.
+      expect(await controlled(page)).toBe(version);
+    } finally {
+      await writeFile(swPath, original);
+    }
+  });
 });
 
 test.describe('sync status', () => {

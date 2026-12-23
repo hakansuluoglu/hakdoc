@@ -43,8 +43,42 @@ async function precacheOne(cache, url) {
   await cache.put(url, response);
 }
 
+/** The build version of the worker that serves the open pages now; `null` when there is none or it does not say. */
+function activeVersion() {
+  const active = self.registration && self.registration.active;
+  if (!active) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), 2000);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      resolve((event.data && event.data.version) || null);
+    };
+    active.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+  });
+}
+
+/**
+ * Shell caches of versions that will never run: a waiting version replaced by a newer deployment
+ * never activates, so `activate` never clears its cache, and a failed install leaves a partial one.
+ * The active version's cache stays: the open pages still load from it.
+ */
+async function dropSupersededShells() {
+  const active = await activeVersion();
+  if (!active) return;
+  const keep = new Set([SHELL_CACHE, `${PREFIX}shell-${active}`]);
+  const names = await caches.keys();
+  await Promise.all(names.filter((name) => name.startsWith(`${PREFIX}shell-`) && !keep.has(name)).map((name) => caches.delete(name)));
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => Promise.all(PRECACHE.map((url) => precacheOne(cache, url)))));
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => Promise.all(PRECACHE.map((url) => precacheOne(cache, url))))
+      // Only now: precaching copies unchanged files from the older caches.
+      .then(() => dropSupersededShells().catch(() => undefined)),
+  );
 });
 
 self.addEventListener('activate', (event) => {
