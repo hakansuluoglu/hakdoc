@@ -41,6 +41,14 @@ const structureTheme = EditorView.baseTheme({
   '&.mod-min-font-16 .cm-content': { fontSize: 'max(16px, 1em)' },
 });
 
+function hasFinePointer(): boolean {
+  try {
+    return activeWindow.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  } catch {
+    return false;
+  }
+}
+
 /** Keys that reconfigure the base level when they change. */
 const BASE_CONFIG_KEYS = new Set(['useTab', 'tabSize', 'rightToLeft', 'spellcheck', 'autoPairBrackets', 'autoPairMarkdown', 'smartIndentList', 'vimMode']);
 
@@ -481,7 +489,10 @@ export class BaseEditor extends Component {
       scroller.scrollTop = top;
       scroller.scrollLeft = left;
     }
-    if (state.focus && (!Platform.isMobile || state.focusOnMobile)) this.focus();
+    // On the mobile profile `focus` alone does not focus (the on-screen keyboard would pop up). The
+    // profile is mobile on every device here, so a device with a mouse and a hardware keyboard is
+    // treated like the desktop app: opening a note puts the caret into it.
+    if (state.focus && (!Platform.isMobile || state.focusOnMobile || hasFinePointer())) this.focus();
     if (Object.prototype.hasOwnProperty.call(state, 'scroll') && typeof state.scroll == 'number') this.applyScroll(state.scroll);
 
     const { doc } = this.cm.state;
