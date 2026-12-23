@@ -53,7 +53,8 @@ export class AppearanceSettingTab extends BuiltinSettingTab {
           }),
       )
       .addColorPicker((picker) => {
-        const accent = String(vault.getConfig('accentColor') ?? '');
+        // Without a configured accent the swatch shows the one in use, not the picker's black.
+        const accent = String(vault.getConfig('accentColor') ?? '') || accentInUse();
         if (/^#[0-9a-f]{6}$/i.test(accent)) picker.setValue(accent);
         picker.onChange((value) => app.setAccentColor(value));
       });
@@ -142,4 +143,23 @@ export class AppearanceSettingTab extends BuiltinSettingTab {
         .addToggle((control) => control.setValue(app.customCss.enabledSnippets.has(snippet)).onChange((value) => app.customCss.setCssEnabledStatus(snippet, value)));
     }
   }
+}
+
+/** `rgb(246, 148, 49)` → `#f69431`; anything else → ``. */
+export function rgbToHex(color: string): string {
+  const match = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(color.trim());
+  if (!match) return '';
+  return `#${[1, 2, 3].map((i) => Number(match[i]).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The accent the stylesheet resolves to right now, as a hex colour. A custom property only gives
+ * back its token text, so the colour is read from an element that uses it.
+ */
+function accentInUse(): string {
+  const probe = document.body.createDiv();
+  probe.style.color = 'var(--color-accent)';
+  const hex = rgbToHex(getComputedStyle(probe).color);
+  probe.remove();
+  return hex;
 }

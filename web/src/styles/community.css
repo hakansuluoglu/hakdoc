@@ -1,0 +1,345 @@
+/*
+ * Community plugin browser and theme browser (settings/browser/*): a searchable list on one side,
+ * the chosen entry with its actions and README on the other. On a phone the list fills the sheet
+ * and the details replace it while `is-details-open` is set.
+ */
+
+.modal.mod-community-modal {
+  & > .modal-content {
+    min-height: 0;
+  }
+}
+
+.community-modal-sidebar {
+  display: flex;
+  flex: 0 0 var(--modal-community-sidebar-width);
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  border-inline-end: 1px solid var(--divider-color);
+  background-color: var(--modal-sidebar-background);
+}
+
+.community-modal-controls {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding: var(--size-4-3) var(--size-4-3) var(--size-4-2);
+  border-block-end: 1px solid var(--divider-color);
+
+  & .search-input-container {
+    /* Leaves room for the modal's close button on a phone, where the sidebar is the whole sheet. */
+    width: 100%;
+  }
+}
+
+.community-modal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-2-3) var(--size-4-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.community-modal-sort,
+.community-modal-installed-only {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-3);
+  min-height: calc(var(--touch-size-m) * var(--hd-touch));
+  white-space: nowrap;
+  cursor: var(--cursor);
+}
+
+.community-modal-sort .dropdown {
+  height: calc(var(--input-height) - var(--size-4-1) * (1 - var(--hd-touch)));
+  font-weight: var(--font-normal);
+}
+
+.community-modal-search-summary {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.community-modal-search-results {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  min-height: 0;
+  padding: var(--size-4-2);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.community-modal-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-3);
+  padding: var(--size-4-8) var(--size-4-4);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  text-align: center;
+  text-wrap: balance;
+
+  &.mod-warning {
+    color: var(--text-error);
+  }
+}
+
+.community-modal-more {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-block: var(--size-4-2);
+}
+
+/* One entry of the list. */
+.community-item {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.45;
+  cursor: var(--cursor);
+  outline: none;
+  transition: background-color var(--anim-duration-superfast) ease;
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--nav-item-background-hover);
+    }
+  }
+
+  &.is-selected {
+    background-color: var(--nav-item-background-active);
+  }
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--hd-focus-color);
+  }
+}
+
+.community-item-name {
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+
+/* The "installed" mark sits beside the name, not under it. */
+.community-item > .community-item-badge {
+  position: absolute;
+  inset-block-start: var(--size-4-2);
+  inset-inline-end: var(--size-4-2);
+  background-color: var(--hd-accent-wash);
+  color: var(--text-accent);
+}
+
+.community-item:has(> .community-item-badge) > .community-item-name {
+  padding-inline-end: var(--size-4-18);
+}
+
+.community-item-author,
+.community-item-downloads {
+  color: var(--text-faint);
+}
+
+.community-item-downloads {
+  font-variant-numeric: tabular-nums;
+}
+
+.community-item-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.community-item-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2-2);
+  margin-block-start: var(--size-2-1);
+}
+
+/* Themes: a screenshot card. The frame keeps its shape while the picture loads or is missing. */
+.community-item.mod-theme {
+  gap: var(--size-2-2);
+  padding: var(--size-4-2);
+}
+
+.community-item-screenshot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  margin-block-end: var(--size-2-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  box-shadow: 0 0 0 1px var(--background-modifier-border);
+  color: transparent;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* The chosen entry. */
+.community-modal-details {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: var(--size-4-10) var(--size-4-10) var(--size-4-12);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+
+  &:empty::before {
+    content: '';
+    display: block;
+    height: 100%;
+  }
+
+  & > .community-item-screenshot {
+    max-width: 640px;
+    margin-block-end: var(--size-4-5);
+    border-radius: var(--radius-l);
+  }
+}
+
+.community-modal-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
+  max-width: var(--setting-group-max-width);
+  padding-block-end: var(--size-4-5);
+  border-block-end: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+
+  & .mod-warning {
+    color: var(--text-error);
+  }
+
+  & > .community-item-screenshot {
+    max-width: 560px;
+    margin-block-end: var(--size-4-3);
+    border-radius: var(--radius-l);
+  }
+}
+
+.community-modal-info-name {
+  color: var(--text-normal);
+  font-size: calc(var(--font-ui-large) * 1.15);
+  font-weight: var(--font-bold);
+  letter-spacing: -0.02em;
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.community-modal-info-author,
+.community-modal-info-version,
+.community-modal-info-repo {
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.community-modal-info-desc {
+  margin-block-start: var(--size-4-1);
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
+}
+
+.community-modal-button-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block-start: var(--size-4-3);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.community-modal-info-notes {
+  margin-block-start: var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.community-modal-readme {
+  max-width: var(--file-line-width);
+  padding-block-start: var(--size-4-5);
+  color: var(--text-normal);
+  font-family: var(--font-text);
+  font-size: var(--font-text-size);
+  line-height: var(--line-height-normal);
+  user-select: text;
+  -webkit-user-select: text;
+
+  & img {
+    max-width: 100%;
+  }
+}
+
+.community-modal-back-button {
+  display: none;
+}
+
+/* Phone: one pane at a time. */
+.is-phone .modal.mod-community-modal {
+  & .community-modal-sidebar {
+    flex: 1 1 auto;
+    border: none;
+    background-color: transparent;
+  }
+
+  & .community-modal-details {
+    display: none;
+    padding: var(--size-4-4) var(--size-4-4) max(var(--size-4-8), var(--safe-area-inset-bottom));
+  }
+
+  &.is-details-open {
+    & .community-modal-sidebar {
+      display: none;
+    }
+
+    & .community-modal-details {
+      display: block;
+    }
+
+    & .community-modal-back-button {
+      position: absolute;
+      inset-inline-start: var(--size-4-2);
+      display: inline-flex;
+
+      &.mod-raised {
+        background-color: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+    }
+  }
+}
+
+.mod-rtl .community-modal-back-button .svg-icon {
+  transform: scaleX(-1);
+}

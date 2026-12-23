@@ -5,6 +5,16 @@ import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate
 
 const PREFIX_RE = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[.\][ \t]+)?)?/;
 
+/**
+ * The inline style of a hanging line. Besides the two declarations the reference writes, it carries
+ * the width as `--hd-hanging-indent`: an inline `padding-inline-start` would otherwise replace any
+ * padding the stylesheet gives the line (a code block's inner margin, a quote's bar), and the
+ * stylesheet needs the number to add its own to it.
+ */
+export function hangingIndentStyle(width: number): string {
+  return `text-indent: -${width}px; padding-inline-start: ${width}px; --hd-hanging-indent: ${width}px`;
+}
+
 class HangingIndent {
   decorations: DecorationSet = Decoration.none;
   private font = '';
@@ -84,7 +94,7 @@ class HangingIndent {
         if (width <= 0) continue;
         let deco = this.decos.get(width);
         if (!deco) {
-          deco = Decoration.line({ attributes: { style: `text-indent: -${width}px; padding-inline-start: ${width}px` } });
+          deco = Decoration.line({ attributes: { style: hangingIndentStyle(width) } });
           this.decos.set(width, deco);
         }
         out.push(deco.range(line.from));

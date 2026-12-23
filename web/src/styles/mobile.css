@@ -40,7 +40,8 @@
   body.mod-toolbar-open .mobile-toolbar {
     position: fixed;
     inset-inline: 0;
-    inset-block-end: var(--keyboard-height);
+    /* The toolbar component measures the visual viewport and reports how far to lift itself. */
+    inset-block-end: var(--mobile-toolbar-offset, var(--keyboard-height));
     z-index: var(--layer-status-bar);
     display: block;
     padding: var(--size-2-3) max(var(--size-4-2), var(--safe-area-inset-left)) var(--size-2-3) max(var(--size-4-2), var(--safe-area-inset-right));
@@ -85,7 +86,8 @@
     color: var(--icon-color-focused);
   }
 
-  &[aria-pressed='true'] {
+  &[aria-pressed='true'],
+  &.is-active {
     color: var(--icon-color-active);
   }
 }
@@ -95,14 +97,9 @@
  * --------------------------------------------------------------------------------------------- */
 
 .is-phone {
-  /* One pane: the tab row gives way to the tab switcher, and of several tab groups only the one
-     marked visible is on screen. Without that mark nothing is hidden. */
+  /* One pane: the tab row gives way to the tab switcher. Which tab group is on screen is the
+     workspace's business; it hides the others inline. */
   & .mod-root .workspace-tab-header-container {
-    display: none;
-  }
-
-  & .mod-root:has(.workspace-tabs.mod-visible) .workspace-tabs:not(.mod-visible),
-  & .mod-root:has(.workspace-tabs.mod-visible) .workspace-split:not(:has(.workspace-tabs.mod-visible)) {
     display: none;
   }
 
@@ -110,17 +107,18 @@
     display: none !important;
   }
 
-  /* Drawers slide over the note; the note dims behind them. */
-  & .workspace-drawer {
+  /* Drawers slide in from the side at full height; the scrim behind them is the workspace's own
+     element (workspace.css). */
+  & .workspace-drawer,
+  & .workspace-drawer:not(.is-pinned) {
     position: absolute;
     inset-block: 0;
-    z-index: var(--layer-sidedock);
     width: var(--mobile-sidebar-width);
     max-width: calc(100% - var(--size-4-10));
     padding-block: var(--safe-area-inset-top) var(--safe-area-inset-bottom);
     border: none;
+    border-radius: 0;
     box-shadow: var(--shadow-l);
-    animation: hd-drawer-in var(--anim-duration-moderate) var(--anim-motion-smooth);
 
     &.mod-left {
       inset-inline-start: 0;
@@ -131,15 +129,6 @@
       inset-inline-end: 0;
       --hd-drawer-from: 100%;
     }
-  }
-
-  & .workspace:is(.is-left-sidedock-open, .is-right-sidedock-open) > .workspace-split.mod-root::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: var(--layer-cover);
-    background-color: var(--background-modifier-cover);
-    animation: hd-fade-in var(--anim-duration-moderate) ease;
   }
 
   & .workspace-drawer-ribbon {
@@ -184,7 +173,7 @@
       inset-inline: 0;
       inset-block: calc(var(--view-header-top-offset) * -1) calc(var(--size-4-4) * -1);
       z-index: -1;
-      background: linear-gradient(to bottom, var(--background-primary) 35%, transparent);
+      background: linear-gradient(to bottom, var(--background-primary) 62%, transparent);
       opacity: var(--view-top-fade-opacity);
       pointer-events: none;
     }
@@ -335,9 +324,10 @@
   }
 
   /* Modals rise from the bottom edge as sheets. */
+  /* The sheet ends where the software keyboard begins. */
   & .modal-container {
     align-items: flex-end;
-    padding: var(--safe-area-inset-top) 0 0;
+    padding: var(--safe-area-inset-top) 0 var(--keyboard-height);
   }
 
   & .modal {
@@ -412,7 +402,7 @@
     display: none;
   }
 
-  /* Settings: the list of tabs, or one tab. A tab is open when one nav item is active. */
+  /* Settings: the list of tabs, or one tab; the modal carries `is-tab-open` while a tab is shown. */
   & .modal.mod-sidebar-layout {
     padding: 0;
 
@@ -478,7 +468,7 @@
     padding: var(--size-4-4) var(--size-4-4) max(var(--size-4-8), var(--safe-area-inset-bottom));
   }
 
-  & .vertical-tabs-container:has(.vertical-tab-nav-item.is-active) {
+  & .modal.is-tab-open .vertical-tabs-container {
     & > .vertical-tab-header {
       display: none;
     }
@@ -488,7 +478,7 @@
     }
   }
 
-  & .modal.mod-sidebar-layout:has(.vertical-tab-nav-item.is-active) .modal-setting-back-button {
+  & .modal.mod-sidebar-layout.is-tab-open .modal-setting-back-button {
     position: absolute;
     inset-inline-start: var(--size-4-2);
     display: inline-flex;
@@ -511,11 +501,17 @@
     & input[type='number'],
     & input[type='password'],
     & input:not([type]),
-    & textarea,
-    & .search-input-container,
-    & select {
+    & textarea {
       flex: 1 1 100%;
       width: 100%;
+    }
+
+    & .search-input-container,
+    & select {
+      /* Takes the row, but leaves room for a button that belongs beside it. */
+      flex: 1 1 12em;
+      width: auto;
+      min-width: 0;
     }
   }
 
@@ -562,7 +558,7 @@
 .menu.mod-sheet {
   position: fixed;
   /* The menu component writes a pointer position inline; a sheet ignores it. */
-  inset: auto var(--size-4-2) max(var(--size-4-2), var(--safe-area-inset-bottom)) !important;
+  inset: auto var(--size-4-2) calc(max(var(--size-4-2), var(--safe-area-inset-bottom)) + var(--keyboard-height)) !important;
   width: auto;
   min-width: 0;
   max-width: none;
@@ -572,14 +568,25 @@
   font-size: var(--font-ui-medium);
   animation: hd-sheet-in var(--anim-duration-slow) var(--anim-motion-smooth);
 
+  /* The handle to drag the sheet by: a small bar inside a zone a thumb can hold. */
   & .menu-grabber {
+    position: relative;
     display: block;
     flex: 0 0 auto;
-    width: 36px;
-    height: 4px;
-    margin: var(--size-4-2) auto 0;
-    border-radius: 2px;
-    background-color: var(--background-modifier-border-hover);
+    height: var(--touch-size-m);
+    margin-block-end: calc(var(--size-4-6) * -1);
+    touch-action: none;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block-start: var(--size-4-2);
+      inset-inline-start: calc(50% - 18px);
+      width: 36px;
+      height: 4px;
+      border-radius: 2px;
+      background-color: var(--background-modifier-border-hover);
+    }
   }
 
   & .menu-scroll {
@@ -605,6 +612,23 @@
       height: var(--icon-m);
     }
   }
+}
+
+/* Suggestions as a sheet: above the keyboard, so the field being typed in stays visible. */
+.suggestion-container.mod-sheet {
+  position: fixed;
+  inset: auto var(--size-4-2) calc(var(--size-4-2) + var(--keyboard-height)) !important;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: min(42vh, 320px);
+  border-radius: var(--touch-radius-l);
+  box-shadow: var(--shadow-l);
+  animation: hd-sheet-in var(--anim-duration-moderate) var(--anim-motion-smooth);
+}
+
+body.mod-toolbar-open .suggestion-container.mod-sheet {
+  inset-block-end: calc(var(--size-4-2) + var(--keyboard-height) + var(--mobile-toolbar-height) + var(--size-4-3)) !important;
 }
 
 /* ------------------------------------------------------------------------------------------------

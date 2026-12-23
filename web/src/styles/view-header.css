@@ -97,10 +97,21 @@ body.is-tablet:not(.show-view-header) .mod-root .view-header {
     display: none;
   }
 
+  /* A long path scrolls sideways; it fades towards whichever side has more to show. */
   &.mod-fade {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--size-4-4), #000 calc(100% - var(--size-4-4)), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 var(--size-4-4), #000 calc(100% - var(--size-4-4)), transparent);
+    --scroll-fade-offset-left: var(--size-4-4);
+    --scroll-fade-offset-right: var(--size-4-4);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--scroll-fade-offset-left), #000 calc(100% - var(--scroll-fade-offset-right)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--scroll-fade-offset-left), #000 calc(100% - var(--scroll-fade-offset-right)), transparent);
     padding-inline: var(--size-4-4);
+  }
+
+  &.mod-fade.mod-at-start {
+    --scroll-fade-offset-left: 0px;
+  }
+
+  &.mod-fade.mod-at-end {
+    --scroll-fade-offset-right: 0px;
   }
 }
 
@@ -140,6 +151,7 @@ body.is-tablet:not(.show-view-header) .mod-root .view-header {
   padding: var(--size-2-1) var(--size-2-2);
   border-radius: var(--radius-s);
   color: var(--text-normal);
+  font-size: var(--hd-field-font-size);
   font-weight: var(--font-medium);
   outline: none;
   cursor: text;

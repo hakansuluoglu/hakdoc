@@ -6,7 +6,7 @@ vi.mock('../ui/notice', () => import('./testing/fake-ui'));
 vi.mock('../markdown/renderer', () => import('./testing/fake-ui'));
 
 import type { InternalPluginDefinition } from '../internal';
-import { hexToHsl, isValidConfigDir, resolveConfigDir } from './app';
+import { hexToHsl, inkReadsBetterOn, isValidConfigDir, resolveConfigDir } from './app';
 import { registerBuiltins } from './builtins';
 import { Plugin } from './plugin';
 import { buildObsidianUrl, parseObsidianUrl, parsePageUrlAction } from './protocol';
@@ -226,6 +226,23 @@ describe('appearance (globals-and-dom §12.2)', () => {
     expect(body.style.getPropertyValue('--indent-size')).toBe('8');
     expect(body.style.getPropertyValue('--accent-h')).toBe('');
     expect(body.style.getPropertyValue('--font-monospace-override')).toBe('Fira Code');
+  });
+
+  it('picks the text colour for the accent by contrast', async () => {
+    // The stylesheet's default text on the accent is dark ink (its own accent is a light amber).
+    expect(inkReadsBetterOn(hexToHsl('#f69431')!, false)).toBe(true);
+    expect(inkReadsBetterOn(hexToHsl('#ffcc00')!, true)).toBe(true);
+    // A deep accent needs white text; the light scheme fills darker still.
+    expect(inkReadsBetterOn(hexToHsl('#7c3aed')!, false)).toBe(false);
+    expect(inkReadsBetterOn(hexToHsl('#336699')!, true)).toBe(false);
+
+    const { app, vault } = await createTestApp({ files: { '.obsidian/appearance.json': JSON.stringify({ theme: 'obsidian', accentColor: '#7c3aed' }) } });
+    await app.boot();
+    expect(document.body.style.getPropertyValue('--text-on-accent')).toBe('#ffffff');
+    vault.setConfig('accentColor', '#ffcc00');
+    expect(document.body.style.getPropertyValue('--text-on-accent')).toBe('');
+    vault.setConfig('accentColor', '');
+    expect(document.body.style.getPropertyValue('--text-on-accent')).toBe('');
   });
 
   it('never strips classes it does not know', async () => {

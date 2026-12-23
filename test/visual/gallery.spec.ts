@@ -208,8 +208,10 @@ async function runPass(page: Page, testInfo: TestInfo, pass: Pass): Promise<void
               if (box.bottom <= 0 || box.right <= 0 || box.top >= window.innerHeight || box.left >= window.innerWidth) continue;
               if (getComputedStyle(node).visibility !== 'visible' || opacity(node) < 0.05) continue;
               // Really on screen: the point in its middle must belong to it, not to something above it.
-              const x = Math.min(Math.max((box.left + box.right) / 2, 0), window.innerWidth - 1);
-              const y = Math.min(Math.max((box.top + box.bottom) / 2, 0), window.innerHeight - 1);
+              const x = (box.left + box.right) / 2;
+              const y = (box.top + box.bottom) / 2;
+              // A target cut by the edge of the screen is judged once it is scrolled into view, not now.
+              if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
               const top = document.elementFromPoint(x, y);
               if (!top || !(node === top || node.contains(top))) continue;
               let tall = box.height >= 43.5;

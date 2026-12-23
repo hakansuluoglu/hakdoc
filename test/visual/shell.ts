@@ -83,6 +83,8 @@ export function tabGroup(parent: Node, options: TabGroupOptions): { group: HTMLD
     options.stacked ? 'mod-stacked' : '',
   ];
   const group = div(parent, classes.filter(Boolean).join(' '));
+  // On the phone profile the workspace hides every tab group that is not on screen, inline (decision 26).
+  if (isPhone() && !options.visible) group.style.display = 'none';
   resizeHandle(group);
   const headerContainer = div(group, 'workspace-tab-header-container');
   if (options.leftSpace) sidebarToggle(headerContainer, 'left');
@@ -192,6 +194,8 @@ function paneHeaderInner(header: HTMLElement, id: PaneId, tagName: 'div' | 'span
 export function drawer(workspace: HTMLElement, side: 'left' | 'right', options: DrawerOptions): HTMLDivElement {
   const left = side === 'left';
   const drawerEl = div(workspace, `workspace-drawer ${left ? 'mod-primary mod-left' : 'mod-secondary mod-right'}${options.state === 'pinned' ? ' is-pinned' : ''}`);
+  // What the workspace writes inline (design/seams.md, decision 26): a closed drawer is not displayed.
+  if (options.state === 'closed') drawerEl.style.display = 'none';
   const inner = div(drawerEl, 'workspace-drawer-inner');
 
   if (left) {
@@ -376,6 +380,10 @@ export function buildShell(options: ShellOptions = {}): Shell {
     });
   }
   drawer(workspace, 'right', rightOptions);
+  // The scrim behind a drawer that lies over the content: the workspace's own element, last in `.workspace`.
+  const overlay = leftOptions.state === 'open' || rightOptions.state === 'open' || (isPhone() && (leftOptions.state !== 'closed' || rightOptions.state !== 'closed'));
+  const backdrop = div(workspace, `workspace-drawer-backdrop${overlay ? ' is-visible' : ''}`, undefined, { 'aria-label': 'Close sidebar' });
+  if (!overlay) backdrop.style.display = 'none';
 
   statusBar(app, options.status ?? DEFAULT_STATUS);
   mobileNavbar(app, (options.tabs ?? DEFAULT_TABS).length);

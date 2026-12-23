@@ -45,6 +45,25 @@ export function resolveConfigDir(appId: string): string {
 }
 
 /** `#rgb` / `#rrggbb` to hue (degrees), saturation and lightness (percent); `null` for anything else. */
+/** How much darker than the accent the stylesheet fills buttons in the light scheme (styles/tokens-core.css). */
+const LIGHT_SCHEME_FILL_SHIFT = 15;
+/** Relative luminance of the stylesheet's ink for text on the accent (styles/tokens-palette.css). */
+const INK_LUMINANCE = 0.008;
+
+/**
+ * Whether dark ink has more contrast than white on a fill of this accent (WCAG contrast ratio).
+ * Exported for the tests.
+ */
+export function inkReadsBetterOn(accent: { h: number; s: number; l: number }, lightScheme: boolean): boolean {
+  const l = Math.max(0, accent.l - (lightScheme ? LIGHT_SCHEME_FILL_SHIFT : 0)) / 100;
+  const s = accent.s / 100;
+  const k = (n: number): number => (n + accent.h / 30) % 12;
+  const f = (n: number): number => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear(f(0)) + 0.7152 * linear(f(8)) + 0.0722 * linear(f(4));
+  return (luminance + 0.05) / (INK_LUMINANCE + 0.05) >= 1.05 / (luminance + 0.05);
+}
+
 export function hexToHsl(color: string): { h: number; s: number; l: number } | null {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
   if (!match) return null;
@@ -320,6 +339,8 @@ export class App implements I.AppInternal, I.AppBoot {
     const changed = body.classList.contains('theme-dark') !== dark || body.classList.contains('theme-light') === dark;
     body.classList.toggle('theme-dark', dark);
     body.classList.toggle('theme-light', !dark);
+    // The accent is filled darker in the light scheme, which can change what reads on it.
+    if (changed) this.updateAccentColor();
     if (changed) this.workspace?.trigger('css-change');
   }
 
@@ -333,9 +354,11 @@ export class App implements I.AppInternal, I.AppBoot {
     style.setProperty('--accent-h', String(hsl.h));
     style.setProperty('--accent-s', `${hsl.s}%`);
     style.setProperty('--accent-l', `${hsl.l}%`);
-    // A light accent needs dark text on it; otherwise the stylesheet's own value stands.
-    if (hsl.l >= 70) style.setProperty('--text-on-accent', '#1a1a1a');
-    else style.removeProperty('--text-on-accent');
+    // The stylesheet's own text-on-accent is dark ink, chosen for its default (light) accent. A darker
+    // accent needs white text instead; which of the two reads better is a matter of contrast with the
+    // colour the stylesheet actually fills with, which is darker in the light scheme.
+    if (inkReadsBetterOn(hsl, document.body.classList.contains('theme-light'))) style.removeProperty('--text-on-accent');
+    else style.setProperty('--text-on-accent', '#ffffff');
   }
 
   updateFontFamily(): void {

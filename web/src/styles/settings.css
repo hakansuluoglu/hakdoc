@@ -137,6 +137,56 @@
   color: var(--icon-color);
 }
 
+/* A value that is shown, not edited (versions, addresses, ids). */
+.setting-item-display-value {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: end;
+  user-select: text;
+  -webkit-user-select: text;
+
+  &.mod-warning {
+    color: var(--text-warning);
+  }
+}
+
+/* Validation: the reason sits under the row it belongs to. */
+.setting-item:has(> .setting-item-error) {
+  flex-wrap: wrap;
+}
+
+.setting-item-error {
+  flex: 1 1 100%;
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.setting-item.is-invalid :is(input, textarea, select) {
+  border-color: var(--text-error);
+  box-shadow: 0 0 0 2px rgba(var(--background-modifier-error-rgb), 0.22);
+}
+
+.setting-tab-error {
+  padding: var(--size-4-3) var(--size-4-4);
+  border-radius: var(--radius-m);
+  background-color: rgba(var(--background-modifier-error-rgb), 0.12);
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+
+.installed-plugin-meta {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
 /* Hotkeys */
 .setting-command-hotkeys {
   display: flex;
@@ -171,7 +221,25 @@
   }
 }
 
+.setting-hotkey.has-conflict {
+  background-color: rgba(var(--background-modifier-error-rgb), 0.16);
+  color: var(--text-error);
+}
+
+.hotkey-list-container {
+  /* The list is long; rows are a touch tighter than elsewhere. */
+  & > .setting-item {
+    padding-block: var(--size-4-2);
+  }
+}
+
+.setting-add-hotkey-button,
+.setting-restore-hotkey-button {
+  color: var(--text-faint);
+}
+
 .setting-hotkey-icon {
+  position: relative;
   display: inline-flex;
   border-radius: 50%;
   color: var(--text-faint);
@@ -180,6 +248,13 @@
   & .svg-icon {
     width: var(--icon-xs);
     height: var(--icon-xs);
+  }
+
+  /* A small cross; on touch the area around it takes the tap. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: calc(-15px * var(--hd-touch));
   }
 
   @media (hover: hover) {
@@ -206,6 +281,17 @@
 
 .setting-group-search:empty {
   display: none;
+}
+
+.setting-group-search {
+  margin-block-end: var(--size-4-2);
+}
+
+.setting-group-empty {
+  padding: var(--size-4-5) var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  text-align: center;
 }
 
 .setting-items {
@@ -272,7 +358,20 @@
 }
 
 .setting-search-results {
-  display: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.setting-search-empty {
+  padding: var(--size-4-4) var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  text-align: center;
 }
 
 .vertical-tab-header-group {
@@ -408,4 +507,92 @@
 
 .modal-setting-back-button {
   display: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Tabs that list their rows flat (most plugin tabs, and some of ours): the run of rows under a
+ * heading is drawn as the same card a group is, so every tab reads alike. A row is the first of
+ * its card when the element before it is not a plain row, and the last when the one after is not.
+ * --------------------------------------------------------------------------------------------- */
+
+.vertical-tab-content > .setting-item:not(.setting-item-heading),
+.installed-plugins-container > .setting-item,
+.hotkey-list-container > .setting-item {
+  padding-inline: var(--setting-items-padding-x);
+  border-inline: var(--setting-items-border-width) solid var(--setting-items-border-color);
+  background-color: var(--setting-items-background);
+}
+
+.vertical-tab-content > .setting-item:not(.setting-item-heading):not(.setting-item:not(.setting-item-heading) + *),
+.vertical-tab-content > .setting-item:not(.setting-item-heading):first-child,
+.installed-plugins-container > .setting-item:first-child,
+.hotkey-list-container > .setting-item:first-child {
+  border-block-start: var(--setting-items-border-width) solid var(--setting-items-border-color);
+  border-start-start-radius: var(--setting-items-radius);
+  border-start-end-radius: var(--setting-items-radius);
+}
+
+.vertical-tab-content > .setting-item:not(.setting-item-heading):not(:has(+ .setting-item:not(.setting-item-heading))),
+.installed-plugins-container > .setting-item:last-child,
+.hotkey-list-container > .setting-item:last-child {
+  margin-block-end: var(--size-4-2);
+  border-block-end: var(--setting-items-border-width) solid var(--setting-items-border-color);
+  border-end-start-radius: var(--setting-items-radius);
+  border-end-end-radius: var(--setting-items-radius);
+}
+
+.vertical-tab-content > .setting-item-heading {
+  padding-inline: var(--size-2-2);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * A page inside a tab (declarative settings): a title bar with a way back, then the rows.
+ * --------------------------------------------------------------------------------------------- */
+
+.setting-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.setting-page-titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-block-end: var(--size-4-4);
+  margin-inline-start: calc(var(--size-2-3) * -1);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.setting-page-back-button {
+  flex: 0 0 auto;
+}
+
+.mod-rtl .setting-page-back-button .svg-icon {
+  transform: scaleX(-1);
+}
+
+.setting-page-title {
+  min-width: 0;
+  color: var(--text-normal);
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+}
+
+.setting-page-content {
+  min-width: 0;
+}
+
+/* The question asked before the first community plugin may run. */
+.modal.mod-trust-folder {
+  width: min(var(--dialog-width), 100%);
+
+  & .modal-content p {
+    color: var(--text-muted);
+  }
 }

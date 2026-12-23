@@ -115,6 +115,13 @@ kbd {
   white-space: nowrap;
 }
 
+/* An empty editable element shows its `placeholder` attribute, as a text field would. */
+[contenteditable][placeholder]:empty::before {
+  content: attr(placeholder);
+  color: var(--input-placeholder-color);
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Focus
  * --------------------------------------------------------------------------------------------- */
@@ -241,6 +248,13 @@ kbd {
 .suggestion-item,
 .vertical-tab-nav-item {
   --no-tooltip: true;
+}
+
+/* Without a pointer that can hover, a tooltip would only pop up after the tap it was meant to explain. */
+@media (hover: none) {
+  body {
+    --no-tooltip: true;
+  }
 }
 
 /* Raised chrome: a group of controls floating over content. */

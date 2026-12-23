@@ -140,10 +140,71 @@
     font-size: var(--font-ui-small);
   }
 
+  /* Find and replace (the editor's own panel). */
   & .cm-panels {
+    z-index: 3;
     border-color: var(--divider-color);
     background-color: var(--background-secondary);
     color: var(--text-normal);
+    font-family: var(--font-interface);
+    font-size: var(--font-ui-small);
+  }
+
+  & .cm-panels-top {
+    border-block-end: 1px solid var(--divider-color);
+  }
+
+  & .cm-panels-bottom {
+    border-block-start: 1px solid var(--divider-color);
+  }
+
+  & .cm-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--size-2-3);
+    padding: var(--size-4-2) var(--size-4-10) var(--size-4-2) var(--size-4-3);
+
+    & br {
+      flex-basis: 100%;
+      height: 0;
+    }
+
+    & label {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--size-2-2);
+      color: var(--text-muted);
+      font-size: var(--font-ui-smaller);
+      white-space: nowrap;
+    }
+
+    & .cm-textfield {
+      flex: 1 1 160px;
+      min-width: 0;
+      margin: 0;
+      font-size: var(--hd-field-font-size);
+    }
+
+    & .cm-button {
+      margin: 0;
+      border: none;
+      background-image: none;
+      background-color: var(--interactive-normal);
+      font-size: var(--font-ui-small);
+    }
+
+    & button[name='close'] {
+      position: absolute;
+      inset-block-start: var(--size-2-3);
+      inset-inline-end: var(--size-2-3);
+      width: var(--input-height);
+      padding: 0;
+      background-color: transparent;
+      box-shadow: none;
+      color: var(--text-muted);
+      font-size: var(--font-ui-large);
+    }
   }
 
   /* Gutter: line numbers only; folding is inline. */
@@ -310,8 +371,10 @@
   }
 
   /* Fenced code: lines share one tinted block. */
+  /* The hanging indent the editor writes inline replaces a line's own padding; it also publishes its
+     width, so the block's inner margin is added to it here. */
   & .HyperMD-codeblock {
-    padding-inline: var(--size-4-4);
+    padding-inline: calc(var(--size-4-4) + var(--hd-hanging-indent, 0px)) var(--size-4-4) !important;
     color: var(--code-normal);
     font-family: var(--font-monospace);
     font-size: var(--code-size);
@@ -860,9 +923,12 @@
   }
 }
 
-/* Block widgets: rendered pieces standing where their source lines were. */
+/* Block widgets: rendered pieces standing where their source lines were. They are documents of their
+   own: the editor's preserved white space and hanging indents must not reach into them. */
 .cm-embed-block {
   position: relative;
+  white-space: normal;
+  text-indent: 0;
   border-radius: var(--radius-m);
   outline: none;
   transition: box-shadow var(--anim-duration-fast) ease;
@@ -1136,4 +1202,68 @@
 
 .HyperMD-table-rtl {
   direction: rtl;
+}
+
+/* Rendered Markdown inside the editor (embeds, hover actions) lays out as it does in the reading view. */
+.markdown-source-view.mod-cm6 .cm-content :is(.markdown-rendered, .internal-embed, .cm-html-embed, .math) {
+  white-space: normal;
+  text-indent: 0;
+}
+
+.markdown-source-view.mod-cm6 .cm-content .markdown-rendered pre {
+  white-space: var(--code-white-space);
+}
+
+/* An image whose file is not in the vault: its name in a dashed chip, where the picture would be. */
+.markdown-source-view.mod-cm6 .image-embed.is-unresolved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  max-width: 100%;
+  padding: var(--size-4-2) var(--size-4-3);
+  border: 1px dashed var(--background-modifier-border-hover);
+  border-radius: var(--radius-m);
+  color: var(--text-faint);
+  font-size: var(--font-small);
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: '';
+    flex: 0 0 auto;
+    width: var(--icon-s);
+    height: var(--icon-s);
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 2 20 20M10.4 10.4a2 2 0 1 1-2.8-2.8M13.5 13.5 6 21M18 12l3 3M3.6 3.6A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.4-.6M21 15V5a2 2 0 0 0-2-2H9'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 2 20 20M10.4 10.4a2 2 0 1 1-2.8-2.8M13.5 13.5 6 21M18 12l3 3M3.6 3.6A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.4-.6M21 15V5a2 2 0 0 0-2-2H9'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  &::after {
+    content: attr(src);
+  }
+
+  & .image-wrapper,
+  & .embed-actions {
+    display: none;
+  }
+}
+
+/* On touch nothing hovers: the edit button of a rendered block is a quiet glyph in its corner,
+   not a raised tile lying over the block's first line. */
+@media (hover: none) {
+  .embed-actions {
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    padding: 0;
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    opacity: 0.55;
+  }
+
+  .embed-action {
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: var(--size-4-2);
+  }
 }

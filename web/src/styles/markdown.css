@@ -1214,6 +1214,11 @@ li.task-list-item[data-task='?'] > p > input.task-list-item-checkbox::after {
   }
 }
 
+/* An embed that opens with a heading already has its title. */
+.markdown-embed:has(> .markdown-embed-content > .markdown-preview-view > :is(h1, h2, h3, h4, h5, h6):first-child) > .markdown-embed-title {
+  display: none;
+}
+
 .markdown-embed-content {
   max-height: var(--embed-max-height);
   overflow: hidden auto;
@@ -1336,6 +1341,14 @@ li.task-list-item[data-task='?'] > p > input.task-list-item-checkbox::after {
   }
 }
 
+.embed-title {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+  font-weight: var(--font-semibold);
+}
+
 .file-embed-title {
   display: flex;
   align-items: center;
@@ -1415,4 +1428,39 @@ li.task-list-item[data-task='?'] > p > input.task-list-item-checkbox::after {
 
 .mod-footer {
   margin-block-start: var(--size-4-4);
+}
+
+/* A diagram that could not be drawn says why, where the diagram would be. */
+.mermaid-error {
+  padding: var(--size-4-3) var(--size-4-4);
+  border: 1px dashed var(--background-modifier-border-hover);
+  border-radius: var(--radius-m);
+  color: var(--text-error);
+  font-family: var(--font-monospace);
+  font-size: var(--code-size);
+  text-align: start;
+  white-space: pre-wrap;
+}
+
+iframe.external-embed {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-block: 0 var(--p-spacing);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary-alt);
+}
+
+.video-embed video {
+  width: 100%;
+  background-color: var(--mono-0);
+}
+
+/* "You are here": the block a link or a search result led to lights up once. */
+.is-flashing {
+  border-radius: var(--radius-s);
+  background-color: var(--text-selection);
+  box-shadow: 0 0 0 var(--size-2-2) var(--text-selection);
+  transition: background-color var(--anim-duration-slow) ease, box-shadow var(--anim-duration-slow) ease;
 }
