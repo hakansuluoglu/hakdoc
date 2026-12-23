@@ -6,6 +6,7 @@ import type { Change } from '@shared/agent/protocol.ts';
 import { changeCardSignature, renderChangeCard, type ChangeCardUi } from './change-card';
 import { linesLabel } from './composer';
 import type { AgentHost } from './host';
+import { safeMarkdown, stripMarkers } from './safe-markdown';
 import { lastUndoableTurn, type BlockItem, type ToolItem, type TranscriptState, type TurnView } from './reducer';
 import { hasString, t, type StringKey } from './strings';
 import { baseName, copyButton, shortTime, textButton } from './ui';
@@ -356,11 +357,19 @@ export class TranscriptView {
       slot.el.toggleClass('is-streaming', block.open);
       if (stick) this.scrollToEnd();
     };
-    this.host.renderMarkdown(block.text, target, child).then(swap, (error: unknown) => {
-      console.error(error);
-      target.setText(block.text);
-      swap();
-    });
+    // The model's text is not trusted to be harmless Markdown (see safe-markdown.ts).
+    const source = safeMarkdown(block.text, this.host.codeBlockLanguages());
+    this.host.renderMarkdown(source, target, child).then(
+      () => {
+        stripMarkers(target);
+        swap();
+      },
+      (error: unknown) => {
+        console.error(error);
+        target.setText(block.text);
+        swap();
+      },
+    );
   }
 
   private buildThinking(slot: Slot, block: BlockItem): void {

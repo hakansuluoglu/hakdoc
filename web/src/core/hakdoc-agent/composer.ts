@@ -64,6 +64,7 @@ export class Composer {
   readonly inputEl: HTMLTextAreaElement;
   private readonly host: AgentHost;
   private readonly callbacks: ComposerCallbacks;
+  private readonly hidden: (path: string) => boolean;
   private readonly chipsEl: HTMLElement;
   private readonly errorEl: HTMLElement;
   private readonly sendEl: HTMLButtonElement;
@@ -81,9 +82,14 @@ export class Composer {
   private chipsSignature = '';
   private readonly stopContext: () => void;
 
-  constructor(parent: HTMLElement, host: AgentHost, callbacks: ComposerCallbacks) {
+  /**
+   * @param hidden Whether a path is kept from the agent (a folder the owner excluded): such a note
+   *   is never sent along, and the picker does not offer it.
+   */
+  constructor(parent: HTMLElement, host: AgentHost, callbacks: ComposerCallbacks, hidden: (path: string) => boolean = () => false) {
     this.host = host;
     this.callbacks = callbacks;
+    this.hidden = hidden;
     this.el = parent.createDiv('hakdoc-agent-composer');
     this.errorEl = this.el.createDiv({ cls: 'hakdoc-agent-composer-error', attr: { role: 'alert' } });
     this.chipsEl = this.el.createDiv({ cls: 'hakdoc-agent-chips', attr: { role: 'list', 'aria-label': t('ctx.note') } });
@@ -202,7 +208,7 @@ export class Composer {
   /** The editor's selection, unless the user took exactly this one out of the message. */
   private currentSelection(): SelectionRef | null {
     const selection = this.host.selection();
-    return selection && selectionKey(selection) !== this.droppedSelection ? selection : null;
+    return selection && !this.hidden(selection.path) && selectionKey(selection) !== this.droppedSelection ? selection : null;
   }
 
   /** What would go with a message sent now. */
@@ -212,9 +218,9 @@ export class Composer {
     const context: TurnContext = { localTime: localIsoTime() };
     const zone = timeZone();
     if (zone) context.timeZone = zone;
-    if (note) context.activeFile = note.path;
+    if (note && !this.hidden(note.path)) context.activeFile = note.path;
     if (selection) context.selection = selection;
-    const mentions = this.mentions.filter((item) => this.host.noteExists(item.path)).map((item) => item.path);
+    const mentions = this.mentions.filter((item) => this.host.noteExists(item.path) && !this.hidden(item.path)).map((item) => item.path);
     if (mentions.length > 0) context.mentions = mentions;
     return context;
   }
@@ -290,6 +296,7 @@ export class Composer {
         this.onInputQuiet();
       },
       () => inputEl.focus(),
+      (path) => !this.hidden(path),
     );
   }
 
@@ -315,19 +322,27 @@ export class Composer {
   private renderChips(): void {
     const note = this.host.activeNote();
     const selection = this.currentSelection();
-    const signature = JSON.stringify([note?.path, this.noteDropped, selection?.path, selection?.fromLine, selection?.toLine, this.mentions.map((item) => item.path)]);
+    const excluded = !!note && this.hidden(note.path);
+    const signature = JSON.stringify([note?.path, this.noteDropped, excluded, selection?.path, selection?.fromLine, selection?.toLine, this.mentions.map((item) => [item.path, this.hidden(item.path)])]);
     if (signature === this.chipsSignature) return;
     this.chipsSignature = signature;
     // Rebuilding the chips must not take the focus away from the input.
     this.chipsEl.empty();
-    if (note && !this.noteDropped) {
+    if (note && excluded) {
+      // Shown, so that it is clear why the agent does not know which note this is about.
+      const chip = this.chipsEl.createDiv({ cls: 'hakdoc-agent-chip mod-excluded', attr: { role: 'listitem', title: t('composer.chip.excluded', { name: note.name }) } });
+      const main = chip.createSpan({ cls: 'hakdoc-agent-chip-main' });
+      setIcon(main.createSpan({ cls: 'hakdoc-agent-chip-icon', attr: { 'aria-hidden': 'true' } }), 'lucide-eye-off');
+      main.createSpan({ cls: 'hakdoc-agent-chip-label', text: note.name, attr: { dir: 'auto' } });
+      main.createSpan({ cls: 'hakdoc-agent-sr', text: t('composer.chip.excluded', { name: note.name }) });
+    } else if (note && !this.noteDropped) {
       this.chip(note.name, 'lucide-file-text', t('composer.chip.note', { name: note.name }), () => {
         this.noteDropped = true;
         this.renderChips();
         this.inputEl.focus();
       }, () => this.host.openNote(note.path, false));
     } else if (note) {
-      const restore = this.chipsEl.createEl('button', { cls: 'hakdoc-agent-chip-restore', text: t('composer.chip.restore'), attr: { type: 'button', role: 'listitem' } });
+      const restore = this.chipsEl.createDiv({ attr: { role: 'listitem' } }).createEl('button', { cls: 'hakdoc-agent-chip-restore', text: t('composer.chip.restore'), attr: { type: 'button' } });
       restore.addEventListener('click', () => {
         this.noteDropped = false;
         this.renderChips();
@@ -343,6 +358,8 @@ export class Composer {
       });
     }
     for (const mention of this.mentions) {
+      // Excluded after it was added: it will not be sent, so it is not shown as if it were.
+      if (this.hidden(mention.path)) continue;
       this.chip(mention.name, 'lucide-link', t('composer.chip.mention', { name: mention.name }), () => {
         this.mentions = this.mentions.filter((item) => item.path !== mention.path);
         this.renderChips();

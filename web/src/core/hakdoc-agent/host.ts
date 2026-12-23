@@ -1,6 +1,6 @@
 // What the pane needs from the app around it, as one narrow interface. The real one is built on the
 // public plugin API; unit tests pass a fake, so the pane is tested without a workspace.
-import { ConfirmationModal, FileView, FuzzySuggestModal, MarkdownRenderer, MarkdownView, Menu, Modal, Notice, Platform, TextFileView } from '@obsidian';
+import { ConfirmationModal, FileView, FuzzySuggestModal, MarkdownPreviewRenderer, MarkdownRenderer, MarkdownView, Menu, Modal, Notice, Platform, TextFileView } from '@obsidian';
 import type { App, Component, Constructor, Plugin, TFile, View } from 'obsidian';
 import { t } from './strings';
 
@@ -38,9 +38,14 @@ export interface AgentHost {
   flushSaves(): Promise<void>;
   noteExists(path: string): boolean;
   openNote(path: string, newTab: boolean): void;
-  /** Opens the note picker; `onClose` runs when it closes, whether or not something was picked. */
-  pickNote(onPick: (note: NoteRef) => void, onClose?: () => void): void;
+  /**
+   * Opens the note picker; `onClose` runs when it closes, whether or not something was picked.
+   * `accept` leaves out notes that may not be offered.
+   */
+  pickNote(onPick: (note: NoteRef) => void, onClose?: () => void, accept?: (path: string) => boolean): void;
   renderMarkdown(markdown: string, el: HTMLElement, owner: Component): Promise<void>;
+  /** Languages whose fenced blocks a registered processor would take over (diagrams, plugin queries). */
+  codeBlockLanguages(): string[];
   /** Opens the settings on a tab; `section` scrolls the agent tab to one of its sections. */
   openSettings(tab: 'agent' | 'community-plugins', section?: 'connect'): void;
   /** Resolves `false` when the browser refuses clipboard access. */
@@ -52,6 +57,9 @@ export interface AgentHost {
   menu(at: MouseEvent | HTMLElement, entries: MenuEntry[]): void;
 }
 
+/** Fenced-block languages the renderer itself turns into something other than code. */
+export const BUILTIN_BLOCK_LANGUAGES = ['mermaid'];
+
 /** Also the id of the plugin's settings tab. */
 const AGENT_ID = 'hakdoc-agent';
 
@@ -62,16 +70,19 @@ function noteRef(file: TFile): NoteRef {
 class NotePicker extends FuzzySuggestModal<TFile> {
   private readonly onPick: (note: NoteRef) => void;
   private readonly onDone: (() => void) | undefined;
+  private readonly accept: ((path: string) => boolean) | undefined;
 
-  constructor(app: App, onPick: (note: NoteRef) => void, onDone?: () => void) {
+  constructor(app: App, onPick: (note: NoteRef) => void, onDone?: () => void, accept?: (path: string) => boolean) {
     super(app);
     this.onPick = onPick;
     this.onDone = onDone;
+    this.accept = accept;
     this.setPlaceholder(t('composer.mention.placeholder'));
   }
 
   getItems(): TFile[] {
-    return this.app.vault.getMarkdownFiles();
+    const files = this.app.vault.getMarkdownFiles();
+    return this.accept ? files.filter((file) => this.accept?.(file.path)) : files;
   }
 
   getItemText(file: TFile): string {
@@ -252,12 +263,18 @@ export function createAppHost(app: App, plugin: Plugin): AgentHost {
       void app.workspace.openLinkText(path, '', newTab);
     },
 
-    pickNote(onPick: (note: NoteRef) => void, onClose?: () => void): void {
-      new NotePicker(app, onPick, onClose).open();
+    pickNote(onPick: (note: NoteRef) => void, onClose?: () => void, accept?: (path: string) => boolean): void {
+      new NotePicker(app, onPick, onClose, accept).open();
     },
 
     renderMarkdown(markdown: string, el: HTMLElement, owner: Component): Promise<void> {
       return MarkdownRenderer.render(app, markdown, el, '', owner);
+    },
+
+    codeBlockLanguages(): string[] {
+      // Diagrams are built into the renderer; everything else is in the registry plugins register into.
+      const registry = (MarkdownPreviewRenderer as unknown as { codeBlockPostProcessors?: Record<string, unknown> }).codeBlockPostProcessors;
+      return [...BUILTIN_BLOCK_LANGUAGES, ...(registry ? Object.keys(registry) : [])];
     },
 
     openSettings(tab: 'agent' | 'community-plugins', section?: 'connect'): void {

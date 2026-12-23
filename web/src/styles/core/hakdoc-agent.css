@@ -1201,6 +1201,19 @@ details[open] > .hakdoc-agent-chip-line .hakdoc-agent-step-label {
   border-radius: var(--radius-l);
 }
 
+/* A note the agent is kept from: shown, struck out, and not a control. */
+.hakdoc-agent-chip.mod-excluded {
+  border-style: dashed;
+}
+
+.hakdoc-agent-chip.mod-excluded .hakdoc-agent-chip-main {
+  color: var(--text-faint);
+}
+
+.hakdoc-agent-chip.mod-excluded .hakdoc-agent-chip-label {
+  text-decoration: line-through;
+}
+
 .hakdoc-agent-composer-box {
   border-radius: var(--radius-l);
   background: var(--background-modifier-form-field);

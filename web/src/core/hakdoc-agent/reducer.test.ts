@@ -202,6 +202,20 @@ describe('transcript reducer', () => {
     expect(lastUndoableTurn(state)).toBeNull();
   });
 
+  it('has nothing left to undo as a turn once each of its changes was undone by itself', () => {
+    const state = reduce(
+      log(
+        started('t1'),
+        { type: 'change.proposed', turnId: 't1', change: makeChange({ id: 'c_1', turnId: 't1' }) },
+        { type: 'change.applied', turnId: 't1', changeId: 'c_1', files: [] },
+        finished('t1', { undoable: true, changeIds: ['c_1'] }),
+      ),
+    );
+    expect(lastUndoableTurn(state)?.id).toBe('t1');
+    reduce([{ seq: 5, ts: 1, turnId: 't1', type: 'change.undone', changeId: 'c_1', restored: ['Plan.md'], conflicts: [] }], state);
+    expect(lastUndoableTurn(state)).toBeNull();
+  });
+
   it('keeps a turn undoable when the undo met a conflict', () => {
     const state = reduce(
       log(

@@ -4,7 +4,7 @@
 //  - a second built server that this spec starts on an OS-assigned port, whose "model provider" is a
 //    local stand-in speaking the Chat Completions format. No real model is ever called: the stand-in
 //    is the only address the server is given, and every provider key is removed from its environment.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { cp, mkdtemp, readFile, realpath } from 'node:fs/promises';
@@ -30,6 +30,8 @@ interface StandIn {
   url: string;
   /** Parsed bodies of the requests received, oldest first. */
   requests: any[];
+  /** Paths of every GET that arrived, whoever sent it (the server's lookup, or a browser). */
+  gets: string[];
   script(...replies: Reply[]): void;
   close(): Promise<void>;
 }
@@ -38,6 +40,7 @@ const chunk = (delta: Record<string, unknown>, finish: string | null = null): un
 
 async function startStandIn(): Promise<StandIn> {
   const requests: any[] = [];
+  const gets: string[] = [];
   const queue: Reply[] = [];
   const open = new Set<http.ServerResponse>();
   const server = http.createServer((req, res) => {
@@ -45,8 +48,9 @@ async function startStandIn(): Promise<StandIn> {
     req.on('data', (part: Buffer) => parts.push(part));
     req.on('end', () => {
       if (req.method === 'GET') {
-        // The "test the connection" lookup.
-        res.writeHead(200, { 'content-type': 'application/json' });
+        gets.push(req.url ?? '');
+        // The "test the connection" lookup (and anything a page might try to load from here).
+        res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
         res.end(JSON.stringify({ data: [{ id: 'stand-in-model' }] }));
         return;
       }
@@ -89,6 +93,7 @@ async function startStandIn(): Promise<StandIn> {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
     requests,
+    gets,
     script: (...replies) => void queue.push(...replies),
     close: () =>
       new Promise((resolve) => {
@@ -244,6 +249,18 @@ const editorText = (page: Page, notePath: string): Promise<string | null> =>
     return text;
   }, notePath);
 
+/** Controls inside `root` that a finger would have trouble hitting: smaller than 44px either way. */
+const tooSmall = (root: Locator): Promise<string[]> =>
+  root.evaluate((el) => {
+    const offenders: string[] = [];
+    for (const control of Array.from(el.querySelectorAll<HTMLElement>('button, summary, select, textarea, input'))) {
+      const rect = control.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      if (rect.height < 43.5 || rect.width < 43.5) offenders.push(`${control.tagName} "${(control.getAttribute('aria-label') ?? control.textContent ?? '').trim().slice(0, 40)}" ${Math.round(rect.width)}x${Math.round(rect.height)}`);
+    }
+    return offenders;
+  });
+
 /** The pane on the start of a fresh chat, whatever an earlier test left open. */
 async function newChat(page: Page) {
   const agent = await openPane(page);
@@ -397,20 +414,21 @@ test.describe('without a model on the server', () => {
     const agent = await firstScreen(page);
     for (const summary of await agent.locator('.hakdoc-agent-route > details > summary').all()) await summary.click();
     await expect(agent.locator('[data-field="address"]')).toBeVisible();
-    const small = await agent.evaluate((el) => {
-      const offenders: string[] = [];
-      for (const control of Array.from(el.querySelectorAll<HTMLElement>('button, summary, select, textarea'))) {
-        const rect = control.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) continue;
-        if (rect.height < 43.5 || rect.width < 43.5) offenders.push(`${control.tagName} "${(control.getAttribute('aria-label') ?? control.textContent ?? '').trim().slice(0, 40)}" ${Math.round(rect.width)}x${Math.round(rect.height)}`);
-      }
-      return offenders;
-    });
-    expect(small).toEqual([]);
+    expect(await tooSmall(agent)).toEqual([]);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     const body = agent.locator('.hakdoc-agent-body');
     expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+    // The same in the settings: the sections that are the pane's own.
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('hakdoc-agent:connect'));
+    const connect = page.locator('.hakdoc-agent-settings [data-section="connect"]');
+    await expect(connect.locator('[data-field="address"]')).toBeVisible();
+    for (const client of await connect.locator('details[data-client]').all()) {
+      if (!(await client.evaluate((el) => (el as HTMLDetailsElement).open))) await client.locator('summary').click();
+    }
+    expect(await tooSmall(connect)).toEqual([]);
+    expect(await tooSmall(page.locator('.hakdoc-agent-settings [data-section="external"]'))).toEqual([]);
   });
 });
 
@@ -722,6 +740,115 @@ test.describe('with a model on the server', () => {
     await page.locator('.menu').getByText('Move to the sidebar').click();
     await expect(page.locator('.workspace-split.mod-root .hakdoc-agent')).toHaveCount(0);
     await expect(pane(page)).toBeVisible();
+  });
+
+  test('an answer cannot make the browser fetch from another site or draw a diagram by itself', async ({ page }) => {
+    await ready(page, server.base);
+    const agent = await newChat(page);
+    // The address is the stand-in's own, so a request for it would be seen here.
+    const origin = new URL(model.url).origin;
+    const before = model.gets.length;
+    model.script({
+      text: `Here is a chart: ![chart](${origin}/pixel.png?note=secret) and <img src="${origin}/tag.png">.\n\n\`\`\`mermaid\ngraph TD; A-->B\n\`\`\`\n\nThe welcome note is [[Welcome]].`,
+    });
+    await send(page, 'Show me a chart');
+    const answer = agent.locator('.hakdoc-agent-answer').last();
+    await expect(answer).toContainText('The welcome note is');
+    // What was an image is a link to follow or not; the tag and the diagram are shown as text.
+    await expect(answer.locator('img')).toHaveCount(0);
+    await expect(answer.locator('a', { hasText: 'chart' })).toHaveAttribute('href', `${origin}/pixel.png?note=secret`);
+    await expect(answer).toContainText(`<img src="${origin}/tag.png">`);
+    await expect(answer.locator('.mermaid')).toHaveCount(0);
+    await expect(answer.locator('pre code')).toContainText('graph TD; A-->B');
+    await expect(answer.locator('a.internal-link')).toHaveText('Welcome');
+    // Give a stray request time to arrive, then see that none did.
+    await page.waitForTimeout(500);
+    expect(model.gets.slice(before)).toEqual([]);
+  });
+
+  test('a note in a folder the owner excluded is not sent along, and the message still goes through', async ({ page }) => {
+    await ready(page, server.base);
+    const setExcluded = (folders: string[]): Promise<void> =>
+      page.evaluate(async (excludedFolders) => {
+        const plugin = (window as any).app.internalPlugins.plugins['hakdoc-agent'].instance;
+        plugin.agentSettings = await plugin.store.api.updateSettings({ excludedFolders });
+        plugin.store.notify();
+      }, folders);
+    await setExcluded(['Daily']);
+    try {
+      await openNote(page, 'Daily/2026-12-23.md');
+      await page.evaluate(() => {
+        const editor = (window as any).app.workspace.activeEditor.editor;
+        editor.setSelection({ line: 0, ch: 0 }, { line: 0, ch: editor.getLine(0).length });
+      });
+      const agent = await newChat(page);
+      const chip = agent.locator('.hakdoc-agent-composer .hakdoc-agent-chip.mod-excluded');
+      await expect(chip).toContainText('2026-12-23');
+      await expect(agent.locator('.hakdoc-agent-composer .hakdoc-agent-chip')).toHaveCount(1);
+      model.script({ text: 'Answered without the note.' });
+      await send(page, 'A general question');
+      await expect(agent.locator('.hakdoc-agent-answer').last()).toContainText('Answered without the note.');
+      await expect(agent.locator('.hakdoc-agent-composer-error')).toBeHidden();
+      const sent = JSON.stringify(model.requests.at(-1).messages);
+      expect(sent).not.toContain('Daily/2026-12-23.md');
+      expect(sent).toContain('A general question');
+    } finally {
+      await setExcluded([]);
+    }
+  });
+
+  test('on a phone the controls of a conversation, the chat list and the dialogs are at least 44px', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'touch sizes are a phone matter');
+    const note = 'Sizes phone.md';
+    await ready(page, server.base);
+    await page.evaluate((target) => (window as any).app.vault.create(target, 'one line to rewrite\n'), note);
+    await openNote(page, note);
+    await page.evaluate(() => {
+      const editor = (window as any).app.workspace.activeEditor.editor;
+      editor.setSelection({ line: 0, ch: 0 }, { line: 0, ch: editor.getLine(0).length });
+    });
+    const agent = await newChat(page);
+    model.script({ tool: { name: 'read_note', args: { path: note } } }, { tool: { name: 'append_to_note', args: { path: note, content: 'more' } } }, { text: 'Left as it was.' });
+    await send(page, 'Add a line');
+    const card = agent.locator('.hakdoc-agent-change').last();
+    await expect(card).toContainText('Waiting for you');
+    await agent.locator('details.hakdoc-agent-tool summary').first().click();
+    // A running turn with an open step, a waiting card, its banner and the message box.
+    expect(await tooSmall(agent)).toEqual([]);
+
+    // The dialog that asks why a change is rejected.
+    await card.getByRole('button', { name: 'Reject' }).click();
+    const prompt = page.locator('.modal.hakdoc-agent-prompt .modal-content');
+    await expect(prompt).toBeVisible();
+    expect(await tooSmall(prompt)).toEqual([]);
+    await prompt.getByRole('button', { name: 'Reject' }).click();
+    await expect(agent.locator('.hakdoc-agent-answer').last()).toContainText('Left as it was.');
+    // The finished turn: its footer and the card that was not applied.
+    expect(await tooSmall(agent)).toEqual([]);
+
+    // The list of chats.
+    await agent.getByRole('button', { name: 'Chats' }).click();
+    await expect(agent).toHaveAttribute('data-screen', 'list');
+    expect(await tooSmall(agent)).toEqual([]);
+    await agent.getByRole('button', { name: 'Back to the conversation' }).click();
+
+    // The quick-action dialog, before and after the model answered. Back in the note first: the
+    // quick actions are editor commands.
+    await openNote(page, note);
+    await page.evaluate(() => {
+      const editor = (window as any).app.workspace.activeEditor.editor;
+      editor.setSelection({ line: 0, ch: 0 }, { line: 0, ch: editor.getLine(0).length });
+    });
+    model.script({ text: 'one shorter line' });
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('hakdoc-agent:rewrite-selection'));
+    const quick = page.locator('.modal.hakdoc-agent-quick .modal-content');
+    await expect(quick.getByRole('textbox')).toBeVisible();
+    expect(await tooSmall(quick)).toEqual([]);
+    await quick.getByRole('textbox').fill('shorter');
+    await quick.getByRole('button', { name: 'Rewrite' }).click();
+    await expect(quick.locator('.hakdoc-agent-diff-line.mod-add')).toContainText('one shorter line');
+    expect(await tooSmall(quick)).toEqual([]);
+    await quick.getByRole('button', { name: 'Discard' }).click();
   });
 
   test('on a phone the pane becomes the whole screen from its own menu, with the message box clear of the navigation bar', async ({ page }, testInfo) => {

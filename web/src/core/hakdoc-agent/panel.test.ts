@@ -25,14 +25,21 @@ interface Mounted {
 
 const mounted: Mounted[] = [];
 
-function mount(setup: (api: FakeAgentApi, host: FakeHost) => void = () => {}, options: { sessionId?: string | null; showThinking?: boolean } = {}): Mounted {
+function mount(setup: (api: FakeAgentApi, host: FakeHost) => void = () => {}, options: { sessionId?: string | null; showThinking?: boolean; excludedFolders?: string[] } = {}): Mounted {
   const api = new FakeAgentApi();
   const host = new FakeHost();
   setup(api, host);
   const store = new AgentStore(api);
   const parent = document.body.createDiv();
   let saved: string | null | undefined;
-  const panel = new AgentPanel(parent, { store, host, sessionId: options.sessionId, onSessionChange: (id) => (saved = id), showThinking: () => options.showThinking ?? true });
+  const panel = new AgentPanel(parent, {
+    store,
+    host,
+    sessionId: options.sessionId,
+    onSessionChange: (id) => (saved = id),
+    showThinking: () => options.showThinking ?? true,
+    excludedFolders: () => options.excludedFolders ?? [],
+  });
   panel.load();
   const el = panel.el;
   const m: Mounted = {
@@ -291,6 +298,30 @@ describe('a conversation', () => {
     m.button(t('turn.copy')).click();
     await m.flush();
     expect(m.host.copied).toEqual(['The plan has one item. See [[Plan]].']);
+  });
+
+  it('hands the renderer an answer that cannot load a remote image or start a code-block processor', async () => {
+    const m = mount(configured);
+    await m.flush();
+    await m.send('Summarise');
+    const id = m.api.sessionList[0]!.id;
+    const turnId = (m.api.logs.get(id)![0] as { turnId: string }).turnId;
+    const answer = 'Here: ![chart](http://evil.test/a.png?q=secret) and <img src="http://evil.test/b.png">\n\n```mermaid\ngraph TD; A-->B\n```\n\nSee [[Plan]] and ![[Attachments/pixel.png]].';
+    m.api.text(id, turnId, '1.0', [answer]);
+    m.api.finishTurn(id, turnId);
+    await m.flush();
+    const rendered = m.host.rendered.at(-1)!;
+    // No image syntax with a remote address, no HTML tag, no diagram language is left intact.
+    expect(rendered).not.toMatch(/!\[chart\]/);
+    expect(rendered).not.toMatch(/<img/);
+    expect(rendered).not.toMatch(/```mermaid/);
+    // Links of the vault and its own embeds are untouched.
+    expect(rendered).toContain('See [[Plan]] and ![[Attachments/pixel.png]].');
+    // What is shown carries no trace of the rewriting, and copying gives the model's own text.
+    expect(m.$('.hakdoc-agent-answer').textContent).not.toContain('');
+    m.button(t('turn.copy')).click();
+    await m.flush();
+    expect(m.host.copied).toEqual([answer]);
   });
 
   it('shows tool activity as compact steps that expand to what was asked', async () => {
@@ -767,6 +798,47 @@ describe('context', () => {
     m.host.selected = { path: 'Projects/Plan.md', fromLine: 5, toLine: 6, text: 'two other lines' };
     m.host.contextChanged();
     expect(m.$$('.hakdoc-agent-composer .hakdoc-agent-chip-label').map((el) => el.textContent)).toEqual(['Plan', 'lines 5–6']);
+  });
+
+  it('never sends along a note from a folder the owner excluded, and says why', async () => {
+    const m = mount(
+      (api, host) => {
+        configured(api);
+        host.note = { path: 'Journal/2026-12-23.md', name: '2026-12-23' };
+        host.selected = { path: 'Journal/2026-12-23.md', fromLine: 2, toLine: 4, text: 'private lines' };
+        host.existing.add('Journal/2026-12-23.md');
+        // The picker would offer a note of that folder too.
+        host.pick = { path: 'Journal/Other.md', name: 'Other' };
+        host.existing.add('Journal/Other.md');
+      },
+      { excludedFolders: ['Journal'] },
+    );
+    await m.flush();
+    const chip = m.$('.hakdoc-agent-composer .hakdoc-agent-chip.mod-excluded');
+    expect(chip.getAttribute('title')).toBe(t('composer.chip.excluded', { name: '2026-12-23' }));
+    // No selection chip, nothing to remove, and the picker's offer is refused.
+    expect(m.$$('.hakdoc-agent-composer .hakdoc-agent-chip')).toHaveLength(1);
+    expect(chip.querySelector('button')).toBeNull();
+    m.type('what about [[');
+    expect((m.$('.hakdoc-agent-input') as HTMLTextAreaElement).value).toBe('what about [[');
+    m.type('a question the server must accept');
+    m.button(t('composer.send')).click();
+    await m.flush();
+    const context = m.lastTurn().context!;
+    expect(context.activeFile).toBeUndefined();
+    expect(context.selection).toBeUndefined();
+    expect(context.mentions).toBeUndefined();
+    // A folder with a similar name is not the excluded one.
+    const near = mount(
+      (api, host) => {
+        configured(api);
+        host.note = { path: 'Journal 2/a.md', name: 'a' };
+      },
+      { excludedFolders: ['Journal'] },
+    );
+    await near.flush();
+    await near.send('fine');
+    expect(near.lastTurn().context!.activeFile).toBe('Journal 2/a.md');
   });
 
   it('opens the note picker on [[ and sends the chosen note as a mention', async () => {

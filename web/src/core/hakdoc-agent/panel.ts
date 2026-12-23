@@ -6,7 +6,7 @@ import type { Change, DecisionRequest, ProviderId, SessionSummary, TurnContext, 
 import type { ChangeCardUi } from './change-card';
 import { Composer, localIsoTime } from './composer';
 import type { AgentHost } from './host';
-import { configuredProviders, providerPrivacy } from './privacy';
+import { configuredProviders, isHiddenFromAgent, providerPrivacy } from './privacy';
 import { lastUndoableTurn, pendingChanges, runningTurn, type TurnView } from './reducer';
 import { SetupScreen } from './setup';
 import { toFailure, type AgentStore, type SessionFollower } from './store';
@@ -26,6 +26,8 @@ export interface PanelOptions {
   onSessionChange?(id: string | null): void;
   /** Whether thinking summaries are shown (from the agent settings). */
   showThinking?(): boolean;
+  /** Folders the owner keeps from the agent (from the agent settings). */
+  excludedFolders?(): readonly string[];
   /** Where the pane sits, and how to move it between the sidebar and a main-area tab. */
   placement?(): { inSidebar: boolean; move(): void };
 }
@@ -106,15 +108,20 @@ export class AgentPanel extends Component {
 
     this.bannersEl = this.el.createDiv('hakdoc-agent-banners');
     this.bodyEl = this.el.createDiv({ cls: 'hakdoc-agent-body', attr: { tabindex: '-1' } });
-    this.composer = new Composer(this.el, this.host, {
-      send: (text, context) => void this.send(text, context),
-      stop: () => this.stop(),
-      setWriteMode: (mode) => this.setWriteMode(mode),
-      setProvider: (provider) => {
-        this.draftProvider = provider;
-        this.requestRender();
+    this.composer = new Composer(
+      this.el,
+      this.host,
+      {
+        send: (text, context) => void this.send(text, context),
+        stop: () => this.stop(),
+        setWriteMode: (mode) => this.setWriteMode(mode),
+        setProvider: (provider) => {
+          this.draftProvider = provider;
+          this.requestRender();
+        },
       },
-    });
+      (path) => this.hidden(path),
+    );
   }
 
   onload(): void {
@@ -219,6 +226,11 @@ export class AgentPanel extends Component {
   }
 
   // ------------------------------------------------------------ state
+
+  /** A note the server would refuse to take as context. */
+  private hidden(path: string): boolean {
+    return isHiddenFromAgent(path, this.options.excludedFolders?.() ?? []);
+  }
 
   private attach(id: string): void {
     this.follower = this.store.follower(id).retain();
@@ -617,8 +629,8 @@ export class AgentPanel extends Component {
   private retryContext(turn: TurnView): TurnContext {
     // The selection's text is not kept in the log, so a retry goes without it.
     const context: TurnContext = { localTime: localIsoTime() };
-    if (turn.context.activeFile && this.host.noteExists(turn.context.activeFile)) context.activeFile = turn.context.activeFile;
-    const mentions = (turn.context.mentions ?? []).filter((path) => this.host.noteExists(path));
+    if (turn.context.activeFile && this.host.noteExists(turn.context.activeFile) && !this.hidden(turn.context.activeFile)) context.activeFile = turn.context.activeFile;
+    const mentions = (turn.context.mentions ?? []).filter((path) => this.host.noteExists(path) && !this.hidden(path));
     if (mentions.length > 0) context.mentions = mentions;
     if (turn.context.timeZone) context.timeZone = turn.context.timeZone;
     return context;

@@ -14,6 +14,7 @@ export interface AgentViewDeps {
   store: AgentStore;
   host: AgentHost;
   showThinking(): boolean;
+  excludedFolders(): readonly string[];
   /** Move this view between the sidebar and the main area. */
   relocate(leaf: WorkspaceLeaf, to: 'tab' | 'sidebar'): void;
   isInSidebar(leaf: WorkspaceLeaf): boolean;
@@ -72,6 +73,7 @@ export class AgentView extends ItemView {
         host: this.deps.host,
         sessionId: this.sessionId,
         showThinking: this.deps.showThinking,
+        excludedFolders: this.deps.excludedFolders,
         placement: () => {
           const inSidebar = this.deps.isInSidebar(this.leaf);
           return { inSidebar, move: () => this.deps.relocate(this.leaf, inSidebar ? 'tab' : 'sidebar') };

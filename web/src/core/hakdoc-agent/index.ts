@@ -47,6 +47,10 @@ export class AgentPlugin extends Plugin {
             this.loadAgentSettings();
             return this.agentSettings?.showThinking ?? true;
           },
+          excludedFolders: () => {
+            this.loadAgentSettings();
+            return this.agentSettings?.excludedFolders ?? [];
+          },
           relocate: (target, to) => void this.relocate(target, to),
           isInSidebar: (target) => this.isInSidebar(target),
         }) as unknown as View,

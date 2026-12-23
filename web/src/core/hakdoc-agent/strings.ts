@@ -262,6 +262,7 @@ const STRINGS = {
   'composer.chip.selection': 'Selected text, {lines}',
   'composer.chip.mention': 'Note: {name}',
   'composer.chip.restore': 'Include the current note',
+  'composer.chip.excluded': '{name} is in a folder you excluded, so the agent is not told about it.',
   'composer.mode': 'How changes are applied',
   'composer.mode.ask': 'Ask',
   'composer.mode.auto': 'Auto',

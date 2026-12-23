@@ -60,3 +60,13 @@ export function providersOf(status: AgentStatus | null): ProviderStatus[] {
 export function configuredProviders(status: AgentStatus | null): ProviderStatus[] {
   return providersOf(status).filter((provider) => provider.configured);
 }
+
+/**
+ * Whether the agent is kept away from a path: inside a dot-folder, or inside a folder the owner
+ * excluded in the agent settings. The server enforces this; the pane uses it so that it does not
+ * offer, or send along, a note the server would refuse (design/agent.md §7.1).
+ */
+export function isHiddenFromAgent(path: string, excludedFolders: readonly string[]): boolean {
+  if (path.split('/').some((segment) => segment.startsWith('.'))) return true;
+  return excludedFolders.some((folder) => folder !== '' && (path === folder || path.startsWith(`${folder}/`)));
+}

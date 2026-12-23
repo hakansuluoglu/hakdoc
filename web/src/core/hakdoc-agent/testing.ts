@@ -470,13 +470,18 @@ export class FakeHost implements AgentHost {
     this.opened.push({ path, newTab });
   }
 
-  pickNote(onPick: (note: NoteRef) => void, onClose?: () => void): void {
+  pickNote(onPick: (note: NoteRef) => void, onClose?: () => void, accept?: (path: string) => boolean): void {
     this.picked++;
-    if (this.pick) onPick(this.pick);
+    // Like the real picker: a note that is not accepted is not on offer.
+    if (this.pick && (!accept || accept(this.pick.path))) onPick(this.pick);
     onClose?.();
   }
 
+  /** The Markdown the pane handed to the renderer, newest last. */
+  rendered: string[] = [];
+
   async renderMarkdown(markdown: string, el: HTMLElement, _owner: Component): Promise<void> {
+    this.rendered.push(markdown);
     // Enough of a renderer for the pane's tests: paragraphs, and wikilinks as internal links.
     el.empty();
     for (const paragraph of markdown.split(/\n{2,}/)) {
@@ -491,6 +496,10 @@ export class FakeHost implements AgentHost {
       }
       p.appendText(rest);
     }
+  }
+
+  codeBlockLanguages(): string[] {
+    return ['mermaid', 'dataviewjs'];
   }
 
   openSettings(tab: 'agent' | 'community-plugins', section?: 'connect'): void {

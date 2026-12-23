@@ -275,9 +275,12 @@ export function lastUndoableTurn(state: TranscriptState): TurnView | null {
   for (let index = state.turns.length - 1; index >= 0; index--) {
     const turn = state.turns[index] as TurnView;
     if (turn.running) continue;
-    if (turn.undoable && !turn.undone) return turn;
+    const statuses = turn.items.filter((item) => item.kind === 'change').map((item) => state.changes.get(item.id)?.status ?? '');
+    // Nothing is left to revert once every change of the turn was undone one by one.
+    const left = statuses.length === 0 || statuses.includes('applied');
+    if (turn.undoable && !turn.undone && left) return turn;
     // Only the latest turn that changed files can be undone as a whole.
-    if (turn.items.some((item) => item.kind === 'change' && ['applied', 'undone'].includes(state.changes.get(item.id)?.status ?? ''))) return null;
+    if (statuses.some((status) => status === 'applied' || status === 'undone')) return null;
   }
   return null;
 }
