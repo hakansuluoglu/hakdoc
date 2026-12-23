@@ -95,18 +95,24 @@ export function lineContext(text: string, ranges: Array<[number, number]>, optio
   return { text: shown, highlights, line };
 }
 
-/** Groups source ranges by the line they start on, in document order. */
-export function groupByLine(text: string, ranges: Array<[number, number]>): Array<Array<[number, number]>> {
+/**
+ * Groups source ranges that share a context: hits on the same line that are close enough to be
+ * shown together. Hits far apart on a long line get a context each, so that the stretch between
+ * them is not shown in full.
+ */
+export function groupByLine(text: string, ranges: Array<[number, number]>, reach: number = DEFAULT_REACH): Array<Array<[number, number]>> {
   const sorted = ranges.slice().sort((a, b) => a[0] - b[0]);
   const groups: Array<Array<[number, number]>> = [];
-  let currentEnd = -1;
+  let lineEnd = -1;
+  let lastEnd = -1;
   for (const range of sorted) {
-    if (range[0] <= currentEnd && groups.length > 0) {
+    if (groups.length > 0 && range[0] <= lineEnd && range[0] - lastEnd <= reach * 2) {
       (groups[groups.length - 1] as Array<[number, number]>).push(range);
-      continue;
+    } else {
+      groups.push([range]);
+      lineEnd = lineBounds(text, Math.min(range[0], text.length))[1];
     }
-    groups.push([range]);
-    currentEnd = lineBounds(text, Math.min(range[0], text.length))[1];
+    lastEnd = range[1];
   }
   return groups;
 }

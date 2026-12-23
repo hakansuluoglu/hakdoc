@@ -38,13 +38,20 @@ interface Row {
 }
 
 export function headingsOfText(text: string): OutlineHeading[] {
-  const headings = extractMetadata(text).headings ?? [];
-  return headings.map((heading) => ({
+  return parseOutline(text).headings;
+}
+
+/** The headings of a note and the line its text starts on (after the properties and blank lines). */
+export function parseOutline(text: string): { headings: OutlineHeading[]; leadLine: number } {
+  const meta = extractMetadata(text);
+  const headings = (meta.headings ?? []).map((heading) => ({
     heading: heading.heading,
     level: heading.level,
     line: heading.position.start.line,
     endLine: heading.position.end.line,
   }));
+  const first = (meta.sections ?? []).find((section) => section.type !== 'yaml');
+  return { headings, leadLine: first ? first.position.start.line : 0 };
 }
 
 export class OutlineView extends ItemView {
@@ -55,6 +62,8 @@ export class OutlineView extends ItemView {
   private collapseButtonEl: HTMLElement;
   private follower: NoteFollower;
   private headings: OutlineHeading[] = [];
+  /** Line of the first block of the note's body. */
+  private leadLine = 0;
   private keys: string[] = [];
   private signature: string | null = null;
   private rows = new Map<number, Row>();
@@ -97,7 +106,7 @@ export class OutlineView extends ItemView {
 
     this.follower = new NoteFollower(this.app, this, {
       onFile: (file) => void this.loadFile(file),
-      onText: (_file, text) => this.setHeadings(headingsOfText(text)),
+      onText: (_file, text) => this.setOutline(text),
     });
   }
 
@@ -176,8 +185,14 @@ export class OutlineView extends ItemView {
     this.signature = null;
     this.activeIndex = -1;
     this.picked = null;
-    this.setHeadings(headingsOfText(text));
+    this.setOutline(text);
     this.updateActive();
+  }
+
+  private setOutline(text: string): void {
+    const { headings, leadLine } = parseOutline(text);
+    this.leadLine = leadLine;
+    this.setHeadings(headings);
   }
 
   private setHeadings(headings: OutlineHeading[]): void {
@@ -339,6 +354,9 @@ export class OutlineView extends ItemView {
       }
       // A heading a hair below the top edge still counts as the one being read.
       index = currentHeadingIndex(this.headings, Math.floor(scroll + 0.05));
+      // A note that opens with a heading is in that heading from the very top, properties included.
+      const first = this.headings[0];
+      if (index === -1 && first && first.line <= this.leadLine) index = 0;
     }
     this.setActive(index, true);
   }
@@ -482,7 +500,7 @@ export class OutlineView extends ItemView {
     });
     if (!changed) return;
     const text = await readLiveText(this.app, file);
-    this.setHeadings(headingsOfText(text));
+    this.setOutline(text);
     // The moved heading keeps the keyboard, so it can be moved on.
     const moved = key === undefined ? -1 : this.keys.indexOf(key);
     if (moved !== -1) this.rows.get(moved)?.item.selfEl.focus({ preventScroll: true });

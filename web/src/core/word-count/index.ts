@@ -55,9 +55,10 @@ class WordCountPlugin extends Plugin {
   }
 
   private activeView(): MarkdownView | null {
-    const file = this.app.workspace.getActiveFile();
-    const leaf = this.app.workspace.getMostRecentLeaf(this.app.workspace.rootSplit);
-    const view = leaf?.view;
+    const { workspace } = this.app;
+    const file = workspace.getActiveFile();
+    // The main area's tab, also while a side pane has the focus.
+    const view = typeof workspace.getMostRecentLeaf === 'function' ? workspace.getMostRecentLeaf(workspace.rootSplit)?.view : null;
     return view instanceof MarkdownView && view.file !== null && view.file === file ? view : null;
   }
 

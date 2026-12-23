@@ -61,7 +61,23 @@
   }
 }
 
-/* CodeMirror sizes its content from the lines; the footer is a block of its own below them. */
+/* In the editor the footer lies over the room kept below the last line; only its own parts take the pointer. */
+.embedded-backlinks.mod-over-scroll-room {
+  position: relative;
+  padding-block-start: var(--size-4-8);
+  border-block-start: none;
+  pointer-events: none;
+
+  & > * {
+    pointer-events: auto;
+  }
+
+  & > .nav-header {
+    padding-block-start: var(--size-4-4);
+    border-block-start: 1px solid var(--background-modifier-border);
+  }
+}
+
 .cm-sizer > .embedded-backlinks,
 .mod-footer > .embedded-backlinks {
   user-select: none;

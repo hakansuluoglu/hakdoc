@@ -253,9 +253,70 @@ test.describe('backlinks', () => {
     await expect(files.locator('.tree-item-inner')).toHaveText([`First ${key}`, `Second ${key}`, `Third ${key}`]);
 
     // A hit opens its note at the line.
-    await press(matches.nth(0), testInfo);
-    await expect(page.locator('.workspace-leaf.mod-active .view-header-title')).toHaveText(`First ${key}`);
-    if (isPhone(testInfo)) await expect(backlinks).not.toBeVisible();
+    if (isPhone(testInfo)) {
+      await press(matches.nth(0), testInfo);
+      await expect(page.locator('.workspace-leaf.mod-active .view-header-title')).toHaveText(`First ${key}`);
+      await expect(backlinks).not.toBeVisible();
+    } else {
+      // By keyboard: from the section header down to the note and its first hit, Enter opens it.
+      await backlinks.getByRole('button', { name: 'Linked mentions', exact: true }).focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(files.nth(0)).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(matches.nth(0)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.workspace-leaf.mod-active .view-header-title')).toHaveText(`First ${key}`);
+      // The pane follows: the note that is open now has other backlinks.
+      await expect(backlinks.locator('.view-header-title, .workspace-leaf-content').first()).toBeVisible();
+      await expect(files).toHaveCount(0);
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('backlinks in document', () => {
+  test('lists the backlinks under the text of the note, in the editor and in the reading view', async ({ page }, testInfo) => {
+    const problems = collectProblems(page);
+    await boot(page);
+    const key = testInfo.project.name;
+    const note = `Footer ${key}.md`;
+    await createNotes(page, {
+      [note]: `# Footer\n\nA short note.\n`,
+      [`Footer linker ${key}.md`]: `This one links to [[Footer ${key}]].\n`,
+    });
+    await openNote(page, note);
+    const footer = page.locator('.workspace-leaf.mod-active .embedded-backlinks');
+    await expect(footer).toBeHidden();
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('backlink:toggle-backlinks-in-document'));
+    await expect(footer.locator('.search-result-file-title .tree-item-inner')).toHaveText([`Footer linker ${key}`]);
+    await expect(footer.locator('.search-result-file-match')).toHaveText([`This one links to Footer ${key}.`]);
+    // Right under the text, not below the room the editor keeps free under the last line.
+    const lastLine = page.locator('.workspace-leaf.mod-active .cm-content .cm-line').last();
+    const gap = (await footer.locator('.nav-header').boundingBox())!.y - ((await lastLine.boundingBox())!.y + (await lastLine.boundingBox())!.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(120);
+    await page.screenshot({ path: testInfo.outputPath('footer-editor.png') });
+
+    // The reading view has it too.
+    await page.evaluate(async () => {
+      const app: App = (window as any).app;
+      const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit);
+      const state = leaf.getViewState();
+      await leaf.setViewState({ ...state, state: { ...state.state, mode: 'preview' } });
+    });
+    const readingFooter = page.locator('.workspace-leaf.mod-active .markdown-preview-view .embedded-backlinks');
+    await expect(readingFooter.locator('.search-result-file-title .tree-item-inner')).toHaveText([`Footer linker ${key}`]);
+    await expect(readingFooter).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('footer-reading.png') });
+
+    // A hit opens the linking note.
+    await press(readingFooter.locator('.search-result-file-match'), testInfo);
+    await expect(page.locator('.workspace-leaf.mod-active .view-header-title')).toHaveText(`Footer linker ${key}`);
+
+    // And it goes away again.
+    await openNote(page, note, 'preview');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('backlink:toggle-backlinks-in-document'));
+    await expect(page.locator('.workspace-leaf.mod-active .embedded-backlinks')).toBeHidden();
     expect(problems).toEqual([]);
   });
 });

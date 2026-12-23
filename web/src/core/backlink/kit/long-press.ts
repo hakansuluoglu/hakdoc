@@ -24,7 +24,8 @@ export function onLongPress(
 ): () => void {
   const delay = options.delay ?? DEFAULT_DELAY;
   const slop = options.slop ?? DEFAULT_SLOP;
-  const doc = root instanceof Document ? root : root.ownerDocument;
+  // A document has no owner document.
+  const doc = (root as Node).ownerDocument ?? (root as Document);
   let timer: number | null = null;
   let start: { x: number; y: number } | null = null;
   /** The handler ran and the finger is still down. */

@@ -16,10 +16,11 @@
   color: var(--text-faint);
 }
 
-/* As tall as the note needs, up to the popover's limit; a two-line note is not shown in a hall. */
+/* As tall as the note needs, up to the popover's height; a two-line note is not shown in a hall. */
 .hover-popover.mod-page-preview {
   height: auto;
   min-height: var(--size-4-16);
+  max-height: min(var(--popover-height), calc(100vh - var(--size-4-4)));
 }
 
 /* A preview of a whole note is headed by the note's name (an embed hides it: it has a title bar). */
@@ -29,6 +30,7 @@
 }
 
 .hover-popover.mod-page-preview .markdown-preview-sizer > div:first-child > :first-child,
+.hover-popover.mod-page-preview .inline-title + div > :first-child,
 .modal.mod-page-preview .markdown-preview-sizer > div:first-of-type > :first-child {
   margin-block-start: 0;
 }

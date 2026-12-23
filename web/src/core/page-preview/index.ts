@@ -23,6 +23,11 @@ const LONG_PRESS_TARGETS = 'a.internal-link, .cm-hmd-internal-link, .cm-underlin
 /** A tap produces mouse events too; within this time after a touch they are not a hover. */
 const TOUCH_GRACE = 1000;
 
+/** Whether two elements are the same link: equal, or one inside the other. */
+function sameLink(a: HTMLElement | null | undefined, b: HTMLElement | null | undefined): boolean {
+  return !!a && !!b && (a === b || a.contains(b) || b.contains(a));
+}
+
 class PreviewSheet extends Modal {
   private content: PreviewContent | null = null;
 
@@ -106,9 +111,10 @@ class PagePreviewPlugin extends Plugin {
     if (!targetEl || !targetEl.isConnected) return;
     // The mouse events a tap produces are no hover.
     if (Date.now() - this.lastTouch < TOUCH_GRACE) return;
-    // The editor reports every mouse move over a link: one popover per link is enough.
+    // The editor reports the link again for every element the pointer crosses inside it: one
+    // popover per link is enough.
     const current = info.hoverParent.hoverPopover as (O.HoverPopover & { targetEl?: HTMLElement | null }) | null;
-    if (current && current.targetEl === targetEl && current.state !== PopoverState.Hidden) return;
+    if (current && current.state !== PopoverState.Hidden && sameLink(current.targetEl, targetEl)) return;
     if (this.requiresMod(info.source) && !Keymap.isModifier(info.event, 'Mod')) {
       this.waitForMod(info);
       return;
@@ -119,10 +125,7 @@ class PagePreviewPlugin extends Plugin {
 
   /** The pointer rests on a link whose source wants the modifier: open as soon as it is pressed. */
   private waitForMod(info: HoverLinkInfo): void {
-    if (this.waiting?.info.targetEl === info.targetEl) {
-      this.waiting.info = info;
-      return;
-    }
+    if (this.waiting && sameLink(this.waiting.info.targetEl, info.targetEl)) return;
     this.stopWaiting();
     const targetEl = info.targetEl as HTMLElement;
     const doc = targetEl.ownerDocument;

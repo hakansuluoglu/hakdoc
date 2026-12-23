@@ -106,8 +106,9 @@ export function enableTreeKeyboard(root: HTMLElement): () => void {
     return row && root.contains(row) ? row : null;
   };
   const makeCurrent = (row: HTMLElement): void => {
-    for (const other of Array.from(root.querySelectorAll<HTMLElement>(`${ROW_SELECTOR}`))) {
-      if (other !== row && other.getAttribute('tabindex') === '0') other.setAttribute('tabindex', '-1');
+    // Section headers are buttons and stay in the tab order: they are there when every row is gone.
+    for (const other of Array.from(root.querySelectorAll<HTMLElement>(ROW_SELECTOR))) {
+      if (other !== row && other.getAttribute('tabindex') === '0' && other.getAttribute('role') !== 'button') other.setAttribute('tabindex', '-1');
     }
     row.setAttribute('tabindex', '0');
   };
@@ -179,8 +180,8 @@ export function enableTreeKeyboard(root: HTMLElement): () => void {
 export function refreshTreeTabStop(root: HTMLElement): void {
   const all = Array.from(root.querySelectorAll<HTMLElement>(ROW_SELECTOR));
   if (all.length === 0) return;
-  for (const row of all) if (row.getAttribute('tabindex') !== '-1') row.setAttribute('tabindex', '-1');
-  const shown = all.filter((row) => isShown(row, root));
+  for (const row of all) if (row.getAttribute('tabindex') !== '-1' && row.getAttribute('role') !== 'button') row.setAttribute('tabindex', '-1');
+  const shown = all.filter((row) => isShown(row, root) && row.getAttribute('role') !== 'button');
   const current = shown.find((row) => row.classList.contains('is-active')) ?? shown[0];
   current?.setAttribute('tabindex', '0');
 }

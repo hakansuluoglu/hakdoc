@@ -34,6 +34,7 @@ export class InDocumentBacklinks extends Component {
     this.registerEvent(workspace.on('layout-change', () => this.sync()));
     this.registerEvent(workspace.on('file-open', () => this.sync()));
     this.registerEvent(workspace.on('active-leaf-change', () => this.sync()));
+    this.registerEvent(workspace.on('resize', () => this.sync()));
     workspace.onLayoutReady(() => this.sync());
     this.register(() => {
       for (const view of Array.from(this.footers.keys())) this.remove(view);
@@ -80,9 +81,24 @@ export class InDocumentBacklinks extends Component {
     }
     footer.pane.list.setFile(view.file);
     // The view keeps the element at the end of the editor; the reading view has a footer of its own.
-    const home = view.getMode() === 'preview' ? parts.previewMode?.footerEl : parts.editMode?.sizerEl;
+    const preview = view.getMode() === 'preview';
+    const home = preview ? parts.previewMode?.footerEl : parts.editMode?.sizerEl;
     if (home && el.parentElement !== home) home.appendChild(el);
     el.show();
+    this.place(el, preview ? null : (home ?? null));
+  }
+
+  /**
+   * The editor keeps room below the last line so that it can be scrolled up to the top (padding on
+   * its content). The footer belongs right under the text, not under that room: it is pulled up
+   * over it, and stays at least as tall, so the note scrolls exactly as far as before.
+   */
+  private place(el: HTMLElement, sizerEl: HTMLElement | null): void {
+    const contentEl = sizerEl?.querySelector<HTMLElement>('.cm-content') ?? null;
+    const room = contentEl ? parseFloat(getComputedStyle(contentEl).paddingBottom) || 0 : 0;
+    el.toggleClass('mod-over-scroll-room', room > 0);
+    el.style.marginBlockStart = room > 0 ? `${-room}px` : '';
+    el.style.minHeight = room > 0 ? `${room}px` : '';
   }
 
   private remove(view: MarkdownView): void {

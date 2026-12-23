@@ -19,7 +19,7 @@ export async function ensurePane(app: O.App, type: string, side: O.Side): Promis
   } catch {
     // Storage is unavailable (private mode): fall through and add the pane when it is missing.
   }
-  if (seeded || app.workspace.getLeavesOfType(type).length > 0) return;
+  if (seeded || app.workspace.getLeavesOfType(type).length > 0 || typeof app.workspace.ensureSideLeaf !== 'function') return;
   try {
     await app.workspace.ensureSideLeaf(type, side, { active: false, reveal: false });
   } catch (error) {
