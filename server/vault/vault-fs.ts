@@ -110,7 +110,9 @@ export class VaultFs {
   /** Every visible (non-dot) file and folder in the vault, parents before children. */
   async tree(): Promise<TreeEntry[]> {
     const out: TreeEntry[] = [];
-    const walk = async (vaultPath: string, absolute: string): Promise<void> => {
+    // Real paths of the folders being walked, root first: a symlink back to one of them is a cycle.
+    const ancestors = new Set<string>();
+    const walk = async (vaultPath: string, absolute: string, real: string): Promise<void> => {
       let entries: import('node:fs').Dirent[];
       try {
         entries = await fs.readdir(absolute, { withFileTypes: true });
@@ -137,10 +139,25 @@ export class VaultFs {
         }
         if (!stats.isDirectory() && !stats.isFile()) continue;
         out.push({ path: childPath, ...toStat(stats) });
-        if (stats.isDirectory()) await walk(childPath, childAbsolute);
+        if (!stats.isDirectory()) continue;
+        let childReal = path.join(real, entry.name);
+        if (entry.isSymbolicLink()) {
+          try {
+            childReal = await fs.realpath(childAbsolute);
+          } catch {
+            continue;
+          }
+          // Listed, but not walked into: it leads back to a folder this walk is already inside.
+          if (ancestors.has(childReal)) continue;
+        }
+        ancestors.add(childReal);
+        await walk(childPath, childAbsolute, childReal);
+        ancestors.delete(childReal);
       }
     };
-    await walk('', this.rootDir);
+    const rootReal = await fs.realpath(this.rootDir).catch(() => this.rootDir);
+    ancestors.add(rootReal);
+    await walk('', this.rootDir, rootReal);
     return out;
   }
 
