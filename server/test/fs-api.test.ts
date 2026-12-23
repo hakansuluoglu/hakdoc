@@ -233,3 +233,40 @@ describe('events', () => {
     expect(outcome).toBe('refused');
   });
 });
+
+describe('write safety', () => {
+  let t: TestServer;
+  beforeAll(async () => {
+    t = await startTestServer();
+  });
+  afterAll(async () => {
+    await t.stop();
+  });
+
+  it('lets exactly one of several simultaneous conditional writes win', async () => {
+    const base = (await (await t.call('PUT', '/api/fs/file?path=race.md', 'base')).json()).stat.mtime;
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => t.call('PUT', `/api/fs/file?path=race.md&ifMtime=${base}`, `writer ${i}`)),
+    );
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(7);
+  });
+
+  it('moves the modification time forward on every write', async () => {
+    let last = (await (await t.call('PUT', '/api/fs/file?path=tick.md', '0')).json()).stat.mtime;
+    for (let i = 1; i <= 40; i++) {
+      const next = (await (await t.call('PUT', '/api/fs/file?path=tick.md', String(i))).json()).stat.mtime;
+      expect(next).toBeGreaterThan(last);
+      last = next;
+    }
+  });
+
+  it('refuses a conditional append whose base is stale', async () => {
+    const first = (await (await t.call('PUT', '/api/fs/file?path=log.md', 'a')).json()).stat.mtime;
+    expect((await t.call('POST', `/api/fs/append?path=log.md&ifMtime=${first}`, 'b')).status).toBe(200);
+    // The same request again, as after a lost answer: it must not append twice.
+    expect((await t.call('POST', `/api/fs/append?path=log.md&ifMtime=${first}`, 'b')).status).toBe(409);
+    expect(await (await t.call('GET', '/api/fs/file?path=log.md')).text()).toBe('ab');
+  });
+});

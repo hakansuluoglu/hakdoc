@@ -50,6 +50,11 @@ Implementation: `server/`; tests: `server/test/`.
 vault file can be shown as an image, audio, video or PDF but never runs as a page
 on the app's origin.
 
+Write safety: the `ifMtime` check and the write are one step per file, so of several conditional writes
+that arrive together exactly one succeeds (the others get `409 ECONFLICT`). `POST /append` accepts
+`ifMtime` too, which makes a retry after a lost answer safe. Every write moves the file's `mtime` forward
+by at least one millisecond, unless the caller sets `mtime` itself.
+
 ## Change events — `WS /api/events`
 
 Server → client JSON messages:

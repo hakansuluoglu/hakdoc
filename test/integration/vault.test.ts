@@ -111,9 +111,7 @@ describe('HttpAdapter against the server', () => {
     expect(runs).toBe(1);
   });
 
-  // Needs the server to make the `ifMtime` check and the write one atomic step per path: today two
-  // conditional writes that arrive together both pass the check (server/vault/vault-fs.ts `write`).
-  it.skip('process is atomic for clients that write at the same instant', async () => {
+  it('process is atomic for clients that write at the same instant', async () => {
     const a = newAdapter('a7b');
     const b = newAdapter('a8b');
     await a.write('counter2.md', '0');

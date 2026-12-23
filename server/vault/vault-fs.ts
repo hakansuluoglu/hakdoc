@@ -65,6 +65,7 @@ function translate(error: unknown, vaultPath: string): never {
 /** All vault file access goes through this class; every path is confined to the vault root. */
 export class VaultFs {
   readonly resolver: PathResolver;
+  private readonly locks = new Map<string, Promise<void>>();
 
   constructor(root: string, options: { followSymlinks?: boolean } = {}) {
     this.resolver = new PathResolver(root, options);
@@ -184,41 +185,82 @@ export class VaultFs {
   async write(input: unknown, data: Buffer | string, options: WriteOptions = {}): Promise<Stat> {
     const { vaultPath, absolute } = await this.resolver.resolve(input);
     if (vaultPath === '') throw new VaultError('EISDIR', 'cannot write to the vault root');
-    await this.checkPrecondition(vaultPath, absolute, options.ifMtime);
-    const dir = path.dirname(absolute);
-    const temp = path.join(dir, `.${path.basename(absolute)}.${randomBytes(6).toString('hex')}.tmp`);
-    try {
-      await fs.mkdir(dir, { recursive: true });
-      const existing = await fs.stat(absolute).catch(() => null);
-      if (existing?.isDirectory()) throw new VaultError('EISDIR', `is a folder: ${vaultPath}`);
-      await fs.writeFile(temp, data);
-      if (existing) await fs.chmod(temp, existing.mode).catch(() => undefined);
-      await fs.rename(temp, absolute);
-      if (options.mtime !== undefined) {
-        const mtime = new Date(options.mtime);
-        await fs.utimes(absolute, mtime, mtime);
+    // The precondition and the write are one step per path: of two conditional writes that arrive
+    // together, exactly one may win.
+    return this.exclusive(absolute, async () => {
+      await this.checkPrecondition(vaultPath, absolute, options.ifMtime);
+      const dir = path.dirname(absolute);
+      const temp = path.join(dir, `.${path.basename(absolute)}.${randomBytes(6).toString('hex')}.tmp`);
+      try {
+        await fs.mkdir(dir, { recursive: true });
+        const existing = await fs.stat(absolute).catch(() => null);
+        if (existing?.isDirectory()) throw new VaultError('EISDIR', `is a folder: ${vaultPath}`);
+        await fs.writeFile(temp, data);
+        if (existing) await fs.chmod(temp, existing.mode).catch(() => undefined);
+        await fs.rename(temp, absolute);
+        return toStat(await this.stampMtime(absolute, existing, options.mtime));
+      } catch (error) {
+        await fs.rm(temp, { force: true }).catch(() => undefined);
+        translate(error, vaultPath);
       }
-      return toStat(await fs.stat(absolute));
-    } catch (error) {
-      await fs.rm(temp, { force: true }).catch(() => undefined);
-      translate(error, vaultPath);
-    }
+    });
   }
 
   async append(input: unknown, data: Buffer | string, options: WriteOptions = {}): Promise<Stat> {
     const { vaultPath, absolute } = await this.resolver.resolve(input);
     if (vaultPath === '') throw new VaultError('EISDIR', 'cannot write to the vault root');
-    try {
-      await fs.mkdir(path.dirname(absolute), { recursive: true });
-      await fs.appendFile(absolute, data);
-      if (options.mtime !== undefined) {
-        const mtime = new Date(options.mtime);
-        await fs.utimes(absolute, mtime, mtime);
+    return this.exclusive(absolute, async () => {
+      // With `ifMtime`, a retry after a lost answer is refused instead of appending twice.
+      await this.checkPrecondition(vaultPath, absolute, options.ifMtime);
+      try {
+        await fs.mkdir(path.dirname(absolute), { recursive: true });
+        const existing = await fs.stat(absolute).catch(() => null);
+        await fs.appendFile(absolute, data);
+        return toStat(await this.stampMtime(absolute, existing, options.mtime));
+      } catch (error) {
+        translate(error, vaultPath);
       }
-      return toStat(await fs.stat(absolute));
-    } catch (error) {
-      translate(error, vaultPath);
+    });
+  }
+
+  /**
+   * Sets the requested modification time, or makes sure the time moved forward. Clients detect
+   * changes by comparing `mtime`; two writes inside one clock tick would otherwise look like none.
+   */
+  private async stampMtime(
+    absolute: string,
+    previous: import('node:fs').Stats | null,
+    requested: number | undefined,
+  ): Promise<import('node:fs').Stats> {
+    if (requested !== undefined) {
+      const mtime = new Date(requested);
+      await fs.utimes(absolute, mtime, mtime);
+      return fs.stat(absolute);
     }
+    const written = await fs.stat(absolute);
+    if (previous && Math.round(written.mtimeMs) <= Math.round(previous.mtimeMs)) {
+      const mtime = new Date(Math.round(previous.mtimeMs) + 1);
+      await fs.utimes(absolute, mtime, mtime);
+      return fs.stat(absolute);
+    }
+    return written;
+  }
+
+  /** Runs `task` after every earlier task on the same file has finished. */
+  private exclusive<T>(absolute: string, task: () => Promise<T>): Promise<T> {
+    // Lower-cased so two spellings of one file on a case-insensitive disk share a queue.
+    const key = absolute.toLowerCase();
+    const previous = this.locks.get(key) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.locks.set(key, settled);
+    void settled.then(() => {
+      if (this.locks.get(key) === settled) this.locks.delete(key);
+    });
+    return run;
   }
 
   async mkdir(input: unknown): Promise<Stat> {
