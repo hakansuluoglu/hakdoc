@@ -17,11 +17,12 @@
 
 /*
  * File properties: in the narrow pane the empty entry field of a list would wrap to a line of its
- * own under the pills, a blank band after every list. It takes no room until it has the focus.
+ * own under the pills, a blank band after every list. Until it has the focus it takes what is left
+ * of the last line, and wraps only when not even a small target would be left there.
  */
 .workspace-leaf-content[data-type='file-properties'] .multi-select-container:not(:focus-within) > .multi-select-input:empty {
   flex-basis: 0;
-  min-width: 0;
+  min-width: var(--size-4-6);
   padding-inline: 0;
 }
 
