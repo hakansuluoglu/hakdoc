@@ -35,6 +35,12 @@
   margin-block-start: 0;
 }
 
+/* And the last one ends at the bottom edge: the space below the note is the frame's, as above it. */
+:is(.hover-popover.mod-page-preview, .modal.mod-page-preview) .markdown-preview-sizer > :last-child,
+:is(.hover-popover.mod-page-preview, .modal.mod-page-preview) .markdown-preview-sizer > :last-child > :last-child {
+  margin-block-end: 0;
+}
+
 /* A preview has no room for the reading view's wide margins. */
 .hover-popover .markdown-preview-view,
 .modal.mod-page-preview .markdown-preview-view {
@@ -60,8 +66,12 @@
   display: flex;
   flex-direction: column;
 
+  /* Where the note comes from: quieter than the note, which often opens with the same heading. */
   & .modal-title {
     padding-inline-end: var(--size-4-12);
+    color: var(--text-muted);
+    font-size: var(--font-ui-medium);
+    font-weight: var(--font-semibold);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -85,10 +95,11 @@
     border: none;
   }
 
+  /* The button row keeps its own distance above it. */
   & .markdown-embed-content {
     flex: 1 1 auto;
     max-height: none;
-    padding: 0 0 var(--size-4-4);
+    padding: 0;
   }
 
   /* The sheet has its own button for this. */
