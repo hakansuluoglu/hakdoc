@@ -107,11 +107,16 @@ export class Modal implements O.Modal, I.ModalInternal {
 
   close(): void {
     if (!this.containerEl.parentNode) return;
+    // Focus goes back to where it was only if this dialog still holds it. A modal closed from
+    // underneath another one (a plugin closing the settings behind its own dialog) must not pull
+    // the focus out of the one on top.
+    const active = this.containerEl.ownerDocument.activeElement;
+    const holdsFocus = !active || active === this.containerEl.ownerDocument.body || this.containerEl.contains(active);
     keymapOf(this.app)?.popScope(this.scope);
     this.containerEl.detach();
     const snapshot = this.focusSnapshot;
     this.focusSnapshot = null;
-    if (snapshot) restoreFocus(snapshot, this.shouldRestoreSelection);
+    if (snapshot && holdsFocus) restoreFocus(snapshot, this.shouldRestoreSelection);
     try {
       this.onClose();
     } finally {

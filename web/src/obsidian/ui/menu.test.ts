@@ -346,6 +346,19 @@ describe('Menu keyboard', () => {
     expect(menu.dom.isConnected).toBe(false);
   });
 
+  it('swallows the keys it has no use for, except combinations with Ctrl or Cmd', () => {
+    const menu = simple('a');
+    menu.showAtPosition({ x: 0, y: 0 });
+    expect(press('x').defaultPrevented).toBe(true);
+    expect(press(' ').defaultPrevented).toBe(true);
+    expect(press('Tab').defaultPrevented).toBe(true);
+    expect(press('c', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(press('c', { metaKey: true }).defaultPrevented).toBe(false);
+    expect(menu.dom.isConnected).toBe(true);
+    menu.hide();
+    expect(press('x').defaultPrevented).toBe(false);
+  });
+
   it('hover highlights the row under the pointer', () => {
     const menu = simple('a', 'b');
     menu.showAtPosition({ x: 0, y: 0 });

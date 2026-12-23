@@ -188,6 +188,32 @@ test.describe('Modal', () => {
     expect(errors).toEqual([]);
   });
 
+  test('closing a modal that lies under another one leaves focus and typing in the one on top', async ({ page }) => {
+    const errors = await open(page);
+    await page.evaluate(() => {
+      const outside = document.body.createEl('input', { attr: { id: 'outside' } });
+      outside.focus();
+      const lower = new U.Modal(app);
+      lower.contentEl.createEl('input', { attr: { id: 'lower' } });
+      const upper = new U.Modal(app);
+      upper.contentEl.createEl('input', { attr: { id: 'upper' } });
+      lower.open();
+      upper.open();
+      (document.querySelector('#upper') as HTMLElement).focus();
+      // What a plugin does when it closes the settings behind its own dialog.
+      lower.close();
+    });
+    expect(await page.locator('body > .modal-container').count()).toBe(1);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('upper');
+    await page.keyboard.type('still here');
+    expect(await page.inputValue('#upper')).toBe('still here');
+    expect(await page.inputValue('#outside')).toBe('');
+    // The remaining modal still answers Escape.
+    await page.keyboard.press('Escape');
+    expect(await page.locator('body > .modal-container').count()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   test('a press on the backdrop closes; a text selection dragged out of the dialog does not', async ({ page }) => {
     const errors = await open(page);
     await page.evaluate(() => {
@@ -410,6 +436,12 @@ test.describe('Menu', () => {
     const selected = (): Promise<string[]> => page.evaluate(() => Array.from(document.querySelectorAll('.menu-item.selected'), (el) => el.textContent ?? ''));
     await page.keyboard.press('ArrowDown');
     expect(await selected()).toEqual(['Copy']);
+    // Keys the menu has no use for do not reach the focused field underneath.
+    await page.keyboard.type('x y');
+    await page.keyboard.press('Tab');
+    expect(await page.inputValue('#field')).toBe('');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('field');
+    await expect(page.locator('body > .menu')).toHaveCount(1);
     await page.keyboard.press('ArrowDown');
     expect(await selected()).toEqual(['More']);
     // Arrow keys did not reach the focused field's caret handling as text input, and typing was not swallowed.

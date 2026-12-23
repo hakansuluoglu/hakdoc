@@ -145,8 +145,9 @@ export class Setting implements O.Setting {
 }
 
 /**
- * A titled block of settings: `div.setting-group` > heading row ? + `.setting-group-search` ? +
- * `.setting-items` [DC §7.4]. The heading and the search container are created when first asked for.
+ * A titled block of settings: `div.setting-group` > heading row ? + `.setting-group-search` +
+ * `.setting-items` [DC §7.4]. The search container is always there (empty until `addSearch`); the
+ * heading row is created by the first `setHeading` or `addExtraButton`.
  */
 export class SettingGroup implements O.SettingGroup {
   /** `div.setting-group`. */
@@ -154,14 +155,14 @@ export class SettingGroup implements O.SettingGroup {
   listEl: HTMLElement;
   /** The heading row, a `Setting` with `setHeading()`; `null` until a heading or an extra button is set. */
   headingSetting: Setting | null;
-  /** `div.setting-group-search`; `null` until `addSearch`. */
-  searchContainerEl: HTMLElement | null;
+  /** `div.setting-group-search`, in front of the items; `addSearch` puts its input here. */
+  searchContainerEl: HTMLElement;
 
   constructor(containerEl: HTMLElement) {
     this.groupEl = containerEl.createDiv('setting-group');
+    this.searchContainerEl = this.groupEl.createDiv('setting-group-search');
     this.listEl = this.groupEl.createDiv('setting-items');
     this.headingSetting = null;
-    this.searchContainerEl = null;
   }
 
   setHeading(text: string | DocumentFragment): this {
@@ -180,10 +181,6 @@ export class SettingGroup implements O.SettingGroup {
   }
 
   addSearch(cb: (component: O.SearchComponent) => any): this {
-    if (!this.searchContainerEl) {
-      this.searchContainerEl = createDiv('setting-group-search');
-      this.groupEl.insertBefore(this.searchContainerEl, this.listEl);
-    }
     cb(new SearchComponent(this.searchContainerEl));
     return this;
   }

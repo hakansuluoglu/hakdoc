@@ -189,9 +189,9 @@ describe('Setting', () => {
 });
 
 describe('SettingGroup', () => {
-  it('group > heading row? + search? + items', () => {
+  it('group > heading row? + search + items', () => {
     const group = new SettingGroup(document.body);
-    expect(tree(group.groupEl)).toBe('div.setting-group\n  div.setting-items');
+    expect(tree(group.groupEl)).toBe('div.setting-group\n  div.setting-group-search\n  div.setting-items');
     expect(group.listEl.className).toBe('setting-items');
 
     expect(group.setHeading('Appearance').addClass('mod-list', 'a b')).toBe(group);

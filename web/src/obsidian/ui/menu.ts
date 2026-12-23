@@ -93,6 +93,12 @@ export class Menu extends Component implements O.Menu, I.MenuInternal {
     key('Escape', () => {
       this.hide();
     });
+    // The menu never has the focus, so every other key would act on whatever does (the editor
+    // under a context menu). They are swallowed; combinations with Ctrl or Cmd are left alone.
+    this.scope.register(null, null, (evt) => {
+      if (evt.ctrlKey || evt.metaKey) return;
+      return false;
+    });
 
     this.dom.on('click', '.menu-item', (evt, el) => {
       const item = this.itemOf(el);

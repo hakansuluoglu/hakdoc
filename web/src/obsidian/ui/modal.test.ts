@@ -154,6 +154,22 @@ describe('Modal', () => {
     expect(second.containerEl.isConnected).toBe(false);
   });
 
+  it('a modal closed from underneath another one leaves the focus in the one on top', () => {
+    const outside = document.body.createEl('input');
+    outside.focus();
+    const lower = new Modal(fake.app);
+    const upper = new Modal(fake.app);
+    const field = upper.contentEl.createEl('input');
+    lower.open();
+    upper.open();
+    field.focus();
+    lower.close();
+    expect(document.activeElement).toBe(field);
+    upper.close();
+    // The element the upper modal remembered went away with the lower one; nothing is focused by force.
+    expect(upper.containerEl.isConnected).toBe(false);
+  });
+
   it('does not let app hotkeys through while open', () => {
     const hotkey = vi.fn(() => false as const);
     fake.scope.register(['Mod'], 'p', hotkey);
