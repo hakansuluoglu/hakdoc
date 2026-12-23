@@ -1,0 +1,9 @@
+{
+  "id": "hakdoc-probe",
+  "name": "HakDoc Probe",
+  "version": "1.2.3",
+  "minAppVersion": "1.0.0",
+  "description": "Records what a plugin sees while it loads. Test fixture.",
+  "author": "HakDoc tests",
+  "isDesktopOnly": false
+}
