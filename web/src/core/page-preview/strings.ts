@@ -1,0 +1,18 @@
+export const STRINGS = {
+  name: 'Page preview',
+  description: 'Shows a preview of a note when hovering over a link to it, or on a long press on touch screens.',
+  open: 'Open this note',
+  openButton: 'Open',
+  notCreated: (name: string): string => `“${name}” is not created yet. Select the link to create it.`,
+  cannotPreview: 'This file cannot be previewed.',
+  loading: 'Loading…',
+  failed: 'The note could not be read.',
+  more: 'Show more',
+  sourceReading: 'Reading view',
+  sourceEditing: 'Editing view',
+  settingsHeading: 'Require the modifier key',
+  settingsIntro: (key: string): string => `With a switch on, a preview only opens while ${key} is held over the link.`,
+  settingName: (source: string): string => source,
+  modKeyMac: '⌘ Cmd',
+  modKeyOther: 'Ctrl',
+} as const;

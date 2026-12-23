@@ -1,0 +1,18 @@
+export const STRINGS = {
+  name: 'Outline',
+  description: 'Shows the headings of the current note and jumps to them.',
+  titleOf: (note: string): string => `Outline of ${note}`,
+  commandOpen: 'Show outline',
+  showSearch: 'Show search filter',
+  searchPlaceholder: 'Filter headings…',
+  collapseAll: 'Collapse all',
+  expandAll: 'Expand all',
+  noFile: 'No note is open.',
+  noHeadings: 'No headings found.',
+  noMatches: 'No headings match the filter.',
+  emptyHeading: '(empty heading)',
+  goToHeading: 'Go to heading',
+  moveUp: 'Move section up',
+  moveDown: 'Move section down',
+  hoverSource: 'Outline',
+} as const;
