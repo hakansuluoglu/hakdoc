@@ -4,6 +4,8 @@ vi.mock('@obsidian/ui/notice', () => import('@obsidian/plugin/testing/fake-ui'))
 
 import { Menu, Platform, TFile } from '@obsidian';
 import { Notice } from '@obsidian/plugin/testing/fake-ui';
+import { FileManager } from '@obsidian/vault/file-manager';
+import type { LinkUpdateChoice } from '@obsidian/vault/file-manager';
 import type * as O from 'obsidian';
 import { MENU_SOURCE } from './menu';
 import { createRig, type Rig } from './testing';
@@ -351,30 +353,38 @@ describe('file explorer view (dom-and-css §4.1)', () => {
     expect(rig.view.containerEl.querySelectorAll('.is-being-renamed')).toHaveLength(1);
   });
 
-  it('asks once whether links should follow when several items are moved together', async () => {
-    rig = await createRig(VAULT);
-    class Manager {
+  it('asks once per move whether links should follow, also when two moves overlap, and leaves the file manager as it was', async () => {
+    rig = await createRig(['In/a1.md', 'In/a2.md', 'In/b1.md', 'In/b2.md', 'In/b3.md', 'In/c.md', 'X/', 'Y/', 'Home.md']);
+    const get = (path: string): O.TAbstractFile => rig.vault.getAbstractFileByPath(path)!;
+    const home = get('Home.md');
+    rig.vault.texts.set(home, '[[In/a1]] [[In/a2]] [[In/b1]] [[In/b2]] [[In/b3]] [[In/c]]');
+    const answers: LinkUpdateChoice[] = ['never', 'once', 'once'];
+    class AskingManager extends FileManager {
       asked = 0;
-      async confirmLinkUpdate(): Promise<string> {
+      async confirmLinkUpdate(): Promise<LinkUpdateChoice> {
         this.asked++;
-        return 'once';
+        const answer = answers.shift() ?? 'never';
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return answer;
       }
-      async renameFile(file: O.TAbstractFile, newPath: string): Promise<void> {
-        await this.confirmLinkUpdate();
-        rig.vault.move(file, newPath);
-      }
+      notify(): void {}
     }
-    const manager = new Manager();
+    const manager = new AskingManager(rig.app);
     rig.app.fileManager = manager;
-    const files = ['Welcome.md', 'Zed.md'].map((path) => rig.vault.getAbstractFileByPath(path)!);
-    await rig.actions.move(files, rig.vault.getAbstractFileByPath('Projects') as O.TFolder);
-    expect(manager.asked).toBe(1);
-    expect(rig.vault.getAbstractFileByPath('Projects/Welcome.md')).not.toBeNull();
-    expect(rig.vault.getAbstractFileByPath('Projects/Zed.md')).not.toBeNull();
-    // The file manager is as it was: its own method, not a leftover of the move.
-    expect(Object.prototype.hasOwnProperty.call(manager, 'confirmLinkUpdate')).toBe(false);
-    await rig.actions.move([rig.vault.getAbstractFileByPath('Projects/Zed.md')!], rig.vault.root);
+    // The second move starts while the first one is still running.
+    const first = rig.actions.move([get('In/a1.md'), get('In/a2.md')], get('X') as O.TFolder);
+    const second = rig.actions.move([get('In/b1.md'), get('In/b2.md'), get('In/b3.md')], get('Y') as O.TFolder);
+    await Promise.all([first, second]);
+    expect(rig.rows()).toEqual(['In', 'X', 'Y', 'Home.md']);
     expect(manager.asked).toBe(2);
+    // Each move kept its own answer: the links follow the second one only.
+    expect(rig.vault.texts.get(home)).toBe('[[In/a1]] [[In/a2]] [[b1]] [[b2]] [[b3]] [[In/c]]');
+    // The file manager is as it was: its own method, not a leftover of a move.
+    expect(Object.prototype.hasOwnProperty.call(manager, 'confirmLinkUpdate')).toBe(false);
+    // A rename after the moves is asked about on its own.
+    expect(await rig.actions.rename(get('In/c.md'), 'd')).toBeNull();
+    expect(manager.asked).toBe(3);
+    expect(rig.vault.texts.get(home)).toBe('[[In/a1]] [[In/a2]] [[b1]] [[b2]] [[b3]] [[d]]');
   });
 
   it('creates a note and a folder with the name being edited, and opens the note once it is named', async () => {

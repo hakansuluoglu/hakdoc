@@ -152,6 +152,20 @@ describe('FileManager.renameFile', () => {
     expect(always.vault.getConfig('alwaysUpdateLinks')).toBe(true);
   });
 
+  it('asks once per batch (renameFileInBatch); a rename outside the batch is asked about on its own', async () => {
+    const h = await setup({ 'a.md': '', 'b.md': '', 'c.md': '', 'Home.md': '[[a]] [[b]] [[c]]' }, { links: 'once' });
+    const batch = {};
+    await Promise.all([
+      h.fileManager.renameFileInBatch(h.vault.getFileByPath('a.md')!, 'a2.md', batch),
+      h.fileManager.renameFile(h.vault.getFileByPath('c.md')!, 'c2.md'),
+      h.fileManager.renameFileInBatch(h.vault.getFileByPath('b.md')!, 'b2.md', batch),
+    ]);
+    expect(h.asked).toEqual(['links:1/1', 'links:1/1']);
+    expect(h.server.text('Home.md')).toBe('[[a2]] [[b2]] [[c2]]');
+    await h.fileManager.renameFileInBatch(h.vault.getFileByPath('a2.md')!, 'a3.md', {});
+    expect(h.asked).toHaveLength(3);
+  });
+
   it('does not ask when no link has to change', async () => {
     const h = await setup({ 'a.md': '', 'Home.md': 'no links here', 'Other.md': '[[Home]]' });
     await h.fileManager.renameFile(h.vault.getFileByPath('a.md')!, 'b.md');

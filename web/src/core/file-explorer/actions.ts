@@ -1,5 +1,5 @@
 // What can be done to files, independent of where it was asked for (the tree, a menu, a command).
-// Renames and moves go through `fileManager.renameFile`, so links follow.
+// Renames and moves go through the file manager (`renameFile`, `renameFileInBatch`), so links follow.
 import { Notice, TFile, TFolder, normalizePath } from '@obsidian';
 import { asInternal } from '@obsidian/internal';
 import { confirm } from '@obsidian/ui/widgets';
@@ -150,31 +150,19 @@ export class FileActions {
       return;
     }
     const app = asInternal(this.app);
-    const fileManager = app.fileManager as unknown as { confirmLinkUpdate?: (links: number, files: number) => Promise<string> };
-    // Every rename asks on its own whether links should follow; within one move the first answer stands.
-    const ask = fileManager.confirmLinkUpdate;
-    const batch = typeof ask === 'function' && targets.length > 1;
-    const own = Object.prototype.hasOwnProperty.call(fileManager, 'confirmLinkUpdate');
-    let answer: Promise<string> | null = null;
-    if (batch) fileManager.confirmLinkUpdate = (links, count) => (answer ??= (ask as NonNullable<typeof ask>).call(fileManager, links, count));
-    try {
-      for (const file of targets) {
-        const target = normalizePath(join(folder.path, file.name));
-        if (app.vault.getAbstractFileByPathInsensitive(target)) {
-          new Notice(t('notice.move-exists', { name: file.name, folder: folder.path === ROOT ? t('move.root') : folder.name }));
-          continue;
-        }
-        try {
-          await app.fileManager.renameFile(file, target);
-        } catch (error) {
-          new Notice(t('notice.move-failed', { name: file.name, reason: reasonOf(error) }));
-        }
+    // Within one move the first answer about links stands; other renames meanwhile are not affected.
+    const batch = targets.length > 1 ? {} : null;
+    for (const file of targets) {
+      const target = normalizePath(join(folder.path, file.name));
+      if (app.vault.getAbstractFileByPathInsensitive(target)) {
+        new Notice(t('notice.move-exists', { name: file.name, folder: folder.path === ROOT ? t('move.root') : folder.name }));
+        continue;
       }
-    } finally {
-      // Put back exactly what was there: the method of the class is not turned into an own property.
-      if (batch) {
-        if (own) fileManager.confirmLinkUpdate = ask;
-        else delete fileManager.confirmLinkUpdate;
+      try {
+        if (batch) await app.fileManager.renameFileInBatch(file, target, batch);
+        else await app.fileManager.renameFile(file, target);
+      } catch (error) {
+        new Notice(t('notice.move-failed', { name: file.name, reason: reasonOf(error) }));
       }
     }
   }
