@@ -364,13 +364,37 @@ function computeBonuses(text: string): Float64Array {
   return bonuses;
 }
 
+interface PreparedText extends Prepared {
+  bonuses: Float64Array;
+}
+
+/**
+ * A suggester searches the same few thousand texts again on every keystroke; splitting and folding
+ * them is most of the cost of a search that ends up matching nothing. So the prepared form of
+ * short texts is kept, up to a bound, and dropped wholesale when the bound is reached.
+ */
+const preparedTexts = new Map<string, PreparedText>();
+const PREPARED_TEXTS_MAX = 12_000;
+const PREPARED_TEXT_MAX_LENGTH = 300;
+
+function prepareText(text: string): PreparedText {
+  const known = preparedTexts.get(text);
+  if (known) return known;
+  const prepared = prepare(text);
+  const entry: PreparedText = { ...prepared, bonuses: computeBonuses(prepared.bases) };
+  if (text.length <= PREPARED_TEXT_MAX_LENGTH) {
+    if (preparedTexts.size >= PREPARED_TEXTS_MAX) preparedTexts.clear();
+    preparedTexts.set(text, entry);
+  }
+  return entry;
+}
+
 export function prepareFuzzySearch(query: string): (text: string) => O.SearchResult | null {
   const words = splitWords(String(query ?? '')).map(prepare);
 
   return (text: string): O.SearchResult | null => {
     if (words.length === 0) return { score: 0, matches: [] };
-    const { folded, bases, spelled, offsets } = prepare(String(text ?? ''));
-    const bonuses = computeBonuses(bases);
+    const { folded, spelled, offsets, bonuses } = prepareText(String(text ?? ''));
     let score = 0;
     const ranges: O.SearchMatchPart[] = [];
     for (const word of words) {

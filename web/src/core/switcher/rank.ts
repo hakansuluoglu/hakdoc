@@ -21,6 +21,9 @@ export interface Candidate {
   /** Matches the user's "excluded files" patterns: still findable, ranked after everything else. */
   ignored?: boolean;
   mtime: number;
+  /** The file name part of `text` and its folded form, kept after the first keystroke that needed them. */
+  name?: string;
+  plain?: string;
 }
 
 export interface Ranked {
@@ -47,7 +50,9 @@ function shift(matches: SearchMatches, by: number): SearchMatches {
 
 function match(candidate: Candidate, search: (text: string) => SearchResult | null): { score: number; matches: SearchMatches } | null {
   if (candidate.nameStart > 0) {
-    const inName = search(candidate.text.slice(candidate.nameStart));
+    // The same string object on every keystroke: the matcher keeps what it prepared for it.
+    candidate.name ??= candidate.text.slice(candidate.nameStart);
+    const inName = search(candidate.name);
     if (inName) return { score: inName.score + NAME_BONUS, matches: shift(inName.matches, candidate.nameStart) };
     return search(candidate.text);
   }
@@ -86,7 +91,9 @@ export function rank(query: string, candidates: Candidate[], limit: number): Ran
     const found = match(candidate, search);
     if (!found) continue;
     let score = found.score;
-    if (plain(candidate.text.slice(candidate.nameStart)) === typed) score += EXACT_BONUS;
+    // Folded once per candidate, not once per keystroke.
+    candidate.plain ??= plain(candidate.text.slice(candidate.nameStart));
+    if (candidate.plain === typed) score += EXACT_BONUS;
     if (candidate.recency !== undefined && candidate.recency < RECENCY_WINDOW) score += RECENCY_BONUS * (1 - candidate.recency / RECENCY_WINDOW);
     if (candidate.kind === 'unresolved') score -= UNRESOLVED_PENALTY;
     if (candidate.ignored) score -= IGNORED_PENALTY;

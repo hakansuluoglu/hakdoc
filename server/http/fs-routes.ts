@@ -69,6 +69,8 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
   // so a search right after a save never sees the old text.
   const searchIndex = new SearchIndex(vault);
   watcher.on('change', (change) => searchIndex.noteChange(change));
+  // Read the notes once the server is up, off any request: the first search is then as quick as the rest.
+  watcher.once('ready', () => void searchIndex.warm());
   router.use((req, res, next) => {
     if (req.method !== 'GET' && req.path !== '/search' && req.path !== '/read-many') {
       res.on('finish', () => {

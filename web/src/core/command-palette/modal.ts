@@ -26,8 +26,9 @@ export class CommandPaletteModal extends SuggestModal<RankedCommand<Command>> {
     this.limit = 0;
     this.emptyStateText = t('empty');
 
-    this.containerEl.addClass('mod-command-palette');
-    this.modalEl.addClass('mod-command-palette');
+    // `mod-find-prompt`: the phone sheet of styles/core/find-prompt.css.
+    this.containerEl.addClasses(['mod-command-palette', 'mod-find-prompt']);
+    this.modalEl.addClasses(['mod-command-palette', 'mod-find-prompt']);
     this.modalEl.setAttribute('aria-label', t('name'));
     this.inputEl.setAttribute('aria-label', t('inputLabel'));
     this.inputEl.setAttribute('aria-autocomplete', 'list');

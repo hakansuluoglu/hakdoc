@@ -1,19 +1,20 @@
 /*
  * Quick switcher and command palette (the prompt, design/compat/dom-and-css.md §7.2).
  *
- * Phone: a prompt is a sheet that stands on the bottom edge, on the keyboard while that is up, and
- * reaches up to just below the status bar. Its box is laid out from the top, so the field is in its
- * final place on the first frame (before the keyboard has reported its height) and stays there
- * however many results there are; only the hidden bottom edge follows the keyboard. This replaces
- * the top-hung prompt of mobile.css for every prompt, plugin prompts included, so they all feel the
- * same. The selectors carry `body` so they win whichever stylesheet comes first in the bundle.
+ * Phone: these prompts (`.mod-find-prompt`) are a sheet that stands on the bottom edge, on the
+ * keyboard while that is up, and reaches up to just below the status bar. Its box is laid out from
+ * the top, so the field is in its final place on the first frame (before the keyboard has reported
+ * its height) and stays there however many results there are; only the hidden bottom edge follows
+ * the keyboard. The sheet carries a Cancel button, which is why other prompts are left as
+ * mobile.css makes them. The selectors carry `body` so they win whichever stylesheet comes first
+ * in the bundle.
  */
-body.is-phone .modal-container:has(> .prompt) {
+body.is-phone .modal-container.mod-find-prompt {
   align-items: stretch;
   padding: calc(var(--safe-area-inset-top) + var(--size-4-3)) 0 var(--keyboard-height);
 }
 
-body.is-phone .prompt {
+body.is-phone .prompt.mod-find-prompt {
   --prompt-top: 0px;
   align-self: stretch;
   width: 100%;

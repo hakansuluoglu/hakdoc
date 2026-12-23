@@ -265,10 +265,27 @@ test.describe('search keeps up', () => {
     await expect(pane.locator('.search-result-file-title')).toHaveCount(2);
     await expect(pane.locator('.search-result-file-matched-text').first()).toHaveText(word);
 
+    // "Copy search results" in the menu of the count puts the list of notes on the clipboard.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await pane.locator('.search-results-result-count').click();
+    await page.locator('.menu .menu-item', { hasText: 'Copy search results' }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`- [[Live ${word}]]\n- [[Query ${word}]]`);
+
     await page.evaluate(async (text) => {
       const app = (window as any).app;
       await app.workspace.openLinkText(`Query ${text}`, '', false, { state: { mode: 'preview' } });
     }, word);
+
+    // A change made while the pane is out of sight (on a phone the drawer is closed while a note
+    // is on screen) is there when the pane comes back.
+    if (await isPhone(page)) {
+      await expect(pane).toBeHidden();
+      await page.evaluate((text) => (window as any).app.vault.create(`Later ${text}.md`, `One more ${text}.\n`), word);
+      await page.waitForTimeout(900);
+      await page.evaluate(() => (window as any).app.workspace.leftSplit.expand());
+      await expect(pane.locator('.search-result-file-title')).toHaveCount(3);
+      await page.evaluate(() => (window as any).app.workspace.leftSplit.collapse());
+    }
     const block = page.locator('.workspace-leaf.mod-active .markdown-reading-view .internal-query');
     await expect(block.locator('.search-result-file-title')).toHaveCount(1);
     await expect(block.locator('.search-result-file-title .tree-item-inner')).toHaveText(`Live ${word}`);
@@ -283,8 +300,15 @@ test.describe('find in the reading view', () => {
     const problems = await boot(page);
     await page.evaluate(() => (window as any).app.workspace.openLinkText('Markdown Tour', '', false, { state: { mode: 'preview' } }));
     await expect(page.locator('.workspace-leaf.mod-active .markdown-reading-view')).toBeVisible();
-    await page.evaluate(() => (window as any).app.commands.executeCommandById('editor:open-search'));
+    // The note's own menu is the way in that needs no keyboard.
     const bar = page.locator('.workspace-leaf.mod-active .document-search-container');
+    await page.locator('.workspace-leaf.mod-active .view-actions [aria-label="More options"]').click();
+    await page.locator('.menu .menu-item', { hasText: 'Find in note' }).click();
+    await expect(bar.locator('input')).toBeFocused();
+    await bar.locator('button[aria-label="Close search"]').click();
+    await expect(bar).toHaveCount(0);
+
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('editor:open-search'));
     await expect(bar.locator('input')).toBeFocused();
     await page.keyboard.type('note');
     const count = bar.locator('.document-search-count');

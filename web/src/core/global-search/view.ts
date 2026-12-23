@@ -198,6 +198,8 @@ export class SearchView extends View {
     const next: SearchViewState = { ...this.state };
     if (typeof given.query === 'string') next.query = given.query;
     if (typeof given.matchingCase === 'boolean') next.matchingCase = given.matchingCase;
+    // Not offered here, but a layout written elsewhere keeps its value.
+    if (typeof given.explainSearch === 'boolean') next.explainSearch = given.explainSearch;
     if (typeof given.collapseAll === 'boolean') next.collapseAll = given.collapseAll;
     if (typeof given.extraContext === 'boolean') next.extraContext = given.extraContext;
     if (typeof given.sortOrder === 'string' && SORT_ORDERS.includes(given.sortOrder as SortOrder)) next.sortOrder = given.sortOrder as SortOrder;
@@ -296,6 +298,15 @@ export class SearchView extends View {
     this.registerEvent(vault.on('delete', changed));
     this.registerEvent(vault.on('rename', changed));
     this.registerEvent(metadataCache.on('changed', changed));
+    // Coming back on screen (a drawer that opens, a tab that is chosen): catch up with what
+    // changed meanwhile. Observed directly, so it does not depend on who shows the pane.
+    if (typeof IntersectionObserver === 'function') {
+      const observer = new IntersectionObserver((entries) => {
+        if (this.stale && entries.some((entry) => entry.isIntersecting)) this.refresh();
+      });
+      observer.observe(this.containerEl);
+      this.register(() => observer.disconnect());
+    }
     this.syncControls();
     this.renderInfo();
   }

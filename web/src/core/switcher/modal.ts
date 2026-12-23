@@ -47,8 +47,9 @@ export class QuickSwitcherModal extends SuggestModal<SwitcherItem> {
     this.candidates = this.collect();
     this.emptyStateText = t('empty');
 
-    this.containerEl.addClass('mod-quick-switcher');
-    this.modalEl.addClass('mod-quick-switcher');
+    // `mod-find-prompt`: the phone sheet of styles/core/find-prompt.css.
+    this.containerEl.addClasses(['mod-quick-switcher', 'mod-find-prompt']);
+    this.modalEl.addClasses(['mod-quick-switcher', 'mod-find-prompt']);
     this.modalEl.setAttribute('aria-label', t('name'));
     this.inputEl.setAttribute('aria-label', t('inputLabel'));
     this.inputEl.setAttribute('aria-autocomplete', 'list');

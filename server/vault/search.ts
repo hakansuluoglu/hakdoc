@@ -127,10 +127,21 @@ export class SearchIndex {
   private readonly dirty = new Set<string>();
   private needsWalk = true;
   private lastWalk = 0;
-  private syncing: Promise<void> | null = null;
+  /** A sync a question has to wait for. */
+  private blocking: Promise<void> | null = null;
+  /** The periodic comparison with the disk; questions are answered from what is there meanwhile. */
+  private background: Promise<void> | null = null;
 
-  constructor(vault: VaultFs) {
+  private readonly resyncAfterMs: number;
+
+  constructor(vault: VaultFs, options: { resyncAfterMs?: number } = {}) {
     this.vault = vault;
+    this.resyncAfterMs = options.resyncAfterMs ?? RESYNC_AFTER_MS;
+  }
+
+  /** Resolves when no comparison with the disk is running (for tests and shutdown). */
+  async settled(): Promise<void> {
+    while (this.blocking || this.background) await (this.blocking ?? this.background);
   }
 
   /** A change reported by the watcher or made through the API. */
@@ -154,6 +165,14 @@ export class SearchIndex {
     this.needsWalk = true;
   }
 
+  /**
+   * Reads the vault into the index ahead of the first question, so that one is answered from
+   * memory too. Never rejects.
+   */
+  warm(): Promise<void> {
+    return this.sync().catch(() => undefined);
+  }
+
   async lookup(terms: string[]): Promise<TermLookup> {
     await this.sync();
     const needles = terms.slice(0, MAX_LOOKUP_TERMS).map((term) => foldText(term));
@@ -170,38 +189,47 @@ export class SearchIndex {
   }
 
   private sync(): Promise<void> {
-    // One sync at a time; a lookup that arrives meanwhile waits for it and then looks again.
-    if (this.syncing) return this.syncing.then(() => this.sync());
-    if (!this.needsWalk && this.dirty.size === 0) {
-      if (Date.now() - this.lastWalk > RESYNC_AFTER_MS) {
-        // A safety net, off the request's path: answer now, compare with the disk afterwards.
-        this.needsWalk = true;
-        this.syncing = this.run().finally(() => (this.syncing = null));
-        this.syncing.catch(() => undefined);
-      }
-      return Promise.resolve();
+    // One blocking sync at a time; a question that arrives meanwhile waits for it and looks again.
+    if (this.blocking) return this.blocking.then(() => this.sync());
+    if (this.needsWalk || this.dirty.size > 0) {
+      const run = (this.needsWalk ? this.walk() : this.refreshDirty()).finally(() => {
+        if (this.blocking === run) this.blocking = null;
+      });
+      this.blocking = run;
+      return run;
     }
-    this.syncing = this.run().finally(() => (this.syncing = null));
-    return this.syncing;
+    if (!this.background && Date.now() - this.lastWalk >= this.resyncAfterMs) {
+      // A safety net for changes nobody reported. Nothing waits for it.
+      const run = this.walk()
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.background === run) this.background = null;
+        });
+      this.background = run;
+    }
+    return Promise.resolve();
   }
 
-  private async run(): Promise<void> {
-    if (this.needsWalk) {
-      this.needsWalk = false;
-      this.dirty.clear();
-      const seen = new Set<string>();
-      const stale: Array<{ path: string; mtime: number; size: number }> = [];
-      for (const entry of await this.vault.tree()) {
-        if (entry.type !== 'file' || !INDEXED_EXTENSIONS.has(extensionOf(entry.path)) || entry.size > MAX_FILE_BYTES) continue;
-        seen.add(entry.path);
-        const known = this.entries.get(entry.path);
-        if (!known || known.mtime !== entry.mtime || known.size !== entry.size) stale.push({ path: entry.path, mtime: entry.mtime, size: entry.size });
-      }
-      for (const key of [...this.entries.keys()]) if (!seen.has(key)) this.entries.delete(key);
-      await this.load(stale.map((entry) => entry.path));
-      this.lastWalk = Date.now();
-      return;
+  /** Compares the index with the disk: reads what is new or changed, forgets what is gone. */
+  private async walk(): Promise<void> {
+    this.needsWalk = false;
+    // Only what was indexed before the listing can be "gone": a note that arrives while the
+    // listing runs is added by its own change event and must not be dropped again.
+    const before = new Set(this.entries.keys());
+    const seen = new Set<string>();
+    const stale: string[] = [];
+    for (const entry of await this.vault.tree()) {
+      if (entry.type !== 'file' || !INDEXED_EXTENSIONS.has(extensionOf(entry.path)) || entry.size > MAX_FILE_BYTES) continue;
+      seen.add(entry.path);
+      const known = this.entries.get(entry.path);
+      if (!known || known.mtime !== entry.mtime || known.size !== entry.size) stale.push(entry.path);
     }
+    for (const key of before) if (!seen.has(key)) this.entries.delete(key);
+    await this.load(stale);
+    this.lastWalk = Date.now();
+  }
+
+  private async refreshDirty(): Promise<void> {
     const paths = [...this.dirty];
     this.dirty.clear();
     await this.load(paths);

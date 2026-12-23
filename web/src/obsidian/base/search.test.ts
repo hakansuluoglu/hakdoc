@@ -85,6 +85,19 @@ describe('prepareFuzzySearch', () => {
     ]);
   });
 
+  it('answers the same for a text it has prepared before, whatever the query was then', () => {
+    const texts = ['Projects/Roadmap', 'Günlük Notlar', 'x'.repeat(400) + ' roadmap'];
+    for (const text of texts) {
+      const first = prepareFuzzySearch('road')(text);
+      // Another query in between: what is kept per text must not depend on the query.
+      prepareFuzzySearch('notlar gunluk')(text);
+      const again = prepareFuzzySearch('road')(text);
+      expect(again).toEqual(first);
+      if (first && again) expect(again.matches).not.toBe(first.matches);
+    }
+    expect(prepareFuzzySearch('gunluk')('Günlük Notlar')?.matches).toEqual([[0, 6]]);
+  });
+
   it('requires every whitespace-separated word, in any order', () => {
     const search = prepareFuzzySearch('  notes   daily ');
     const text = 'Daily notes';

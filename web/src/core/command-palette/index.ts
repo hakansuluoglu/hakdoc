@@ -94,6 +94,12 @@ class PinCommandModal extends FuzzySuggestModal<Command> {
     this.items = items;
     this.choose = choose;
     this.setPlaceholder(t('settingSelectPlaceholder'));
+    // The same sheet, with the same way out, as the palette itself on a phone.
+    this.containerEl.addClasses(['mod-command-palette', 'mod-find-prompt']);
+    this.modalEl.addClasses(['mod-command-palette', 'mod-find-prompt']);
+    this.inputEl.setAttribute('aria-label', t('settingSelectPlaceholder'));
+    const cancelEl = this.ctaEl.createEl('button', { cls: 'prompt-cancel-button', text: t('cancel'), attr: { type: 'button' } });
+    cancelEl.addEventListener('click', () => this.close());
   }
 
   getItems(): Command[] {
