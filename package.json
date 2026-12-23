@@ -20,7 +20,7 @@
     "gen:skeleton": "node tools/gen/gen-obsidian-skeleton.mjs",
     "deploy:pi": "deploy/pi.sh",
     "test:e2e": "npm run build && playwright test",
-    "conformance": "npm run build && playwright test conformance --project desktop"
+    "conformance": "npm run build && playwright test -c test/conformance/playwright.config.ts && node tools/conformance/report.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
