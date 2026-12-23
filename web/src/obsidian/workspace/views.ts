@@ -5,6 +5,7 @@ import { Component } from '../base/component';
 import { debounce } from '../base/util';
 import { setIcon } from '../icons/icons';
 import { anyPhase, asInternal } from '../internal';
+import { isConflict } from '../vault/errors';
 import { TFile } from '../vault/files';
 import type * as I from './internal';
 import type { WorkspaceLeaf } from './leaf';
@@ -377,12 +378,30 @@ async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
   (view.requestSave as Partial<O.Debouncer<[], void>>).cancel?.();
   if (!savedText.has(view)) return;
   const data = view.getViewData();
-  if (typeof data !== 'string' || data === savedText.get(view)) return;
+  if (typeof data !== 'string') return;
+  // Nothing new to write, but a write still under way is not done yet: a reload must wait for it.
+  if (data === savedText.get(view)) return writing.get(view);
+  const baseline = savedText.get(view) ?? null;
   view.data = data;
   savedText.set(view, data);
   ownWrite.set(view, data);
-  await view.app.vault.modify(file, data);
+  const write = view.app.vault.modify(file, data);
+  writing.set(view, write);
+  try {
+    await write;
+  } catch (error) {
+    // Refused, or not even queued: the text is only in the view, and the next save must write it
+    // again instead of taking it for saved. Not after a conflict: the vault has brought the file to
+    // the server's version, and writing again would overwrite the other side unseen.
+    if (!isConflict(error) && savedText.get(view) === data) savedText.set(view, baseline);
+    throw error;
+  } finally {
+    if (writing.get(view) === write) writing.delete(view);
+  }
 }
+
+// The write each view has under way.
+const writing = new WeakMap<TextFileView, Promise<void>>();
 
 // The text a view wrote last: the `modify` event of that write must not be taken for an outside change,
 // even when the view was cleared in the meantime (`save(true)`).

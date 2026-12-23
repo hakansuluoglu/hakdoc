@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { matchHotkey } from '../obsidian/base/keymap';
+import { Platform } from '../obsidian/base/platform';
 import { installContextMenuGuard, isNativeTextField } from './context-menu';
 import { isStandalone } from './display-mode';
 import { applyTabSafeHotkeys, TAB_SAFE_HOTKEYS } from './hotkeys';
@@ -308,6 +310,45 @@ describe('shortcuts a browser tab keeps for itself', () => {
     // A command its owner gave no shortcut keeps none, and a missing command is skipped.
     expect(store['workspace:close']).toEqual([]);
     expect(store['file-explorer:new-file']).toBeUndefined();
+  });
+
+  describe('on Windows, where AltGr arrives as Ctrl+Alt', () => {
+    const saved = { win: Platform.isWin, mac: Platform.isMacOS };
+    beforeEach(() => {
+      Platform.isWin = true;
+      Platform.isMacOS = false;
+    });
+    afterEach(() => {
+      Platform.isWin = saved.win;
+      Platform.isMacOS = saved.mac;
+    });
+    const altGr = (key: string, code: string, init: KeyboardEventInit = {}): KeyboardEvent =>
+      new KeyboardEvent('keydown', { key, code, ctrlKey: true, altKey: true, bubbles: true, cancelable: true, ...init });
+
+    it('leaves the characters AltGr types to the editor instead of running a tab command', () => {
+      // German: AltGr+7/8/9 type { [ ]. Turkish Q: AltGr+3 types #, AltGr+T the lira sign. Hungarian: AltGr+1 is a dead key.
+      expect(matchHotkey(altGr('[', 'Digit8'), TAB_SAFE_HOTKEYS['workspace:goto-tab-8']!)).toBe(false);
+      expect(matchHotkey(altGr('{', 'Digit7'), TAB_SAFE_HOTKEYS['workspace:goto-tab-7']!)).toBe(false);
+      expect(matchHotkey(altGr(']', 'Digit9'), TAB_SAFE_HOTKEYS['workspace:goto-last-tab']!)).toBe(false);
+      expect(matchHotkey(altGr('#', 'Digit3'), TAB_SAFE_HOTKEYS['workspace:goto-tab-3']!)).toBe(false);
+      expect(matchHotkey(altGr('₺', 'KeyT'), TAB_SAFE_HOTKEYS['workspace:new-tab']!)).toBe(false);
+      expect(matchHotkey(altGr('Dead', 'Digit1'), TAB_SAFE_HOTKEYS['workspace:goto-tab-1']!)).toBe(false);
+    });
+
+    it('still runs the shortcut where the key types no character of its own', () => {
+      expect(matchHotkey(altGr('8', 'Digit8'), TAB_SAFE_HOTKEYS['workspace:goto-tab-8']!)).toBe(true);
+      expect(matchHotkey(altGr('t', 'KeyT'), TAB_SAFE_HOTKEYS['workspace:new-tab']!)).toBe(true);
+      expect(matchHotkey(altGr('T', 'KeyT', { shiftKey: true }), TAB_SAFE_HOTKEYS['workspace:undo-close-pane']!)).toBe(true);
+      expect(matchHotkey(altGr('PageDown', 'PageDown'), TAB_SAFE_HOTKEYS['workspace:next-tab']!)).toBe(true);
+    });
+
+    it('changes nothing elsewhere: Control+Option on a Mac and Shift or Alt alone still use the physical key', () => {
+      expect(matchHotkey(new KeyboardEvent('keydown', { key: '!', code: 'Digit1', ctrlKey: true, shiftKey: true }), { modifiers: ['Mod', 'Shift'], key: '1' })).toBe(true);
+      expect(matchHotkey(new KeyboardEvent('keydown', { key: '†', code: 'KeyT', altKey: true }), { modifiers: ['Alt'], key: 'T' })).toBe(true);
+      Platform.isWin = false;
+      Platform.isMacOS = true;
+      expect(matchHotkey(altGr('†', 'KeyT'), TAB_SAFE_HOTKEYS['workspace:new-tab']!)).toBe(true);
+    });
   });
 });
 

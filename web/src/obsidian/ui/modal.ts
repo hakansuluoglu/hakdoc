@@ -172,6 +172,30 @@ function restoreFocus(snapshot: FocusSnapshot, withSelection: boolean): void {
 }
 
 /**
+ * Calls `onAssign` whenever code sets `inputEl.value`, through an own accessor over the native one.
+ * Typing goes past the setter, so only assignments are seen.
+ */
+function trackAssignments(inputEl: HTMLInputElement, onAssign: () => void): void {
+  let native: PropertyDescriptor | undefined;
+  for (let proto = Object.getPrototypeOf(inputEl); proto && !native; proto = Object.getPrototypeOf(proto)) {
+    native = Object.getOwnPropertyDescriptor(proto, 'value');
+  }
+  const { get, set } = native ?? {};
+  if (!get || !set) return;
+  Object.defineProperty(inputEl, 'value', {
+    configurable: true,
+    enumerable: native?.enumerable ?? false,
+    get(this: HTMLInputElement): string {
+      return get.call(this) as string;
+    },
+    set(this: HTMLInputElement, value: string) {
+      set.call(this, value);
+      onAssign();
+    },
+  });
+}
+
+/**
  * A prompt: `.prompt` replaces `.modal`, with an input on top and the suggestions below [DC §7.2].
  * The header and content elements of `Modal` still exist as fields but are not in the prompt.
  */
@@ -193,6 +217,8 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
   private queryId: number;
   /** What the input held when the prompt was last closed; `null` before the first close. */
   private queryAtClose: string | null;
+  /** Whether `inputEl.value` was assigned since the prompt was last closed (typing assigns nothing). */
+  private assignedSinceClose: boolean;
 
   constructor(app: O.App) {
     super(app);
@@ -201,6 +227,7 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
     this.instructionsEl = null;
     this.queryId = 0;
     this.queryAtClose = null;
+    this.assignedSinceClose = false;
 
     this.modalEl.empty();
     this.modalEl.removeClass('modal');
@@ -211,6 +238,7 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
       type: 'text',
       attr: { autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' },
     });
+    trackAssignments(this.inputEl, () => (this.assignedSinceClose = true));
     this.ctaEl = this.promptInputContainerEl.createDiv('prompt-input-cta');
     this.clearButtonEl = this.promptInputContainerEl.createDiv({ cls: 'search-input-clear-button', attr: { 'aria-label': t('clearSearch') } });
     this.resultContainerEl = this.modalEl.createDiv('prompt-results');
@@ -230,8 +258,9 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
   open(): void {
     const wasOpen = !!this.containerEl.parentNode;
     // A prompt that is opened again starts empty: plugins keep one instance and call `open()` every
-    // time (Templater's template picker). A query the plugin put in while it was closed stays.
-    if (!wasOpen && this.queryAtClose !== null && this.inputEl.value === this.queryAtClose) this.inputEl.value = '';
+    // time (Templater's template picker). A query the plugin put in while it was closed stays, also
+    // one that equals the last query.
+    if (!wasOpen && this.queryAtClose !== null && !this.assignedSinceClose) this.inputEl.value = '';
     this.queryAtClose = null;
     super.open();
     this.inputEl.focus();
@@ -241,7 +270,10 @@ export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T>
   close(): void {
     // Kept in the input until the next `open()`: `onChooseSuggestion` runs after the prompt has
     // closed and may still read what was typed.
-    if (this.containerEl.parentNode) this.queryAtClose = this.inputEl.value;
+    if (this.containerEl.parentNode) {
+      this.queryAtClose = this.inputEl.value;
+      this.assignedSinceClose = false;
+    }
     super.close();
   }
 

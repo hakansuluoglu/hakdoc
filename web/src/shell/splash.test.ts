@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerServiceWorker } from './service-worker';
 import { createSplash } from './splash';
 
 class Offline extends Error {
@@ -101,6 +102,35 @@ describe('splash', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(probe).not.toHaveBeenCalled();
     (screen.querySelector('button') as HTMLButtonElement).click();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('trying again after a failed start', () => {
+  it('switches to a version that waits instead of reloading into the failing one again', async () => {
+    // A reload stays with the active service worker, which serves its own cached build again.
+    const waiting = { state: 'installed', postMessage: vi.fn(), addEventListener: () => undefined };
+    const active = { state: 'activated' };
+    const registration = { waiting, active, installing: null, addEventListener: () => undefined, update: async () => undefined };
+    const container = Object.assign(new EventTarget(), { controller: active, register: async () => registration });
+    const reload = vi.fn();
+    const win = {
+      navigator: { serviceWorker: container },
+      document: { readyState: 'complete', visibilityState: 'visible', addEventListener: () => undefined },
+      addEventListener: () => undefined,
+      setInterval: () => 0,
+      location: { reload },
+    } as unknown as Window;
+    registerServiceWorker(win);
+    await vi.advanceTimersByTimeAsync(0);
+
+    createSplash(document.body).fail(new Error('the new client threw during start-up'));
+    document.querySelector<HTMLButtonElement>('.app-splash.mod-error button')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(reload).not.toHaveBeenCalled();
+    // The reload follows once the waiting version controls the page.
+    container.dispatchEvent(new Event('controllerchange'));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });

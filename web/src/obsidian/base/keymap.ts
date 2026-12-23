@@ -48,12 +48,17 @@ function eventModifiers(evt: ModifierEvent): string {
  * produced character was changed by Shift/Alt (`!` for Shift+1, `†` for Option+T), for non-Latin
  * layouts and for dead keys. A plain ASCII letter or digit is never reinterpreted, so remapped
  * Latin layouts (Dvorak, AZERTY) keep matching by what the key types.
+ *
+ * Not for Ctrl+Alt on Windows: AltGr arrives there as Ctrl+Alt (and a pressed Ctrl+Alt types the
+ * AltGr characters), so a character or dead key produced with it is text the layout typed (`[` is
+ * AltGr+8 on a German keyboard), and a shortcut on the physical key would swallow it.
  */
-function virtualKey(evt: Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'shiftKey'>): string {
+function virtualKey(evt: Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'shiftKey' | 'ctrlKey'>): string {
   const key = evt.key ?? '';
   const match = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(evt.code ?? '');
   if (!match) return key;
   const physical = (match[1] ?? match[2]) as string;
+  if (Platform.isWin && evt.ctrlKey && evt.altKey && key !== 'Unidentified' && key !== 'Process') return key;
   if (key === 'Dead' || key === 'Unidentified' || key === 'Process') return physical;
   if (key.length !== 1 || /[a-z0-9]/i.test(key)) return key;
   const ascii = key.charCodeAt(0) < 128;

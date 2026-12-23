@@ -355,6 +355,21 @@ describe('SuggestModal', () => {
     expect(Array.from(modal.resultContainerEl.children, (row) => row.textContent)).toEqual(['cherry']);
   });
 
+  it('keeps a query the plugin puts in before opening again, also when it equals the last one', () => {
+    const modal = new Fruits(fake.app);
+    modal.open();
+    type(modal.inputEl, 'ban');
+    press('Enter');
+    // "Prefill from the selection": the same text is selected again.
+    modal.inputEl.value = 'ban';
+    // A defensive close() of the closed prompt changes nothing.
+    modal.close();
+    modal.open();
+    expect(modal.inputEl.value).toBe('ban');
+    expect(Array.from(modal.resultContainerEl.children, (row) => row.textContent)).toEqual(['banana']);
+    modal.close();
+  });
+
   it('honours limit', () => {
     const modal = new Fruits(fake.app);
     modal.limit = 2;

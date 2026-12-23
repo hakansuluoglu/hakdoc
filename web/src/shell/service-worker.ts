@@ -120,15 +120,10 @@ export async function checkForUpdate(): Promise<boolean> {
 }
 
 /**
- * Switches to the waiting version and reloads. `beforeReload` runs first (saving open editors);
- * the reload follows once the new version controls the page.
+ * Switches to the waiting version and reloads; the reload follows once the new version controls the
+ * page. Saving open editors first is the caller's part (update.ts `reloadForUpdate`).
  */
-export async function applyUpdate(beforeReload?: () => Promise<void>): Promise<void> {
-  try {
-    await beforeReload?.();
-  } catch (error) {
-    console.error(error);
-  }
+export async function applyUpdate(): Promise<void> {
   const waiting = registration?.waiting;
   if (!waiting) {
     reloadPage();

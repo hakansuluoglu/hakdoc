@@ -856,6 +856,25 @@ test.describe('graph', () => {
     }
   });
 
+  test('the canvas fills its tab, on the phone too, so the drawing is not squashed and a tap lands on the node under it', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    await restoreConfig(request, 'graph', null);
+    await boot(page);
+    await ribbon(page, testInfo, 'Open graph view');
+    await expect(page.locator('.workspace-leaf.mod-active canvas.graph-view-canvas')).toBeVisible();
+    // The view lays the drawing out over the height of `.view-content`; padding there shows the
+    // canvas smaller than that, which nodePoint() above cannot notice.
+    const sizes = await page.evaluate(() => {
+      const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
+      const content = view.contentEl as HTMLElement;
+      const style = getComputedStyle(content);
+      return { padding: [style.paddingTop, style.paddingBottom], content: content.getBoundingClientRect().height, canvas: view.canvasEl.getBoundingClientRect().height };
+    });
+    expect(sizes.padding).toEqual(['0px', '0px']);
+    expect(Math.abs(sizes.canvas - sizes.content)).toBeLessThan(1);
+    expect(problems).toEqual([]);
+  });
+
   test('the local graph shows the notes around the active note and follows it', async ({ page, request }, testInfo) => {
     const problems = watchProblems(page);
     await boot(page);
