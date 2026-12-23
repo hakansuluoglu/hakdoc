@@ -26,6 +26,7 @@ const STRINGS = {
   'notice.noSelection': 'Select the text to extract first.',
   'notice.noHeading': 'The cursor is not under a heading.',
   'notice.changed': 'The note changed in the meantime. Nothing was extracted.',
+  'notice.changedCopied': 'The note changed in the meantime, so nothing was removed from it. A copy of the text was left in "{target}".',
   'notice.badName': '"{name}" cannot be used as a note name.',
   'notice.merged': 'Merged "{source}" into "{target}".',
   'notice.extracted': 'Moved to "{target}".',
