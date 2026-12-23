@@ -4,13 +4,14 @@
 // could have the model write text for any of them. Which text a processor would take is decided by
 // the parser, so rewriting the source never matches it reliably; instead an answer goes through the
 // same parser and sanitiser and then only through the app's own processors, never the registry.
-import { parseLinktext } from '@obsidian';
+import { finishRenderMath, loadMathJax, parseLinktext, renderMath } from '@obsidian';
 import type { App, Component } from 'obsidian';
 import { createStandaloneContext, setRenderHooks } from '@obsidian/markdown/context';
 import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, loadEmbeds, VIDEO_EXTENSIONS } from '@obsidian/markdown/embeds';
 import { lineBreaksOption, parseNote, sanitizeSection, settleAll } from '@obsidian/markdown/pipeline';
 import { builtinPostProcessors } from '@obsidian/markdown/post-processors';
-import { isSafeMath } from './safe-math';
+import { isMathNameRedefined } from '@obsidian/base/loaders';
+import { isSafeMath, mathOutputCarriesAddress } from './safe-math';
 
 const MEDIA_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS]);
 
@@ -29,6 +30,48 @@ function linkNonMediaEmbeds(app: App, el: HTMLElement): void {
   }
 }
 
+/** The text a `.math` element was written as. */
+function mathSource(math: HTMLElement, source: string): string {
+  return math.classList.contains('math-block') ? `$$${source}$$` : `$${source}$`;
+}
+
+/**
+ * Maths that could put a style or an address on the page is shown as written (safe-math.ts). The
+ * rest is typeset here, not by the maths processor, which finds these elements done. Checked on
+ * the element's text, which is exactly what gets typeset, and a second time once MathJax is
+ * loaded, in one go with the typesetting: what a name means is decided by the formulas typeset
+ * before this one. The output is checked as well before it goes on the page.
+ */
+function typesetPlainMath(el: HTMLElement): Promise<void> {
+  const waiting: Array<{ math: HTMLElement; source: string }> = [];
+  for (const math of Array.from(el.querySelectorAll<HTMLElement>('.math:not(.is-loaded)'))) {
+    const source = math.textContent ?? '';
+    if (!isSafeMath(source)) {
+      math.replaceWith(mathSource(math, source));
+      continue;
+    }
+    math.classList.add('is-loaded');
+    waiting.push({ math, source });
+  }
+  if (waiting.length === 0) return Promise.resolve();
+  return loadMathJax().then(
+    () => {
+      for (const { math, source } of waiting) {
+        if (!isSafeMath(source, isMathNameRedefined)) {
+          math.replaceWith(mathSource(math, source));
+          continue;
+        }
+        const typeset = renderMath(source, math.classList.contains('math-block'));
+        if (mathOutputCarriesAddress(typeset)) math.replaceWith(mathSource(math, source));
+        else math.replaceChildren(typeset);
+      }
+      return finishRenderMath();
+    },
+    // Without MathJax the elements keep showing their source.
+    (error: unknown) => console.error(error),
+  );
+}
+
 /**
  * Renders `markdown` (an answer, after `safeMarkdown`) into `el`, like `MarkdownRenderer.render`
  * but with the built-in post-processors only, without drawing diagrams (the diagram library puts
@@ -44,12 +87,7 @@ export function renderAnswer(app: App, markdown: string, el: HTMLElement, compon
     }
     // The class is what the diagram processor looks for; without it the block is plain code.
     for (const code of Array.from(el.querySelectorAll('code.language-mermaid'))) code.classList.remove('language-mermaid');
-    // Maths that could put a style or an address on the page is shown as written (safe-math.ts).
-    // Checked on the element's text, which is exactly what the maths processor would typeset.
-    for (const math of Array.from(el.querySelectorAll<HTMLElement>('.math:not(.is-loaded)'))) {
-      const source = math.textContent ?? '';
-      if (!isSafeMath(source)) math.replaceWith(math.classList.contains('math-block') ? `$$${source}$$` : `$${source}$`);
-    }
+    const maths = typesetPlainMath(el);
     linkNonMediaEmbeds(app, el);
 
     const ctx = createStandaloneContext({ el, sourcePath: '', frontmatter, component });
@@ -63,6 +101,7 @@ export function renderAnswer(app: App, markdown: string, el: HTMLElement, compon
       }
     }
     ctx.promises.push(
+      maths,
       ...loadEmbeds(el, {
         app,
         component,

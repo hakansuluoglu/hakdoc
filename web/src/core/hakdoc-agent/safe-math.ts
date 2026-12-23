@@ -70,19 +70,57 @@ const ENVIRONMENTS = new Set(
 /** A control sequence the way MathJax reads one: `\` and ASCII letters, or `\` and one character. */
 const CONTROL_SEQUENCE = /\\([a-zA-Z]+|[\s\S])/gu;
 
-/** True when MathJax can typeset `source` (the text of one `.math` element) without risk. */
-export function isSafeMath(source: string): boolean {
+/**
+ * True when MathJax can typeset `source` (the text of one `.math` element) without risk.
+ *
+ * The list holds names, and a name means what the page's one TeX reader was last told: a note shown
+ * earlier can have redefined `\alpha` into a command that loads an address. `redefined` answers
+ * whether a name (a control sequence without its backslash, or an environment) has lost its
+ * starting meaning; maths that uses such a name is not safe.
+ */
+export function isSafeMath(source: string, redefined: (name: string) => boolean = () => false): boolean {
   for (const match of source.matchAll(CONTROL_SEQUENCE)) {
     const name = match[1] ?? '';
     if (!/^[a-zA-Z]+$/.test(name)) {
-      if (!SYMBOLS.has(name)) return false;
+      if (!SYMBOLS.has(name) || redefined(name)) return false;
       continue;
     }
-    if (!COMMANDS.has(name)) return false;
+    if (!COMMANDS.has(name) || redefined(name)) return false;
     if (name === 'begin' || name === 'end') {
       const environment = /^\s*\{([^{}]*)\}/.exec(source.slice((match.index ?? 0) + match[0].length));
-      if (!environment || !ENVIRONMENTS.has((environment[1] ?? '').trim())) return false;
+      const environmentName = (environment?.[1] ?? '').trim();
+      if (!environment || !ENVIRONMENTS.has(environmentName) || redefined(environmentName)) return false;
     }
   }
   return true;
+}
+
+/** Functions a style written by MathJax itself may use; any other one (`url(`, `image-set(`) is an address or unknown. */
+const PLAIN_STYLE_FUNCTIONS = new Set(
+  'calc scale scalex scaley translate translatex translatey rotate matrix rgb rgba hsl hsla'.split(' '),
+);
+const ADDRESS_ATTRIBUTES = new Set(['src', 'srcset', 'href', 'xlink:href', 'action', 'formaction', 'poster', 'data', 'background']);
+const LOADING_ELEMENTS = new Set(['img', 'image', 'a', 'iframe', 'object', 'embed', 'use', 'link', 'style', 'script']);
+
+/**
+ * True when typeset maths would make the browser load or follow an address: the second check, on
+ * what MathJax produced instead of on the names it was given. For an element that is not on the
+ * page yet; a style loads nothing before that.
+ */
+export function mathOutputCarriesAddress(root: Element): boolean {
+  for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+    if (LOADING_ELEMENTS.has(el.localName.toLowerCase())) return true;
+    for (const name of el.getAttributeNames()) {
+      const lower = name.toLowerCase();
+      if (ADDRESS_ATTRIBUTES.has(lower) || lower.startsWith('on')) return true;
+      if (lower !== 'style') continue;
+      const style = el.getAttribute(name) ?? '';
+      // An escape can spell any function name, and MathJax's own styles have none.
+      if (style.includes('\\') || style.includes('@')) return true;
+      for (const call of style.matchAll(/([a-zA-Z-]+)\s*\(/g)) {
+        if (!PLAIN_STYLE_FUNCTIONS.has((call[1] ?? '').toLowerCase())) return true;
+      }
+    }
+  }
+  return false;
 }

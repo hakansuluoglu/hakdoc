@@ -3,7 +3,7 @@
 import type * as O from 'obsidian';
 import type { AppInternal } from '../obsidian/internal';
 import { Notice } from '../obsidian/ui/notice';
-import { TextFileView } from '../obsidian/workspace/views';
+import { TextFileView, textWriteUnderWay } from '../obsidian/workspace/views';
 import { applyUpdate, checkForUpdate, onUpdateState, updateState, type UpdateState } from './service-worker';
 import { t } from './strings';
 
@@ -29,13 +29,18 @@ export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]
     if (!(view instanceof TextFileView) && view.dirty !== true) return;
     const name = view.file?.basename ?? leaf.getDisplayText();
     saves.push(
-      view.save().then(
-        () => null,
-        (error: unknown) => {
-          console.error(error);
-          return { name, error };
-        },
-      ),
+      // `save` may be a plugin's: one that throws before it returns, or returns no promise, is one failed save.
+      Promise.resolve()
+        .then(() => view.save?.())
+        // A view with nothing new to write may still have a write on its way.
+        .then(() => (view instanceof TextFileView ? textWriteUnderWay(view) : undefined))
+        .then(
+          () => null,
+          (error: unknown) => {
+            console.error(error);
+            return { name, error };
+          },
+        ),
     );
   });
   return (await Promise.all(saves)).filter((entry): entry is UnsavedEditor => entry !== null);
@@ -47,6 +52,17 @@ export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]
  * editor is saved. Resolves `false`, after saying why in a notice, when it did not reload.
  */
 export async function reloadForUpdate(app: AppInternal): Promise<boolean> {
+  try {
+    return await reloadWhenSafe(app);
+  } catch (error) {
+    // Never rejects: the callers put their button or notice back on `false`.
+    console.error(error);
+    new Notice(t('update.failed'));
+    return false;
+  }
+}
+
+async function reloadWhenSafe(app: AppInternal): Promise<boolean> {
   // Asked now: `vault.isOnline` may be stale.
   const probe = (app.vault.adapter as unknown as { probe?: () => Promise<boolean> }).probe;
   if (typeof probe === 'function' && !(await probe.call(app.vault.adapter).catch(() => false))) {

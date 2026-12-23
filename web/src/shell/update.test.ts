@@ -29,7 +29,7 @@ function type(text: string): void {
 beforeEach(async () => {
   worker.applied = 0;
   online = true;
-  fake = createFakeApp({ files: { 'Board.md': 'start' } });
+  fake = createFakeApp({ files: { 'Board.md': 'start', 'Other.md': 'other' } });
   registerNoteView(fake.app);
   await bootLayout(fake);
   (fake.app.vault.adapter as unknown as { probe: () => Promise<boolean> }).probe = async () => online;
@@ -97,6 +97,50 @@ describe('saving before an update reload', () => {
     expect(await reload).toBe(true);
     expect(fake.disk.get('Board.md')).toBe('still on its way');
     expect(worker.applied).toBe(1);
+  });
+
+  it('does not make a switch to another note wait for that save', async () => {
+    let finish!: () => void;
+    const write = fake.app.vault.modify.bind(fake.app.vault);
+    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(async (file, data) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      await write(file, data);
+    });
+    type('still on its way');
+    const delayed = view.save();
+    // Only a reload has to wait; on a stalled connection the tab would hang for the whole time limit.
+    const opened = fake.workspace.getLeaf(false).openFile(fake.file('Other.md'));
+    const first = await Promise.race([opened.then(() => 'opened'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 200))]);
+    expect(first).toBe('opened');
+    expect(view.file?.path).toBe('Other.md');
+    finish();
+    await delayed;
+    expect(fake.disk.get('Board.md')).toBe('still on its way');
+  });
+
+  it('takes a view whose save throws, or returns nothing, for one that could not be saved', async () => {
+    (view as unknown as { save: () => unknown }).save = () => {
+      throw new Error('a plugin view that cannot save');
+    };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await reloadForUpdate(fake.app)).toBe(false);
+    expect(worker.applied).toBe(0);
+    expect(notices().join(' ')).toContain('Board');
+
+    (view as unknown as { save: () => unknown }).save = () => undefined;
+    expect(await reloadForUpdate(fake.app)).toBe(true);
+    expect(worker.applied).toBe(1);
+  });
+
+  it('never rejects: a failure on the way is a reload that did not happen', async () => {
+    (fake.app.vault.adapter as unknown as { probe: () => Promise<boolean> }).probe = async () => true;
+    vi.spyOn(fake.app.workspace, 'iterateAllLeaves').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await reloadForUpdate(fake.app)).toBe(false);
+    expect(worker.applied).toBe(0);
+    expect(notices().join(' ')).toContain('could not reload');
   });
 
   it('does not write again after a conflict: the vault has already shown the server version', async () => {

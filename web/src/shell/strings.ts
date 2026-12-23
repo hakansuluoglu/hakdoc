@@ -22,6 +22,7 @@ const STRINGS = {
   'update.check-command': 'Check for a new version of HakDoc',
   'update.offline': 'HakDoc did not reload: the server cannot be reached, and HakDoc cannot start without it. Reload once the connection is back.',
   'update.unsaved': 'HakDoc did not reload: the changes to {names} could not be saved. Copy them somewhere safe, or try again.',
+  'update.failed': 'HakDoc could not reload for the update. Try again.',
 
   // Sync status
   'sync.label': 'Sync status',

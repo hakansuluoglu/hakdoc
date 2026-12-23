@@ -162,6 +162,7 @@ const mathJaxOnce = once(async (): Promise<void> => {
   if (isLoadedMathJax(g.MathJax)) {
     // Something else already loaded MathJax (with its own font setup): use it as it is.
     mathJax = g.MathJax;
+    rememberStockMathTables(mathJax);
     return;
   }
 
@@ -206,8 +207,65 @@ const mathJaxOnce = once(async (): Promise<void> => {
   }
 
   mathJax = g.MathJax;
+  rememberStockMathTables(mathJax);
   installMathJaxStyleSheet(mathJax);
 });
+
+// TeX keeps what `\def`, `\newcommand`, `\let`, `\newenvironment`, `\DeclareMathOperator` and the
+// like define for every later formula on the page: there is one TeX reader, and nothing resets it.
+// The definitions go into symbol tables that are empty when MathJax starts and are looked up before
+// the tables that came with it; `\require` adds whole tables later. So a name has kept the meaning
+// MathJax started with exactly when no table other than the starting, filled ones knows it.
+
+const MATH_TABLE_KINDS = ['macro', 'delimiter', 'environment'] as const;
+
+/** The symbol tables that came filled with MathJax; `null` until it has loaded. */
+let stockMathTables: WeakSet<object> | null = null;
+
+/** The TeX reader's symbol tables of one kind, in lookup order; `null` when they cannot be read. */
+function mathTables(library: any, kind: string): any[] | null {
+  const inputs: unknown = library?.startup?.input;
+  const tex: any = Array.isArray(inputs) ? inputs.find((jax: any) => jax?.name === 'TeX') : null;
+  const list: unknown = tex?.parseOptions?.handlers?.get?.(kind)?._configuration;
+  if (!list || typeof (list as Iterable<unknown>)[Symbol.iterator] !== 'function') return null;
+  const tables = Array.from(list as Iterable<{ item?: unknown }>, (entry) => entry?.item);
+  return tables.every((table: any) => table && typeof table.contains === 'function') ? tables : null;
+}
+
+function rememberStockMathTables(library: any): void {
+  const stock = new WeakSet<object>();
+  for (const kind of MATH_TABLE_KINDS) {
+    for (const table of mathTables(library, kind) ?? []) {
+      // The tables TeX fills are empty at the start. By name as well: when something else loaded
+      // MathJax, formulas may have been typeset before this runs.
+      const filled = !(table.map instanceof Map) || table.map.size > 0;
+      if (filled && !/^new-/i.test(String(table.name ?? ''))) stock.add(table);
+    }
+  }
+  stockMathTables = stock;
+}
+
+/**
+ * True when TeX typeset so far on this page has given `name` (a control sequence without its
+ * backslash, or an environment's name) a meaning other than the one MathJax started with. Also true
+ * when that cannot be told. False while MathJax is not loaded: nothing has been typeset then.
+ *
+ * For code that typesets text it does not trust and has checked name by name: a note shown earlier
+ * may have redefined a harmless name into one that puts an address on the output.
+ */
+export function isMathNameRedefined(name: string): boolean {
+  if (!mathJax) return false;
+  if (!stockMathTables) return true;
+  for (const kind of MATH_TABLE_KINDS) {
+    const tables = mathTables(mathJax, kind);
+    if (!tables) return true;
+    const symbol = kind === 'delimiter' ? `\\${name}` : name;
+    for (const table of tables) {
+      if (!stockMathTables.has(table) && table.contains(symbol) === true) return true;
+    }
+  }
+  return false;
+}
 
 /** Loads MathJax and publishes it as `window.MathJax`. */
 export function loadMathJax(): Promise<void> {

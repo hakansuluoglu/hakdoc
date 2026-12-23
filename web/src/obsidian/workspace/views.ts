@@ -379,8 +379,9 @@ async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
   if (!savedText.has(view)) return;
   const data = view.getViewData();
   if (typeof data !== 'string') return;
-  // Nothing new to write, but a write still under way is not done yet: a reload must wait for it.
-  if (data === savedText.get(view)) return writing.get(view);
+  // Nothing new to write. A write may still be under way; switching to another note does not wait
+  // for it, a reload does (`textWriteUnderWay`).
+  if (data === savedText.get(view)) return;
   const baseline = savedText.get(view) ?? null;
   view.data = data;
   savedText.set(view, data);
@@ -402,6 +403,14 @@ async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
 
 // The write each view has under way.
 const writing = new WeakMap<TextFileView, Promise<void>>();
+
+/**
+ * Settles as the write `view` has under way does; at once when there is none. For a caller that
+ * must not go on before the text is stored: `save()` returns early when it has nothing new to write.
+ */
+export function textWriteUnderWay(view: TextFileView): Promise<void> {
+  return writing.get(view) ?? Promise.resolve();
+}
 
 // The text a view wrote last: the `modify` event of that write must not be taken for an outside change,
 // even when the view was cleared in the meantime (`save(true)`).
