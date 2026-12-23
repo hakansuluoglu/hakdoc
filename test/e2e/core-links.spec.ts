@@ -267,7 +267,7 @@ test.describe('backlinks', () => {
       await page.keyboard.press('Enter');
       await expect(page.locator('.workspace-leaf.mod-active .view-header-title')).toHaveText(`First ${key}`);
       // The pane follows: the note that is open now has other backlinks.
-      await expect(backlinks.locator('.view-header-title, .workspace-leaf-content').first()).toBeVisible();
+      await expect(backlinks).toBeVisible();
       await expect(files).toHaveCount(0);
     }
     expect(problems).toEqual([]);
