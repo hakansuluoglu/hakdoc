@@ -11,6 +11,7 @@ import { attachEvents, type EventsHandle } from './http/events.ts';
 import { requestProxyRoutes } from './http/request-proxy.ts';
 import { vaultAppId } from './http/identity.ts';
 import { SecretStore, secretRoutes } from './http/secrets.ts';
+import { createAgent, type AgentHandle } from './agent/index.ts';
 
 export interface HakdocServer {
   config: ServerConfig;
@@ -19,6 +20,8 @@ export interface HakdocServer {
   vault: VaultFs;
   watcher: VaultWatcher;
   events: EventsHandle;
+  /** The built-in agent (design/agent.md): sessions, the tool loop and the change gate. */
+  agent: AgentHandle;
   /** Extra API routers can be mounted here before `listen` (agent, settings…). */
   api: express.Router;
   listen(): Promise<{ port: number }>;
@@ -44,6 +47,8 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
   api.use('/secrets', secretRoutes(new SecretStore(config.dataDir)));
   api.use('/fs', fsRoutes(vault, watcher));
   api.use('/request', requestProxyRoutes({ allowHosts: config.proxyAllowHosts }));
+  const agent = createAgent({ dataDir: config.dataDir, vault, watcher, agent: config.agent });
+  api.use('/agent', agent.router);
   app.use('/api', api);
   // Mounted after `api` so routers added later still come before the 404 and error handlers.
   app.use('/api', (_req, res) => {
@@ -80,6 +85,7 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
     vault,
     watcher,
     events,
+    agent,
     api,
     async listen() {
       await watcher.start();
@@ -91,6 +97,8 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
       return { port: typeof address === 'object' && address ? address.port : config.port };
     },
     async close() {
+      // First: open event streams would keep `server.close` waiting for ever.
+      await agent.close();
       events.close();
       await watcher.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));

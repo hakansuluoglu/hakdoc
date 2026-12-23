@@ -2,6 +2,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { agentOptionsFromEnv, type AgentRuntimeOptions } from './agent/config.ts';
 
 export interface ServerConfig {
   /** Interface to bind. Keep it on loopback; HTTPS is terminated by `tailscale serve`. */
@@ -22,6 +23,12 @@ export interface ServerConfig {
   proxyAllowHosts: string[];
   /** Extra host names the API answers to, besides loopback, IP addresses and tailnet names. */
   allowedHosts?: string[];
+  /**
+   * What the built-in agent takes from the environment: the API key (`ANTHROPIC_API_KEY`, held so it
+   * cannot be printed or serialised), `HAKDOC_AGENT_MODEL` and `HAKDOC_AGENT_ENABLED`. Unset means
+   * the agent reports "not configured"; everything else works without it.
+   */
+  agent?: AgentRuntimeOptions;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -63,5 +70,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       .split(',')
       .map((entry) => entry.trim().toLowerCase())
       .filter(Boolean),
+    agent: agentOptionsFromEnv(env),
   };
 }
