@@ -1,110 +1,362 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
+// The view base classes plugins extend. Header tree: design/compat/dom-and-css.md §3.4 and §9,
+// element-to-property mapping: seams Decision 22.
 import type * as O from 'obsidian';
 import { Component } from '../base/component';
-import { notImplemented } from '../not-implemented';
+import { debounce } from '../base/util';
+import { setIcon } from '../icons/icons';
+import { anyPhase, asInternal } from '../internal';
+import { TFile } from '../vault/files';
+import type * as I from './internal';
+import type { WorkspaceLeaf } from './leaf';
+import { t } from './strings';
 
 export abstract class View extends Component implements Pick<O.View, keyof O.View> {
-  app!: O.App;
-  icon!: O.IconName;
-  navigation!: boolean;
-  leaf!: O.WorkspaceLeaf;
-  containerEl!: HTMLElement;
-  scope!: O.Scope | null;
+  app: O.App;
+  icon: O.IconName;
+  navigation: boolean;
+  leaf: O.WorkspaceLeaf;
+  containerEl: HTMLElement;
+  scope: O.Scope | null;
+
   constructor(leaf: O.WorkspaceLeaf) {
     super();
+    this.leaf = leaf;
+    this.app = (leaf as unknown as { app: O.App })?.app;
+    this.icon = 'lucide-file';
+    this.navigation = false;
+    this.scope = null;
+    this.containerEl = createDiv('workspace-leaf-content');
+    // Read before the subclass constructor has run: a type kept in an instance field is still
+    // undefined here, which is how a deferred placeholder gets `data-type="undefined"` (DC §3.4).
+    let type: unknown;
+    try {
+      type = this.getViewType();
+    } catch {
+      type = undefined;
+    }
+    this.containerEl.setAttribute('data-type', String(type));
   }
-  protected onOpen(): Promise<void> {
-    throw notImplemented('View.onOpen');
-  }
-  protected onClose(): Promise<void> {
-    throw notImplemented('View.onClose');
-  }
+
+  // Lifecycle hooks are no-ops: plugins reach them through `super`.
+  protected async onOpen(): Promise<void> {}
+
+  protected async onClose(): Promise<void> {}
+
   abstract getViewType(): string;
+
   getState(): Record<string, unknown> {
-    throw notImplemented('View.getState');
+    return {};
   }
-  setState(state: unknown, result: O.ViewStateResult): Promise<void> {
-    throw notImplemented('View.setState');
-  }
+
+  async setState(_state: unknown, _result: O.ViewStateResult): Promise<void> {}
+
   getEphemeralState(): Record<string, unknown> {
-    throw notImplemented('View.getEphemeralState');
+    return {};
   }
-  setEphemeralState(state: unknown): void {
-    throw notImplemented('View.setEphemeralState');
-  }
+
+  setEphemeralState(_state: unknown): void {}
+
   getIcon(): O.IconName {
-    throw notImplemented('View.getIcon');
+    return this.icon;
   }
-  onResize(): void {
-    throw notImplemented('View.onResize');
-  }
+
+  onResize(): void {}
+
   abstract getDisplayText(): string;
-  onPaneMenu(menu: O.Menu, source: 'more-options' | 'tab-header' | string): void {
-    throw notImplemented('View.onPaneMenu');
+
+  onPaneMenu(_menu: O.Menu, _source: 'more-options' | 'tab-header' | string): void {}
+
+  /** Not in the typings. Mounts the view in its leaf, loads the component, then awaits `onOpen`. */
+  async open(parentEl: HTMLElement): Promise<void> {
+    parentEl.appendChild(this.containerEl);
+    this.load();
+    await this.onOpen();
+  }
+
+  /** Not in the typings. Awaits `onClose`, unloads the component and removes the element. */
+  async close(): Promise<void> {
+    try {
+      await this.onClose();
+    } finally {
+      this.unload();
+      this.containerEl.detach();
+    }
   }
 }
 
-export abstract class ItemView extends View implements Pick<O.ItemView, keyof O.ItemView> {
-  contentEl!: HTMLElement;
+/** The leaf as host code sees it. */
+function leafOf(view: View): WorkspaceLeaf {
+  return view.leaf as unknown as WorkspaceLeaf;
+}
+
+function iconButton(parent: HTMLElement, cls: string[], icon: string, label: string): HTMLElement {
+  const button = parent.createEl('button', { cls, attr: { 'aria-label': label, type: 'button' } });
+  setIcon(button, icon);
+  return button;
+}
+
+export abstract class ItemView extends View implements Pick<O.ItemView, keyof O.ItemView>, I.ItemViewHeader {
+  contentEl: HTMLElement;
+  headerEl: HTMLElement;
+  titleContainerEl: HTMLElement;
+  titleParentEl: HTMLElement;
+  titleEl: HTMLElement;
+  actionsEl: HTMLElement;
+  backButtonEl: HTMLElement;
+  forwardButtonEl: HTMLElement;
+  moreOptionsButtonEl: HTMLElement;
+  leftSidebarToggleEl: HTMLElement;
+
   constructor(leaf: O.WorkspaceLeaf) {
     super(leaf);
+    this.navigation = true;
+
+    // `.view-header` and `.view-content` are children 0 and 1: plugins index `containerEl.children[1]`.
+    this.headerEl = this.containerEl.createDiv('view-header');
+    const leftEl = this.headerEl.createDiv('view-header-left');
+    this.leftSidebarToggleEl = iconButton(
+      leftEl,
+      ['view-action', 'clickable-icon', 'mod-left-split-toggle', 'mod-raised', 'sidebar-toggle-button', 'mod-primary', 'mod-left'],
+      'sidebar-left',
+      t('sidebar.toggle-left'),
+    );
+    this.leftSidebarToggleEl.addEventListener('click', () => anyPhase(this.app.workspace).leftSplit?.toggle());
+
+    const navEl = leftEl.createDiv('view-header-nav-buttons');
+    this.backButtonEl = iconButton(navEl, ['clickable-icon'], 'lucide-arrow-left', t('nav.back'));
+    this.forwardButtonEl = iconButton(navEl, ['clickable-icon'], 'lucide-arrow-right', t('nav.forward'));
+    this.backButtonEl.setAttribute('aria-disabled', 'true');
+    this.forwardButtonEl.setAttribute('aria-disabled', 'true');
+    this.backButtonEl.addEventListener('click', () => void leafOf(this).history?.back());
+    this.forwardButtonEl.addEventListener('click', () => void leafOf(this).history?.forward());
+
+    this.titleContainerEl = this.headerEl.createDiv({ cls: ['view-header-title-container', 'mod-fade', 'mod-at-start', 'mod-at-end'] });
+    this.titleParentEl = this.titleContainerEl.createDiv('view-header-title-parent');
+    this.titleEl = this.titleContainerEl.createDiv({ cls: 'view-header-title', attr: { tabindex: '-1' } });
+
+    this.actionsEl = this.headerEl.createDiv({ cls: ['view-actions', 'mod-raised'] });
+    this.moreOptionsButtonEl = iconButton(this.actionsEl, ['clickable-icon', 'view-action'], 'lucide-more-vertical', t('view.more-options'));
+    this.moreOptionsButtonEl.addEventListener('click', (evt) => leafOf(this).openPaneMenu?.(evt, 'more-options'));
+
+    this.contentEl = this.containerEl.createDiv('view-content');
   }
+
+  /** The button goes in as the first child of `.view-actions` (DC §3.4). */
   addAction(icon: O.IconName, title: string, callback: (evt: MouseEvent) => any): HTMLElement {
-    throw notImplemented('ItemView.addAction');
+    const button = createEl('button', { cls: ['clickable-icon', 'view-action'], attr: { 'aria-label': title, type: 'button' } });
+    setIcon(button, icon);
+    button.addEventListener('click', (evt) => {
+      callback(evt);
+    });
+    this.actionsEl.prepend(button);
+    return button;
   }
 }
 
 export abstract class FileView extends ItemView implements Pick<O.FileView, keyof O.FileView> {
-  allowNoFile!: boolean;
-  file!: O.TFile | null;
+  allowNoFile: boolean;
+  file: O.TFile | null;
   declare navigation: boolean;
+
   constructor(leaf: O.WorkspaceLeaf) {
     super(leaf);
+    this.allowNoFile = false;
+    this.file = null;
+    this.navigation = true;
+    this.titleEl.addEventListener('keydown', (evt) => onTitleKey(this, evt));
+    this.titleEl.addEventListener('blur', () => void commitTitle(this));
   }
+
   getDisplayText(): string {
-    throw notImplemented('FileView.getDisplayText');
+    return this.file ? this.file.basename : t('view.no-file');
   }
+
   onload(): void {
-    throw notImplemented('FileView.onload');
+    const vault = this.app?.vault;
+    if (!vault || typeof vault.on !== 'function') return;
+    this.registerEvent(
+      vault.on('rename', (file) => {
+        if (file === this.file) void this.onRename(file as O.TFile);
+      }),
+    );
+    this.registerEvent(
+      vault.on('delete', (file) => {
+        // The tab of a deleted file closes; the root always keeps one tab, an empty one if need be.
+        if (file === this.file) this.leaf.detach();
+      }),
+    );
   }
+
   getState(): Record<string, unknown> {
-    throw notImplemented('FileView.getState');
+    const state = super.getState();
+    state.file = this.file ? this.file.path : null;
+    return state;
   }
-  setState(state: any, result: O.ViewStateResult): Promise<void> {
-    throw notImplemented('FileView.setState');
+
+  async setState(state: any, result: O.ViewStateResult): Promise<void> {
+    const path: unknown = state?.file;
+    let file: O.TAbstractFile | null = null;
+    if (path instanceof TFile) file = path;
+    else if (typeof path === 'string') file = this.app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) {
+      if (file !== this.file) {
+        await this.loadFile(file);
+        result.history = true;
+      }
+    } else if (this.file) {
+      const old = this.file;
+      this.file = null;
+      await this.onUnloadFile(old);
+    }
+    await super.setState(state, result);
   }
-  onLoadFile(file: O.TFile): Promise<void> {
-    throw notImplemented('FileView.onLoadFile');
+
+  /** Not in the typings. Swaps the file: unload hook for the old one, load hook for the new one. */
+  async loadFile(file: O.TFile): Promise<void> {
+    const old = this.file;
+    if (old) {
+      this.file = null;
+      await this.onUnloadFile(old);
+    }
+    this.file = file;
+    await this.onLoadFile(file);
+    leafOf(this).updateHeader?.();
   }
-  onUnloadFile(file: O.TFile): Promise<void> {
-    throw notImplemented('FileView.onUnloadFile');
+
+  async onLoadFile(_file: O.TFile): Promise<void> {}
+
+  async onUnloadFile(_file: O.TFile): Promise<void> {}
+
+  async onRename(_file: O.TFile): Promise<void> {
+    const leaf = leafOf(this);
+    leaf.updateHeader?.();
+    asInternal(this.app).workspace.requestSaveLayout();
   }
-  onRename(file: O.TFile): Promise<void> {
-    throw notImplemented('FileView.onRename');
+
+  canAcceptExtension(_extension: string): boolean {
+    return false;
   }
-  canAcceptExtension(extension: string): boolean {
-    throw notImplemented('FileView.canAcceptExtension');
+
+  onPaneMenu(menu: O.Menu, source: 'more-options' | 'tab-header' | string): void {
+    super.onPaneMenu(menu, source);
+    // Plugins add their file actions here (Templater, Kanban listen to `file-menu`).
+    if (this.file) this.app.workspace.trigger('file-menu', menu, this.file, source, this.leaf);
+  }
+
+  async close(): Promise<void> {
+    const file = this.file;
+    try {
+      if (file) await this.onUnloadFile(file);
+    } finally {
+      await super.close();
+    }
+  }
+}
+
+// Helpers below are module functions, not methods: a plugin subclass that happens to use the same
+// name must not replace the host's behaviour.
+
+function onTitleKey(view: FileView, evt: KeyboardEvent): void {
+  if (evt.key === 'Enter') {
+    evt.preventDefault();
+    view.titleEl.blur();
+  } else if (evt.key === 'Escape') {
+    evt.preventDefault();
+    if (view.file) view.titleEl.setText(view.file.basename);
+    view.titleEl.blur();
+  }
+}
+
+/** Renames the file to what the editable header title now says. */
+async function commitTitle(view: FileView): Promise<void> {
+  const file = view.file;
+  if (!file || view.titleEl.getAttribute('contenteditable') !== 'true') return;
+  const name = (view.titleEl.textContent ?? '').trim();
+  if (!name || name === file.basename || /[\\/:]/.test(name)) {
+    view.titleEl.setText(file.basename);
+    return;
+  }
+  const folder = file.parent && file.parent.path !== '/' ? `${file.parent.path}/` : '';
+  const newPath = `${folder}${name}${file.extension ? `.${file.extension}` : ''}`;
+  try {
+    await view.app.fileManager.renameFile(file, newPath);
+  } catch (error) {
+    console.error(error);
+    view.titleEl.setText(file.basename);
   }
 }
 
 export abstract class EditableFileView extends FileView implements Pick<O.EditableFileView, keyof O.EditableFileView> {}
 
 export abstract class TextFileView extends EditableFileView implements Pick<O.TextFileView, keyof O.TextFileView> {
-  data!: string;
-  requestSave!: () => void;
+  data: string;
+  requestSave: () => void;
+  /** What the file is known to contain; a save is skipped when the view data equals it. */
+  lastSavedData: string | null;
+
   constructor(leaf: O.WorkspaceLeaf) {
     super(leaf);
+    this.data = '';
+    this.lastSavedData = null;
+    // Trailing debounce: every call pushes the save two seconds out.
+    this.requestSave = debounce(() => void this.save().catch((error) => console.error(error)), 2000, true);
   }
-  onUnloadFile(file: O.TFile): Promise<void> {
-    throw notImplemented('TextFileView.onUnloadFile');
+
+  onload(): void {
+    super.onload();
+    const vault = this.app?.vault;
+    if (!vault || typeof vault.on !== 'function') return;
+    this.registerEvent(
+      vault.on('modify', (file) => {
+        if (file === this.file) void reloadIfChanged(this, file as O.TFile);
+      }),
+    );
   }
-  onLoadFile(file: O.TFile): Promise<void> {
-    throw notImplemented('TextFileView.onLoadFile');
+
+  async onUnloadFile(file: O.TFile): Promise<void> {
+    await saveTextFile(this, file);
+    this.clear();
+    this.lastSavedData = null;
   }
-  save(clear?: boolean): Promise<void> {
-    throw notImplemented('TextFileView.save');
+
+  async onLoadFile(file: O.TFile): Promise<void> {
+    const data = await this.app.vault.read(file);
+    // The view may have moved on to another file while the read was in flight.
+    if (this.file !== file) return;
+    this.data = data;
+    this.lastSavedData = data;
+    this.setViewData(data, true);
   }
+
+  async save(clear?: boolean): Promise<void> {
+    if (this.file) await saveTextFile(this, this.file);
+    if (clear) this.clear();
+  }
+
   abstract getViewData(): string;
   abstract setViewData(data: string, clear: boolean): void;
   abstract clear(): void;
+}
+
+async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
+  (view.requestSave as Partial<O.Debouncer<[], void>>).cancel?.();
+  const data = view.getViewData();
+  if (typeof data !== 'string' || data === view.lastSavedData) return;
+  view.data = data;
+  view.lastSavedData = data;
+  await view.app.vault.modify(file, data);
+}
+
+// Another client, the agent or a plugin changed the file: show the new text unless it is our own save.
+async function reloadIfChanged(view: TextFileView, file: O.TFile): Promise<void> {
+  let data: string;
+  try {
+    data = await view.app.vault.read(file);
+  } catch {
+    return;
+  }
+  if (view.file !== file || data === view.lastSavedData) return;
+  view.data = data;
+  view.lastSavedData = data;
+  view.setViewData(data, false);
 }
