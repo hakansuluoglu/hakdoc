@@ -257,7 +257,8 @@ class TextWidget extends Widget {
     input.setAttribute('enterkeyhint', 'done');
     pastePlain(input);
     input.addEventListener('keydown', (event) => {
-      if (event.isComposing) return;
+      // A key the suggestion popup already took (choosing an entry, closing it) is not ours.
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         this.commit();
@@ -582,7 +583,7 @@ class ListWidget extends Widget {
       if (event.target === this.listEl) placeCaret(input, 'end');
     });
     input.addEventListener('keydown', (event) => {
-      if (event.isComposing) return;
+      if (event.isComposing || event.defaultPrevented) return;
       const text = readEditable(input);
       if (event.key === 'Enter' || this.options.separators.includes(event.key)) {
         event.preventDefault();
