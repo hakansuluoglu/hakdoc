@@ -9,6 +9,12 @@
   overflow: hidden;
 }
 
+/* A highlight broken over two lines keeps its rounded ends on both. */
+:is(.backlink-pane, .outgoing-link-pane) .search-result-file-matched-text {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 /* On the phone the navigation pill floats over the drawer: the last rows must scroll clear of it. */
 .is-phone .workspace-drawer :is(.tag-container, .backlink-pane, .outgoing-link-pane),
 .is-phone .workspace-drawer .workspace-leaf-content:is([data-type='outline'], [data-type='all-properties'], [data-type='file-properties']) > .view-content {
