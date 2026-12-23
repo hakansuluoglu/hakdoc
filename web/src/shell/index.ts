@@ -20,7 +20,7 @@ import { SyncPanel } from './sync-panel';
 import { mountSyncIndicators, SyncStatus } from './sync-status';
 import { installThemeColor } from './theme-color';
 import { checkForUpdate } from './service-worker';
-import { installUpdatePrompt, saveOpenEditors } from './update';
+import { installUpdatePrompt, reloadForUpdate } from './update';
 
 const prepared = new WeakSet<Window>();
 
@@ -64,7 +64,7 @@ export function installShell(app: AppInternal, options: ShellOptions = {}): Shel
   let panel: SyncPanel | null = null;
   const openSyncPanel = (): void => {
     if (panel?.containerEl.isConnected) return;
-    panel = new SyncPanel(app, sync, () => saveOpenEditors(app));
+    panel = new SyncPanel(app, sync, () => reloadForUpdate(app));
     panel.open();
   };
   disposers.push(() => sync.destroy(), mountSyncIndicators(app, sync, openSyncPanel));

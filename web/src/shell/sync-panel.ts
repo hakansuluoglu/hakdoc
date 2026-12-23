@@ -9,7 +9,7 @@ import { Notice } from '../obsidian/ui/notice';
 import { confirm } from '../obsidian/ui/widgets';
 import type { QueuedWriteInfo } from '../obsidian/vault/internal';
 import { baseName, openBoth } from './conflicts';
-import { applyUpdate, checkForUpdate, onUpdateState, servedVersion, updateState } from './service-worker';
+import { checkForUpdate, onUpdateState, servedVersion, updateState } from './service-worker';
 import { formatSize, relativeTime, t } from './strings';
 import { isSettingsPath, type SyncStatus } from './sync-status';
 
@@ -28,7 +28,8 @@ function folderOf(path: string): string {
 
 export class SyncPanel extends Modal {
   private status: SyncStatus;
-  private saveAll: () => Promise<void>;
+  /** Saves the open editors and applies the waiting version; `false` when it did not reload (update.ts). */
+  private reloadForUpdate: () => Promise<boolean>;
   private disposers: Array<() => void> = [];
   private stateEl!: HTMLElement;
   private queueEl!: HTMLElement;
@@ -36,10 +37,10 @@ export class SyncPanel extends Modal {
   private updateEl!: HTMLElement;
   private checking = false;
 
-  constructor(app: AppInternal, status: SyncStatus, saveAll: () => Promise<void>) {
+  constructor(app: AppInternal, status: SyncStatus, reloadForUpdate: () => Promise<boolean>) {
     super(app);
     this.status = status;
-    this.saveAll = saveAll;
+    this.reloadForUpdate = reloadForUpdate;
     this.modalEl.addClass('mod-sync');
   }
 
@@ -251,7 +252,9 @@ export class SyncPanel extends Modal {
       const reload = actions.createEl('button', { cls: 'mod-cta', text: t('update.reload'), attr: { type: 'button' } });
       reload.addEventListener('click', () => {
         reload.disabled = true;
-        void applyUpdate(this.saveAll);
+        void this.reloadForUpdate().then((reloading) => {
+          if (!reloading) reload.disabled = false;
+        });
       });
     }
   }

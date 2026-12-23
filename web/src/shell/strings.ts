@@ -20,6 +20,7 @@ const STRINGS = {
   'update.command': 'Reload to update HakDoc',
   'update.none': 'HakDoc is up to date.',
   'update.check-command': 'Check for a new version of HakDoc',
+  'update.unsaved': 'HakDoc did not reload: the changes to {names} could not be saved. Copy them somewhere safe, or try again.',
 
   // Sync status
   'sync.label': 'Sync status',

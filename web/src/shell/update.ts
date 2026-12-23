@@ -1,29 +1,69 @@
 // Telling the user about a new version, and applying it when they say so. Nothing here reloads on
 // its own: the notice has a button, and so have the sync panel and the command.
+import type * as O from 'obsidian';
 import type { AppInternal } from '../obsidian/internal';
 import { Notice } from '../obsidian/ui/notice';
+import { TextFileView } from '../obsidian/workspace/views';
 import { applyUpdate, checkForUpdate, onUpdateState, updateState, type UpdateState } from './service-worker';
 import { t } from './strings';
 
 interface SavableView {
   dirty?: boolean;
+  file?: O.TFile | null;
   save?: () => Promise<void>;
 }
 
-/** Writes every open editor that has unsaved text; resolves when all of them have answered. */
-export async function saveOpenEditors(app: AppInternal): Promise<void> {
-  const saves: Array<Promise<unknown>> = [];
+/** An open editor whose text could not be written. */
+export interface UnsavedEditor {
+  name: string;
+  error: unknown;
+}
+
+/** Writes every open editor's text; resolves, once all of them have answered, with those that could not be written. */
+export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]> {
+  const saves: Array<Promise<UnsavedEditor | null>> = [];
   app.workspace.iterateAllLeaves((leaf) => {
     const view = leaf.view as unknown as SavableView | undefined;
-    if (view?.dirty === true && typeof view.save === 'function') saves.push(view.save().catch((error: unknown) => console.error(error)));
+    if (!view || typeof view.save !== 'function') return;
+    // Every text view, not only those with a `dirty` flag: a plugin's (Kanban) has only the delayed `requestSave`.
+    if (!(view instanceof TextFileView) && view.dirty !== true) return;
+    const name = view.file?.basename ?? leaf.getDisplayText();
+    saves.push(
+      view.save().then(
+        () => null,
+        (error: unknown) => {
+          console.error(error);
+          return { name, error };
+        },
+      ),
+    );
   });
-  await Promise.all(saves);
+  return (await Promise.all(saves)).filter((entry): entry is UnsavedEditor => entry !== null);
+}
+
+/**
+ * Switches to the waiting version, but only when nothing would be lost by it: every open editor is
+ * saved first. Resolves `false`, after saying why in a notice, when it did not reload.
+ */
+export async function reloadForUpdate(app: AppInternal): Promise<boolean> {
+  const unsaved = await saveOpenEditors(app);
+  if (unsaved.length > 0) {
+    new Notice(t('update.unsaved', { names: unsaved.map((entry) => `"${entry.name}"`).join(', ') }), 0);
+    return false;
+  }
+  await applyUpdate();
+  return true;
 }
 
 /** Shows the update notice when a version waits and registers the two commands. Returns the function that stops it. */
 export function installUpdatePrompt(app: AppInternal): () => void {
   let notice: Notice | null = null;
-  const reload = (): void => void applyUpdate(() => saveOpenEditors(app));
+  const reload = (): void => {
+    void reloadForUpdate(app).then((reloading) => {
+      // The click took the notice away; the version still waits.
+      if (!reloading) show(updateState());
+    });
+  };
 
   const show = (state: UpdateState): void => {
     notice?.hide();
