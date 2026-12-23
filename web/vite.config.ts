@@ -10,7 +10,13 @@ export default defineConfig({
   publicDir: path.join(here, 'public'),
   resolve: {
     // Keep in sync with "paths" in web/tsconfig.json.
-    alias: { '@obsidian': path.join(here, 'src/obsidian'), '@shared': path.resolve(here, '../shared') },
+    alias: {
+      '@obsidian': path.join(here, 'src/obsidian'),
+      '@shared': path.resolve(here, '../shared'),
+      // The package's browser entry decodes entities through `document`, which the metadata index
+      // worker does not have. The plain entry is a lookup table and works everywhere.
+      'decode-named-character-reference': path.resolve(here, '../node_modules/decode-named-character-reference/index.js'),
+    },
   },
   build: {
     outDir: path.resolve(here, '../dist/web'),

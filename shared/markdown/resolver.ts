@@ -257,10 +257,10 @@ export function resolveNoteLinks(resolver: LinkResolver, cache: CachedMetadata, 
     const linkpath = getLinkpath(ref.link);
     const destination = resolver.resolve(linkpath, sourcePath);
     if (destination !== null) {
-      resolved[destination] = (resolved[destination] ?? 0) + 1;
+      resolved[destination] = (Object.hasOwn(resolved, destination) ? resolved[destination]! : 0) + 1;
     } else {
       const key = isMarkdownPath(linkpath) ? linkpath.slice(0, -3) : linkpath;
-      unresolved[key] = (unresolved[key] ?? 0) + 1;
+      unresolved[key] = (Object.hasOwn(unresolved, key) ? unresolved[key]! : 0) + 1;
     }
   };
   cache.links?.forEach(count);

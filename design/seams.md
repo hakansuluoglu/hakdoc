@@ -710,7 +710,7 @@ Phase 6
     6.1  vault.populate(await tree)          create × N, synchronously                        [PL §4.1 step 8]
 
 Phase 7
-    7.1  await metadataCache.initialize()    cached entries readable; indexing continues      [ARCH start-up 7]
+    7.1  await metadataCache.initialize()    first full pass done; `resolved` has fired      [ARCH decisions after the foundation stage, 3]
     7.2  await workspace.loadLayout()        splits, leaves, views; layoutReady still false   [PL §4.4]
 
 Phase 8
@@ -720,7 +720,7 @@ Phase 8
 ```
 
 `app.boot()` resolves after 8.1; it does not wait for the callback drain
-(`workspace.layoutReadyCallbacksDone`) or for the metadata index.
+(`workspace.layoutReadyCallbacksDone`). The metadata index is complete by then (7.1).
 
 ### 2.2 Rules for constructors
 
@@ -742,14 +742,14 @@ Phase 8
 | Phase 4, a core plugin's `onload` | As below for community plugins, except `app.plugins.manifests` and `app.plugins.plugins` are still `{}` and `enabledPlugins` is empty. Core plugins defer vault and layout work to `workspace.onLayoutReady` like everyone else. |
 | Phase 5, a community plugin's module evaluation, constructor and whole `onload` | `window.app === app`. `app.plugins.plugins[id] === this` and `app.plugins.loadingPluginId === id` (PL §9 item 4). `vault.getFiles()` is `[]`, `vault.getRoot()` is an empty root, `vault.getAbstractFileByPath(x)` is `null`. `metadataCache.getFileCache(f)` is `null`, `resolvedLinks` is `{}`. `workspace.layoutReady === false`; `rootSplit`, `leftSplit`, `rightSplit`, `floatingSplit` and `activeLeaf` are `null` (not `undefined`); `onLayoutReadyCallbacks` is an array; `leftRibbon` exists and takes buttons; `getLeavesOfType()` returns `[]`. `workspace.editorSuggest.suggests` holds the four built-ins (five with `slash-command`). `app.customCss.styleEl` is in `head`; the plugin's own `<style>` is not (it is inserted right before `styleEl` after `onload` settles). Every enabled core plugin has finished `onload`. Every plugin earlier in `community-plugins.json` is fully loaded, stylesheet included. `vault.getConfig` answers from the loaded config. |
 | Phase 6, vault `create` for pre-existing files | `layoutReady` false, splits `null`, file count growing; parents are created before children. |
-| Phase 7.2, view constructors and `onOpen` of visible leaves | Vault complete; `metadataCache.getFileCache` answers for every file whose cached entry was still valid; `layoutReady` still `false`; `active-leaf-change`, `file-open`, `layout-change` and `resize` are held back (other workspace events are not). Leaves that are not visible hold a deferred placeholder; unregistered view types hold an "unknown view" placeholder that keeps the state (PL §4.4). |
+| Phase 7.2, view constructors and `onOpen` of visible leaves | Vault complete; `metadataCache.getFileCache` answers for every note and `resolvedLinks` is complete; `layoutReady` still `false`; `active-leaf-change`, `file-open`, `layout-change` and `resize` are held back (other workspace events are not). Leaves that are not visible hold a deferred placeholder; unregistered view types hold an "unknown view" placeholder that keeps the state (PL §4.4). |
 | Phase 8.1, `layout-ready` listeners and `onLayoutReady` callbacks | `layoutReady === true`; all files present; `rootSplit`, `leftSplit`, `rightSplit` set; `activeLeaf` non-null. `layout-ready` listeners run synchronously inside `markLayoutReady()`, before the first `active-leaf-change`. Callbacks run in registration order, one per macrotask; a callback registered from a `layout-ready` listener is queued with the rest, one registered from inside a draining callback runs synchronously. |
-| Any time after 7.1 | `metadataCache` `changed` / `resolve` per file, then the first `resolved` when the first full pass ends. This can be after layout-ready (see Decisions, 5). |
+| During 7.1 | `metadataCache` `changed` per freshly parsed note, `resolve` per note, then the first `resolved`; `initialized` is `true` afterwards. All of it before the layout loads (see Decisions, 5). |
 | After layout load, whenever `file-open` fires | `activeLeaf` is non-null (Calendar destructures it; PL §7.3). |
 
 Observable event order on a cold start: plugin `onload`s → vault `create` × N → workspace
-`layout-ready` → `active-leaf-change` → `onLayoutReady` callbacks → `layout-change`; metadata-cache
-`resolved` falls somewhere after the `create` events.
+metadata-cache `changed` / `resolve` × N → `resolved` → workspace `layout-ready` → `active-leaf-change` →
+`onLayoutReady` callbacks → `layout-change`.
 
 Why this order (PL §4.4): `markLayoutReady()` arms the 0 ms active-leaf timer and the 10 ms
 `layout-change` timer, triggers `layout-ready` synchronously, and only then starts the drain, whose

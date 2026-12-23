@@ -120,8 +120,9 @@ evidence are in [compat/plugin-loader.md](compat/plugin-loader.md) §4.
    layout from `workspace.json` (`workspace-mobile.json` on phones). Leaves of
    an unregistered view type stay as placeholders that keep their state.
 8. Fire `layout-ready` and drain `onLayoutReady` callbacks in order. The
-   metadata index continues in the background and fires `resolved` when its
-   first full pass ends.
+   metadata index is complete by then: step 7 waits for its first full pass
+   (`resolved`), reading the persisted cache on a warm start and parsing in a
+   worker pool on a cold one.
 
 A failure in any one plugin's `onload` disables that plugin, rolls back what it
 registered, records the error for the settings screen, and never stops the boot.
@@ -140,8 +141,9 @@ registered, records the error for the settings screen, and never stops the boot.
   with the same size and mtime is reported as a `rename`). Events whose
   `origin` is this tab's client id were already applied locally and are
   skipped. After a reconnect the vault re-reads the tree and diffs.
-- **Metadata.** `MetadataCache` parses Markdown into `CachedMetadata` in the
-  page (chunked so typing stays smooth), keeps results in IndexedDB keyed by
+- **Metadata.** `MetadataCache` parses Markdown into `CachedMetadata` in a
+  Web Worker pool (in the page, in small slices, when a worker cannot start),
+  keeps results in IndexedDB keyed by
   path + mtime + size, and maintains `resolvedLinks` / `unresolvedLinks`.
 - **Settings.** `.obsidian/*.json` files are read and written through the
   adapter with the exact Obsidian shapes ([compat/vault-format.md](compat/vault-format.md)),

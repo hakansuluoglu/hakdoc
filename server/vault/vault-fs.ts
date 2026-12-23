@@ -165,7 +165,14 @@ export class VaultFs {
           continue;
         }
         budget -= stats.size;
-        out[vaultPath] = { data: await fs.readFile(absolute, 'utf8'), mtime: Math.round(stats.mtimeMs), size: stats.size };
+        // Without a byte-order mark, like the browser's TextDecoder on the single-file route, so both
+        // routes hand the parser the same text and positions agree.
+        const text = await fs.readFile(absolute, 'utf8');
+        out[vaultPath] = {
+          data: text.charCodeAt(0) === 0xfeff ? text.slice(1) : text,
+          mtime: Math.round(stats.mtimeMs),
+          size: stats.size,
+        };
       } catch {
         out[vaultPath] = null;
       }

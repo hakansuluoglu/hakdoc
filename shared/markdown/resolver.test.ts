@@ -251,3 +251,13 @@ describe('resolveNoteLinks', () => {
     });
   });
 });
+
+describe('resolveNoteLinks with targets named like Object members', () => {
+  it('counts them like any other name', () => {
+    const resolver = new LinkResolver();
+    resolver.add('toString.md');
+    const links = resolveNoteLinks(resolver, extractMetadata('[[constructor]] [[constructor]] [[toString]]'), 'Home.md');
+    expect(links.unresolved).toEqual({ constructor: 2 });
+    expect(links.resolved).toEqual({ 'toString.md': 1 });
+  });
+});
