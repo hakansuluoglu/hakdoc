@@ -118,8 +118,12 @@ describe('event stream', () => {
       { text: 'There is nothing in the vault yet, so I cannot summarise anything.' },
     );
     const sessionId = await t.session();
+    // Connected before the turn starts: on a busy machine the turn can be over before a stream
+    // opened afterwards is attached, and that stream would be a replay itself.
+    const reader = t.stream(sessionId, { until: (event) => event.type === 'turn.finished' });
+    await reader.ready;
     const { turnId } = await t.turn(sessionId, 'summarise my notes');
-    const live = await t.finished(sessionId, turnId);
+    const live = await reader.done;
     const replay = await t.finished(sessionId, turnId);
 
     expect(reduceBlocks(replay)).toEqual(reduceBlocks(live));
@@ -131,10 +135,7 @@ describe('event stream', () => {
     // Live: many deltas, each with its own number. Replay: one full delta carrying the number of the block's last one.
     const liveDeltas = live.filter((event) => event.type === 'block.delta' && event.blockId === '2.0');
     const replayDeltas = replay.filter((event) => event.type === 'block.delta' && event.blockId === '2.0');
-    // (On a busy machine the turn can be over before the first stream is attached; that stream is
-    // then a replay as well, with its one full delta, and the comparison below still holds.)
-    if (liveDeltas.length > 1) expect(liveDeltas.every((event) => !('full' in event && event.full === true))).toBe(true);
-    expect(liveDeltas.length).toBeGreaterThan(0);
+    expect(liveDeltas.length).toBeGreaterThan(3);
     expect(replayDeltas).toHaveLength(1);
     expect(replayDeltas[0]).toMatchObject({ full: true, seq: liveDeltas.at(-1)!.seq });
     const withoutDeltas = (events: AgentEvent[]): unknown[] => events.filter((event) => event.type !== 'block.delta');
