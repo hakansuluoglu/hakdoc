@@ -149,6 +149,8 @@ export interface AgentTestServer extends TestServer {
   stream(sessionId: string, options?: StreamOptions): { ready: Promise<void>; done: Promise<AgentEvent[]> };
   /** The stream up to and including the turn's `turn.finished`. */
   finished(sessionId: string, turnId: string, after?: number): Promise<AgentEvent[]>;
+  /** Stop the server and keep its vault and data folders, as a restart would. */
+  shutdown(): Promise<void>;
   write(vaultPath: string, content: string): Promise<void>;
   read(vaultPath: string): Promise<string>;
   exists(vaultPath: string): Promise<boolean>;
@@ -231,6 +233,16 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     }
     return all;
   };
+  const shutdown = async (): Promise<void> => {
+    // The test client (undici) opens a spare connection after an aborted stream and keeps it for
+    // seconds; without this every test would wait for it in `server.close`.
+    const sweep = setInterval(() => t.hakdoc.server.closeAllConnections(), 10);
+    try {
+      await t.hakdoc.close();
+    } finally {
+      clearInterval(sweep);
+    }
+  };
   const events: AgentTestServer['events'] = (sessionId, options = {}) => read(sessionId, options, () => undefined);
   const stream: AgentTestServer['stream'] = (sessionId, options = {}) => {
     let connected!: () => void;
@@ -247,15 +259,10 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     agent,
     events,
     stream,
+    shutdown,
     async stop() {
-      // The test client (undici) opens a spare connection after an aborted stream and keeps it for
-      // seconds; without this every test would wait for it in `server.close`.
-      const sweep = setInterval(() => t.hakdoc.server.closeAllConnections(), 10);
-      try {
-        await t.stop();
-      } finally {
-        clearInterval(sweep);
-      }
+      await shutdown();
+      await fs.rm(t.vaultDir, { recursive: true, force: true });
     },
     async session(sessionOptions = {}) {
       const response = await agent('POST', '/sessions', sessionOptions);

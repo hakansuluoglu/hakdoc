@@ -350,7 +350,7 @@ describe('restart recovery', () => {
     const stream = t.stream(sessionId, { until: (event) => event.type === 'turn.finished' });
     await stream.ready;
     await t.events(sessionId, { until: (event) => event.type === 'block.stop' });
-    await t.stop();
+    await t.shutdown();
     expect(t.backend.aborted).toBe(1);
     // The open stream got the final event before the server let go of it.
     expect((await stream.done).at(-1)).toMatchObject({ type: 'turn.finished', turnId, reason: 'error', detail: 'server_restarted' });
