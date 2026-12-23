@@ -1,6 +1,6 @@
 // Extra notes the tour adds to its throwaway copy of the fixture vault: one note that carries every
 // Markdown construct the app renders, and enough folders and files for the sidebars to look lived in.
-// All text is written for this repository.
+// A name that ends in "/" is an empty folder. All text is written for this repository.
 
 const everything = `---
 summary: Notes on the shared roof garden, güncel durum ve yapılacaklar.
@@ -222,10 +222,91 @@ module.exports = class Almanac extends o.Plugin {
 };
 `;
 
+// The garden's plants, people and plans: a small web of links, nested tags and properties of every
+// type, so the graph, the link panes, the tag pane and the property panes have something to show.
+const plant = (tag, props, body) => `---\ntags: [plant/${tag}]\n${props}---\n${body}`;
+
+const balcony = `---
+status: planning
+budget: 450
+started: 2026-11-02
+tags: [project, garden]
+---
+# Balcony redesign
+
+Basil and mint move to the rail, and the seedling calendar decides when. The [[Fig tree]] stays where it is; the [[Suppliers]] deliver the planters in spring.
+
+## Goals
+
+### More shade in the afternoon
+
+A sail over the south corner, so the [[Watering plan]] can stay as it is.
+
+### Room for a bench
+
+Somewhere to sit between the boxes. See [[Bench measurements]].
+
+## Layout
+
+### North wall
+
+Climbing beans on wires, the rain barrel underneath.
+
+#### Wires and hooks
+
+Three rows, forty centimetres apart.
+
+### South rail
+
+Herb boxes along the whole rail.
+
+## Budget
+
+### Planters
+
+Four long planters, one of them for strawberries.
+
+### Irrigation
+
+A drip line from the barrel, with a timer.
+
+## Open questions
+
+- [ ] Ask the neighbours about the sail
+- [ ] Measure the rail again
+`;
+
 const files = {
   '.obsidian/plugins/tour-sample/manifest.json': pluginManifest,
   '.obsidian/plugins/tour-sample/main.js': pluginMain,
   '.obsidian/community-plugins.json': JSON.stringify(['tour-sample']),
+  // Random note is off in a fresh vault; on here, so its ribbon button is part of the tour.
+  '.obsidian/core-plugins.json': JSON.stringify({ 'random-note': true }),
+  '.obsidian/templates.json': JSON.stringify({ folder: 'Templates' }),
+  '.obsidian/daily-notes.json': JSON.stringify({ folder: 'Daily', template: 'Templates/Daily' }),
+  '.obsidian/graph.json': JSON.stringify({
+    colorGroups: [
+      { query: 'path:Garden/Plants', color: { a: 1, rgb: 0x4f9d69 } },
+      { query: 'path:People', color: { a: 1, rgb: 0xd9a03f } },
+    ],
+  }),
+  '.obsidian/bookmarks.json': JSON.stringify({
+    items: [
+      { type: 'file', ctime: 1766000000000, path: 'Garden/Roof garden log.md' },
+      {
+        type: 'group',
+        ctime: 1766000000001,
+        title: 'Balcony project',
+        items: [
+          { type: 'file', ctime: 1766000000002, path: 'Garden/Balcony redesign.md' },
+          { type: 'file', ctime: 1766000000003, path: 'Garden/Watering plan.md', subpath: '#Schedule' },
+          { type: 'folder', ctime: 1766000000004, path: 'Garden/Plants' },
+        ],
+      },
+      { type: 'search', ctime: 1766000000005, query: 'tag:#plant/herb' },
+      { type: 'url', ctime: 1766000000006, url: 'https://example.org/soil', title: 'Soil guide' },
+    ],
+  }),
   'Garden/Roof garden log.md': everything,
   'Garden/Watering plan.md': wateringPlan,
   'Garden/Seedling calendar.md': '# Seedling calendar\n\n- [ ] Sow basil\n- [x] Sow tomatoes\n',
@@ -234,6 +315,18 @@ const files = {
   'Garden/A deliberately long file name that has to be cut off somewhere in the sidebar, revision 14 (final, really final).md': 'Long names must not break the layout.\n',
   'Reading list.md': '# Reading list\n\n- [[Roof garden log]]\n- [[Watering plan]]\n',
   'Inbox/Kısa uyarılar.md': 'Sulama saatini öğleden sonra dörde çektik.\n',
+  'Garden/Balcony redesign.md': balcony,
+  'Garden/Plants/Basil.md': plant('herb', 'bed: South rail\nsown: 2026-04-02\nplants: 6\nharvested: false\n', '# Basil\n\nSown next to the [[Tomato|tomatoes]]. Little and often, as the watering plan says for herbs.\n\nSee [[Watering plan#Schedule]] and [[Seedling calendar]].\n'),
+  'Garden/Plants/Mint.md': plant('herb', 'bed: South rail\nsown: 2026-04-10\nplants: 2\nharvested: true\n', '# Mint\n\nKept in its own pot, away from the [[Basil]]: it spreads.\n'),
+  'Garden/Plants/Tomato.md': plant('vegetable', 'bed: North\nsown: 2026-03-14\nplants: 12\nharvested: true\n', '# Tomato\n\nTwelve plants along the north wall, next to the [[Pepper|peppers]]. In July they need the whole watering plan, twice a day.\n\nReadings are in the [[Roof garden log]]. #review\n'),
+  'Garden/Plants/Pepper.md': plant('vegetable', 'bed: North\nsown: 2026-03-20\nplants: 8\nharvested: false\n', '# Pepper\n\nSeeds from the [[Suppliers|seed shop]]; grown like the [[Tomato]].\n'),
+  'Garden/Plants/Fig tree.md': plant('tree', 'bed: Corner\nplanted: 2019-05-01\nharvested: true\n', '# Fig tree\n\nRecovered after the hard winter; see the [[Roof garden log]] and the [[Pruning guide]].\n'),
+  'Garden/Suppliers.md': '---\ntags: [garden]\n---\n# Suppliers\n\n- Seed shop on the corner: [[Pepper]], [[Basil]]\n- Planters: ordered by [[Iain Şahin]]\n',
+  'Garden/Seed swap/': null,
+  'People/Çağla Öztürk.md': '---\nrole: Keeps the log\ntags: [person]\n---\n# Çağla Öztürk\n\nWrites the [[Roof garden log]] and plans the [[Balcony redesign]].\n',
+  'People/Iain Şahin.md': '---\nrole: Builds things\ntags: [person]\n---\n# Iain Şahin\n\nBuilt the planters; talks to the [[Suppliers]].\n',
+  'Templates/Plant profile.md': '---\ntags: [plant]\nbed: \nsown: {{date}}\n---\n# {{title}}\n\n## Where\n\n## Care\n',
+  'Templates/Meeting notes.md': '# {{title}}\n\n{{date}} at {{time}}\n\n## Agenda\n\n- \n\n## Decisions\n',
 };
 
 export default files;
