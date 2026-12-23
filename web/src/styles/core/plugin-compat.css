@@ -69,15 +69,17 @@ div.cm-table-widget:where(:not(.cm-embed-block)) {
 }
 
 /*
- * A plugin view on a phone starts below the floating view header. The shell reserves that room with
- * a padding on `.view-content`, and full-bleed plugin views reset exactly that padding
- * (`.workspace-leaf-content[data-type=kanban] .view-content { padding: 0 }`), which slid the lane
- * titles of a board under the header buttons. Notes are excluded: their own scrollers carry the
- * spacing so that text can scroll under the header.
+ * A plugin view on a phone keeps clear of the floating view header and of the bottom bar. The shell
+ * reserves the room at the top with a padding on `.view-content`, and full-bleed plugin views reset
+ * exactly that padding (`.workspace-leaf-content[data-type=kanban] .view-content { padding: 0 }`),
+ * which slid the list titles of a board under the header buttons; at the bottom nothing was
+ * reserved, so the last row of a short view (the last setting of Style Settings) lay under the bar
+ * and could not be tapped. Notes are excluded: their own scrollers carry both spacings so that text
+ * can scroll under the header. The empty tab centres its own message.
  * Lasting fix: reserve the room in `mobile.css` with something a view's own padding cannot undo.
  */
-.is-phone .mod-root .workspace-leaf-content:not([data-type='markdown']) > .view-content {
-  padding-block-start: var(--view-top-spacing);
+.is-phone .mod-root .workspace-leaf-content:not([data-type='markdown'], [data-type='empty']) > .view-content {
+  padding-block: var(--view-top-spacing) var(--view-bottom-spacing);
 }
 
 /*
@@ -87,4 +89,21 @@ div.cm-table-widget:where(:not(.cm-embed-block)) {
  */
 .is-mobile #calendar-container.is-mobile {
   padding-inline: var(--size-4-3);
+}
+
+/*
+ * Style Settings: its tab view brings no padding of its own and stacks each setting (text above,
+ * control below) by turning the row into a column. The host gives `.view-content` no default
+ * padding, and it sizes the text block of a setting with a 14em flex basis, which in a column is a
+ * height: the view touched the pane's edges and every setting had a 14em gap above its control.
+ * Lasting fixes: a default padding for `.view-content` of non-note views (Kanban resets one,
+ * Style Settings and Calendar rely on one), and no length as the flex basis of
+ * `.setting-item-info` in `settings.css`.
+ */
+.workspace-leaf-content[data-type='style-settings'] > .view-content {
+  padding: var(--size-4-4);
+}
+
+.view-content .style-settings-container .setting-item:not(.setting-item-heading) > .setting-item-info {
+  flex-basis: auto;
 }
