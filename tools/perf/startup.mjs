@@ -2,7 +2,7 @@
 // Start-up measurement: cold and warm start of the built app, on the fixture vault and on a
 // generated vault, in a desktop profile and a throttled phone profile.
 //
-//   npm run build && node tools/perf/startup.mjs [--port 14706] [--runs 5] [--notes 3000] [--only fixture|generated] [--json out.json]
+//   npm run build && node tools/perf/startup.mjs [--port 14706] [--runs 5] [--notes 3000] [--only fixture|generated] [--profile desktop|phone] [--json out.json]
 //
 // It starts its own server (the built one) on a throwaway copy of each vault and stops it again.
 // Cold: a new browser context (no HTTP cache, no service worker, no metadata index).
@@ -27,6 +27,7 @@ const runs = Number(option('runs', 5));
 const noteCount = Number(option('notes', 3000));
 const jsonOut = option('json', '');
 const only = option('only', '');
+const onlyProfile = option('profile', '');
 const base = `http://127.0.0.1:${port}`;
 
 const PROFILES = [
@@ -136,7 +137,7 @@ try {
     const vault = await makeVault(kind);
     const server = await startServer(vault);
     try {
-      for (const profile of PROFILES) {
+      for (const profile of PROFILES.filter((candidate) => !onlyProfile || candidate.name.startsWith(onlyProfile))) {
         const cold = [];
         const warm = [];
         for (let run = 0; run < runs; run++) {
