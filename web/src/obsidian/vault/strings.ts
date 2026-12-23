@@ -24,6 +24,8 @@ const STRINGS = {
   'attachments.message': 'These attachments were linked only from "{name}". Delete them too?',
   'attachments.confirm': 'Delete attachments',
   'attachments.keep': 'Keep',
+  'sync.conflict': 'Your offline changes to "{name}" met a newer version from another device. They were saved as "{copy}".',
+  'sync.failed': 'Changes to "{name}" could not be saved to the server ({reason}). They are kept on this device.',
   'rename.failedLinks': 'Renamed, but the links in {files} could not be updated: {reason}',
 } as const;
 

@@ -402,6 +402,21 @@ describe('FileManager.processFrontMatter', () => {
   });
 });
 
+describe('FileManager: offline conflicts', () => {
+  it('tells the user where an offline edit went when it met a newer version', async () => {
+    const h = await setup({ 'Notes/a.md': 'base' });
+    const file = h.vault.getFileByPath('Notes/a.md')!;
+    h.server.offline = true;
+    await h.vault.modify(file, 'mine, offline');
+    h.server.put('Notes/a.md', 'theirs');
+    h.server.offline = false;
+    await h.vault.adapter.flush();
+    await settle();
+    expect(h.notices).toHaveLength(1);
+    expect(h.notices[0]).toMatch(/^Your offline changes to "a\.md" met a newer version from another device\. They were saved as "a \(conflict .+\)\.md"\.$/);
+  });
+});
+
 describe('ChoiceModal', () => {
   it('renders a confirmation with reachable, named buttons and answers with the pressed one', async () => {
     let answer: string | null | undefined;

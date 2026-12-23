@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppInternal } from '../internal';
 import { HttpAdapter } from './http-adapter';
 import { FakeServer, settle } from './testing';
@@ -30,6 +30,7 @@ async function load(files: Record<string, string> = {}, clientId?: string, exist
 afterEach(() => {
   for (const vault of vaults.splice(0)) vault.dispose();
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe('Vault settings: loading', () => {
@@ -96,12 +97,16 @@ describe('Vault settings: loading', () => {
   });
 
   it('survives unparseable files and a byte-order mark', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const h = await load({ '.obsidian/app.json': '﻿{"tabSize": 8}', '.obsidian/appearance.json': '{not json' });
     expect(h.vault.getConfig('tabSize')).toBe(8);
     expect(h.vault.getConfig('theme')).toBe('system');
+    // Logged, as the reference does, and treated as "no data".
+    expect(logged).toHaveBeenCalledTimes(1);
   });
 
   it('does not save defaults over settings it failed to read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const h = connect(new FakeServer({ '.obsidian/app.json': '{"tabSize": 8, "precious": true}', '.obsidian/appearance.json': '{}' }));
     const readText = h.adapter.api.readText.bind(h.adapter.api);
     h.adapter.api.readText = async (path: string) => {
@@ -234,6 +239,7 @@ describe('Vault settings: config folder and JSON helpers', () => {
   });
 
   it('reads, writes and deletes JSON files of the config folder', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const h = await load({ '.obsidian/app.json': '{}', '.obsidian/appearance.json': '{"showRibbon": true}', '.obsidian/broken.json': '{oops' });
     expect(await h.vault.readConfigJson('hotkeys')).toBeNull();
     await h.vault.writeConfigJson('hotkeys', { 'editor:save': [{ modifiers: ['Mod'], key: 'S' }] });

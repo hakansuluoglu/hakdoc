@@ -33,12 +33,18 @@ export interface SyncHost {
   deleteEntry(entry: TAbstractFile): void;
   /** Moves an entry to a new path and fires `rename`. */
   renameEntry(entry: TAbstractFile, newPath: string, stat: Stat | null): void;
+  /** A counter that changes whenever a local operation on the path finishes. */
+  localEpoch(path: string): number;
+  /** Asks the server for the path's current state and applies the answer. */
+  recheck(path: string): void;
 }
 
 interface Wanted {
   stat: Stat | null;
   /** Earliest time (ms) at which the state may be applied on its own, without a rename partner. */
   due: number;
+  /** The path's local epoch when the report came in. */
+  epoch: number;
 }
 
 /** How long one half of a possible rename waits for the other. Measured gaps: 5-100 ms. */
@@ -77,13 +83,13 @@ export class RemoteSync {
     } else if (!existing && stat.type === 'file') {
       hold = this.host.files().some((file) => sameContentStat(file, stat));
     }
-    this.wanted.set(path, { stat, due: hold ? Date.now() + this.renameWindowMs : 0 });
+    this.wanted.set(path, { stat, due: hold ? Date.now() + this.renameWindowMs : 0, epoch: this.host.localEpoch(path) });
     this.run();
   }
 
   /** Server truth for several paths at once (a listing or a batch of stats): nothing waits. */
   apply(states: Map<string, Stat | null>): void {
-    for (const [path, stat] of states) this.wanted.set(path, { stat, due: 0 });
+    for (const [path, stat] of states) this.wanted.set(path, { stat, due: 0, epoch: this.host.localEpoch(path) });
     this.run();
   }
 
@@ -134,7 +140,11 @@ export class RemoteSync {
       if (this.wanted.get(path) !== wanted) continue;
       this.wanted.delete(path);
       if (wanted.stat) this.upsert(path, wanted.stat);
-      else this.remove(path);
+      else if (wanted.epoch !== this.host.localEpoch(path)) {
+        // This client worked on the path after the deletion was reported (it may have written the
+        // file back): removing an entry is not something to do on old news.
+        this.host.recheck(path);
+      } else this.remove(path);
     }
   }
 

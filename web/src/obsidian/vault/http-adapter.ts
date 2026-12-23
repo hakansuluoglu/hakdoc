@@ -101,6 +101,7 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
   private retryAttempts: number;
   private disposed: boolean;
   private queueOpened: boolean;
+  private persistRequested: boolean;
 
   constructor(api: ServerApi) {
     this.api = api;
@@ -117,6 +118,7 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     this.retryAttempts = 0;
     this.disposed = false;
     this.queueOpened = false;
+    this.persistRequested = false;
     this.queue.onChange(() => this.emit({ type: 'queue' }));
   }
 
@@ -558,6 +560,18 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     }
   }
 
+  /** Unsent edits now live in IndexedDB: ask the browser not to evict this origin's storage under pressure. */
+  private requestPersistentStorage(): void {
+    if (this.persistRequested) return;
+    this.persistRequested = true;
+    try {
+      const storage = typeof navigator === 'undefined' ? undefined : navigator.storage;
+      void storage?.persist?.().catch(() => undefined);
+    } catch {
+      // Not available here (plain http on some browsers, tests): nothing to ask.
+    }
+  }
+
   private scheduleRetry(): void {
     if (this.retryTimer || this.disposed || this.queue.pendingCount === 0) return;
     const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** this.retryAttempts);
@@ -597,6 +611,7 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
       );
       this.primed.delete(path);
       this.scheduleRetry();
+      this.requestPersistentStorage();
       return { stat: pendingStat(entry), queued: true };
     }
   }

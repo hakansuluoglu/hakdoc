@@ -88,6 +88,8 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
   private epochs: Map<string, number>;
   private locks: Map<string, Promise<void>>;
   private busy: Map<string, number>;
+  /** Per path, how many local operations have finished; see `SyncHost.localEpoch`. */
+  private localEpochs: Map<string, number>;
   private ownStats: Map<string, OwnStat[]>;
   private reconciling: Promise<void> | null;
   private reconcileAgain: boolean;
@@ -122,6 +124,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     this.epochs = new Map();
     this.locks = new Map();
     this.busy = new Map();
+    this.localEpochs = new Map();
     this.ownStats = new Map();
     this.reconciling = null;
     this.reconcileAgain = false;
@@ -941,6 +944,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
         const count = (this.busy.get(key) ?? 1) - 1;
         if (count > 0) this.busy.set(key, count);
         else this.busy.delete(key);
+        this.localEpochs.set(key, (this.localEpochs.get(key) ?? 0) + 1);
         if (this.buffering) this.touched.add(key);
       }
       // What the server reported about these paths meanwhile can be applied now.
@@ -1015,6 +1019,8 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
       },
       deleteEntry: (entry) => this.removeEntry(entry),
       renameEntry: (entry, newPath, stat) => this.moveEntry(entry, newPath, stat),
+      localEpoch: (path) => this.localEpochs.get(path) ?? 0,
+      recheck: (path) => void this.refreshPaths([path]),
     };
   }
 
@@ -1225,7 +1231,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
         return { object: null, text: null, mtime: 0, exists: false, failed: false };
       }
       // Not "missing" but "unknown": nothing may be written on the strength of this.
-      console.error(`[hakdoc] could not read ${path}`, error);
+      if (!isOffline(error)) console.error(`[hakdoc] could not read ${path}`, error);
       return { object: null, text: null, mtime: 0, exists: false, failed: true };
     }
   }

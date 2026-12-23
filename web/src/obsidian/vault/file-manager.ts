@@ -41,6 +41,14 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
   constructor(app: AppInternal) {
     this.app = app;
     this.renameChain = Promise.resolve();
+    // An offline edit that ended up as a conflict copy, or that the server will not take, must not
+    // pass silently: the note on screen changes back to the server's version at that moment.
+    app.vault?.on?.('hakdoc:conflict', (info: I.VaultConflictInfo) => {
+      this.notify(t('sync.conflict', { name: fileName(info.path), copy: fileName(info.conflictPath) }));
+    });
+    app.vault?.on?.('hakdoc:write-failed', (info: { path: string; code: string; message: string }) => {
+      this.notify(t('sync.failed', { name: fileName(info.path), reason: info.code }));
+    });
   }
 
   // -------------------------------------------------------------------------------------------

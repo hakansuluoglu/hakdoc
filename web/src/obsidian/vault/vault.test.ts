@@ -551,6 +551,20 @@ describe('Vault: changes made elsewhere', () => {
     expect(h.vault.getFileByPath('a.md')).toBe(file);
   });
 
+  it('does not act on an old deletion report after this client wrote the file back', async () => {
+    const h = await start({ 'a.md': 'text' });
+    h.server.echo = 'manual';
+    const file = h.vault.getFileByPath('a.md')!;
+    // Deleted elsewhere; the report is waiting for a possible rename partner.
+    h.server.nodes.delete('a.md');
+    h.socket.emitChange({ event: 'delete', path: 'a.md' });
+    await h.vault.modify(file, 'saved again here');
+    await afterRenameWindow();
+    expect(h.server.text('a.md')).toBe('saved again here');
+    expect(h.vault.getFileByPath('a.md')).toBe(file);
+    expect(h.log).toEqual(['modify a.md']);
+  });
+
   it('applies a foreign change even when the server tagged it with this client', async () => {
     const h = await start({ 'a.md': 'mine' });
     const file = h.vault.getFileByPath('a.md')!;

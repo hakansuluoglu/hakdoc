@@ -349,15 +349,17 @@ export interface VaultInternal extends O.Vault {
 /** Boot-phase calls `App` makes on the vault, in phase order. */
 export interface VaultBoot {
   /**
-   * Phase 3. Reads `appearance.json` then `app.json` into `config` (app.json wins), migrates
-   * `editorFontFamily`, materialises `showRibbon`, schedules a save [PL §6.10]. Fires no event.
+   * Phase 3. Restores the offline write queue of an earlier page, then reads `appearance.json` and
+   * `app.json` into `config` (app.json wins), migrates `editorFontFamily`, materialises `showRibbon`
+   * and schedules a save when that changed anything [PL §6.10]. Fires no event.
    */
   loadConfig(): Promise<void>;
   /**
    * Phase 6. Builds the tree from the prefetched entries (parents before children) and fires `create`
    * synchronously for every folder and file, in entry order [PL §4.1 step 8]. Before this call
-   * `getFiles()` is `[]` and `getRoot()` is an empty root; change events that arrived since
-   * construction are applied right after.
+   * `getFiles()` is `[]` and `getRoot()` is an empty root. Paths that change events mentioned since
+   * construction are looked up on the server right after (asynchronously), and files that exist only
+   * in the offline write queue are added.
    */
   populate(entries: TreeEntry[]): void;
 }
