@@ -239,7 +239,9 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
 
   /** Body of `requestActiveLeafEvents`: `active-leaf-change`, then `file-open`. Silent until the layout is ready. */
   onActiveLeafEvents(): void {
-    if (!this.layoutReady) return;
+    // Not while a layout is being swapped in either: `activeLeaf` is null for a moment then, and
+    // `file-open` must never fire without an active leaf (Calendar destructures it).
+    if (!this.layoutReady || this.replacingLayout) return;
     const leaf = this.activeLeaf;
     const view = leaf ? leaf.view : null;
     if (!this.activeLeafEventsFired || leaf !== this.lastEventLeaf || view !== this.lastEventView) {
@@ -337,9 +339,15 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     const onWindowResize = (): void => {
       this.requestResize();
     };
-    // Leaving the page is the last chance to write a pending layout.
+    // Leaving the page (switching apps on a phone) is the last chance to write what is pending: the
+    // layout, and the text of every view that waits for its save debounce.
     const onHide = (): void => {
-      if (document.visibilityState === 'hidden') this.requestSaveLayout.run();
+      if (document.visibilityState !== 'hidden') return;
+      this.requestSaveLayout.run();
+      this.iterateAllLeaves((leaf) => {
+        const requestSave = (leaf.view as unknown as { requestSave?: { run?: () => unknown } }).requestSave;
+        if (requestSave && typeof requestSave.run === 'function') requestSave.run();
+      });
     };
     window.addEventListener('resize', onWindowResize);
     document.addEventListener('visibilitychange', onHide);

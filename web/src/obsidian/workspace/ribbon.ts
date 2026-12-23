@@ -1,5 +1,6 @@
 import type * as O from 'obsidian';
 import { setIcon } from '../icons/icons';
+import { Menu } from '../ui/menu';
 import type * as I from './internal';
 
 /** Makes a non-button element behave like one for keyboard users: focusable, Enter and Space click it. */
@@ -40,6 +41,30 @@ export class WorkspaceRibbon implements O.WorkspaceRibbon, I.WorkspaceRibbonInte
     });
     this.ribbonItemsEl = this.containerEl.createDiv('side-dock-actions');
     this.ribbonSettingEl = this.containerEl.createDiv('side-dock-settings');
+    this.containerEl.addEventListener('contextmenu', (evt) => {
+      if (this.items.every((item) => !item.buttonEl)) return;
+      evt.preventDefault();
+      this.showItemMenu(evt);
+    });
+  }
+
+  /** The strip's own menu: one entry per action, checked while it is shown. This is where items get hidden. */
+  showItemMenu(evt: MouseEvent): void {
+    const menu = new Menu();
+    for (const item of this.items) {
+      if (!item.callback) continue;
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(item.title)
+          .setIcon(item.icon)
+          .setChecked(!item.hidden)
+          .onClick(() => {
+            this.setItemHidden(item.id, !item.hidden);
+            (this.workspace as O.Workspace | null)?.requestSaveLayout();
+          }),
+      );
+    }
+    menu.showAtMouseEvent(evt);
   }
 
   makeRibbonItemButton(icon: string, title: string, callback: (evt: MouseEvent) => unknown): HTMLElement {

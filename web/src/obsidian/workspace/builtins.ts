@@ -11,7 +11,7 @@ import { EMPTY_VIEW_TYPE, EmptyView } from './empty-view';
 import { WorkspaceTabs, type WorkspaceMobileDrawer } from './items';
 import type { WorkspaceLeaf } from './leaf';
 import { AUDIO_EXTENSIONS, AudioView, IMAGE_EXTENSIONS, ImageView, PDF_EXTENSIONS, PdfView, VIDEO_EXTENSIONS, VideoView } from './media-views';
-import { safeNotice } from './protocol-handler';
+import { parseProtocolUrl, safeNotice } from './protocol-handler';
 import { t, type StringKey } from './strings';
 import { FileView } from './views';
 import type { Workspace } from './workspace';
@@ -344,4 +344,17 @@ function registerProtocolActions(app: AppInternal): void {
   const handler = app.workspace.protocolHandler;
   handler.register('open', (params) => void openAction(app, params).catch((error) => console.error(error)));
   handler.register('new', (params) => void newAction(app, params).catch((error) => console.error(error)));
+
+  // A browser tab is not the system's handler for `obsidian://`. Links of that scheme that are
+  // clicked inside the app go to the same action table instead (VF §5.7).
+  document.addEventListener('click', (evt) => {
+    if (evt.defaultPrevented || evt.button !== 0) return;
+    const link = (evt.target as Element | null)?.closest?.('a[href]');
+    const href = link?.getAttribute('href') ?? '';
+    if (!/^obsidian:\/\//i.test(href)) return;
+    const params = parseProtocolUrl(href);
+    if (!params) return;
+    evt.preventDefault();
+    handler.dispatch(params);
+  });
 }

@@ -298,6 +298,18 @@ describe('WorkspaceLeaf', () => {
     expect(leaf.history.backHistory).toEqual([]);
   });
 
+  it('keeps the file when a view is handed a partial state without a file key', async () => {
+    const fake = await boot();
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView;
+    await view.setState({ mode: 'preview' }, { history: false });
+    expect(view.file?.path).toBe('Welcome.md');
+    await leaf.setViewState({ type: 'note', state: { mode: 'source' } });
+    expect(view.file?.path).toBe('Welcome.md');
+    expect(leaf.view).toBe(view);
+  });
+
   it('follows a rename and closes on delete', async () => {
     const fake = await boot();
     const { workspace, app } = fake;

@@ -194,19 +194,22 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
   }
 
   async setState(state: any, result: O.ViewStateResult): Promise<void> {
-    const path: unknown = state?.file;
-    let file: O.TAbstractFile | null = null;
-    if (path instanceof TFile) file = path;
-    else if (typeof path === 'string') file = this.app.vault.getAbstractFileByPath(path);
-    if (file instanceof TFile) {
-      if (file !== this.file) {
-        await this.loadFile(file);
-        result.history = true;
+    // A state without a `file` key is a partial update (a plugin changing a mode, say): the file stays.
+    if (state && typeof state === 'object' && 'file' in state) {
+      const path: unknown = state.file;
+      let file: O.TAbstractFile | null = null;
+      if (path instanceof TFile) file = path;
+      else if (typeof path === 'string') file = this.app.vault.getAbstractFileByPath(path);
+      if (file instanceof TFile) {
+        if (file !== this.file) {
+          await this.loadFile(file);
+          if (result) result.history = true;
+        }
+      } else if (this.file) {
+        const old = this.file;
+        this.file = null;
+        await this.onUnloadFile(old);
       }
-    } else if (this.file) {
-      const old = this.file;
-      this.file = null;
-      await this.onUnloadFile(old);
     }
     await super.setState(state, result);
   }

@@ -144,6 +144,13 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
       if (evt.key === 'Enter' || evt.key === ' ') {
         evt.preventDefault();
         this.workspace.setActiveLeaf(this, { focus: true });
+      } else if (evt.key === 'ArrowRight' || evt.key === 'ArrowLeft') {
+        // The arrow keys walk the tab row, as in any tab list.
+        const next = evt.key === 'ArrowRight' ? this.tabHeaderEl.nextElementSibling : this.tabHeaderEl.previousElementSibling;
+        if (next instanceof HTMLElement && next.hasClass('workspace-tab-header')) {
+          evt.preventDefault();
+          next.focus();
+        }
       }
     });
     this.tabHeaderEl.addEventListener('auxclick', (evt) => {
@@ -242,6 +249,7 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
   async setViewState(viewState: O.ViewState, eState?: any): Promise<void> {
     const app = asInternal(this.app);
     const workspace = this.workspace;
+    if (!viewState || typeof viewState.type !== 'string') return;
     const seq = ++this.viewStateSeq;
     const type = viewState.type;
     const previous = this.currentHistoryEntry();

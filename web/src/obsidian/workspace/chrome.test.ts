@@ -124,6 +124,23 @@ describe('WorkspaceRibbon', () => {
     expect(ribbon.items).toHaveLength(4);
   });
 
+  it('hides and shows items from its own menu', () => {
+    const saved = vi.fn();
+    const ribbon = new WorkspaceRibbon({ requestSaveLayout: saved } as unknown as O.Workspace);
+    ribbon.addRibbonItemButton('p:A', 'lucide-star', 'A', () => undefined);
+    ribbon.addRibbonItemButton('p:B', 'lucide-heart', 'B', () => undefined);
+    ribbon.containerEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = FakeMenu.last() as FakeMenu;
+    expect(menu.items.map((item) => [item.title, item.checked])).toEqual([['A', true], ['B', true]]);
+    menu.click('A');
+    expect(ribbon.serialize()).toEqual({ hiddenItems: { 'p:A': true, 'p:B': false } });
+    expect([...ribbon.ribbonItemsEl.children].map((el) => el.getAttribute('aria-label'))).toEqual(['B']);
+    expect(saved).toHaveBeenCalledTimes(1);
+    ribbon.showItemMenu(new MouseEvent('contextmenu'));
+    (FakeMenu.last() as FakeMenu).click('A');
+    expect([...ribbon.ribbonItemsEl.children].map((el) => el.getAttribute('aria-label'))).toEqual(['A', 'B']);
+  });
+
   it('makes buttons that the keyboard can reach', () => {
     const ribbon = new WorkspaceRibbon(null as unknown as O.Workspace);
     const clicked = vi.fn();
