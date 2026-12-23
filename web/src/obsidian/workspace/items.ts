@@ -209,16 +209,23 @@ export abstract class WorkspaceParent extends WorkspaceItem implements O.Workspa
     this.onChildrenChanged();
   }
 
+  /** Swaps the child at `index` for `child`, which takes over its place and its share. */
   replaceChild(index: number, child: WorkspaceItem): void {
     const old = this.children[index];
     if (!old) {
       this.insertChild(index, child);
       return;
     }
-    const dimension = old.dimension;
-    this.removeChild(old);
-    this.insertChild(index, child);
-    child.setDimension(dimension);
+    if (old === child) return;
+    if (child.parent) child.parent.removeChild(child);
+    // In one step: a moment with one child fewer would reset the shares of the others.
+    this.children[index] = child;
+    (old as { parent: unknown }).parent = null;
+    (child as { parent: WorkspaceParent }).parent = this;
+    this.childrenEl.insertBefore(child.containerEl, old.containerEl);
+    old.containerEl.detach();
+    child.setDimension(old.dimension);
+    this.onChildrenChanged();
   }
 
   protected onChildRemoved(_child: WorkspaceItem, _index: number): void {}

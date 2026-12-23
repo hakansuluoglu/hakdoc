@@ -348,7 +348,7 @@ describe('phase 7.2: loadLayout', () => {
     const setViewState = vi.spyOn(WorkspaceLeaf.prototype, 'setViewState');
     const setActiveLeaf = vi.fn(workspace.setActiveLeaf);
     // Patched on the instance, the way Kanban does it.
-    workspace.setActiveLeaf = setActiveLeaf as typeof workspace.setActiveLeaf;
+    workspace.setActiveLeaf = setActiveLeaf as unknown as typeof workspace.setActiveLeaf;
     await workspace.loadLayout();
     expect(setViewState.mock.calls.map(([state]) => state.type).sort()).toEqual(['ghost', 'note', 'plugin-view']);
     expect(setActiveLeaf).toHaveBeenCalled();

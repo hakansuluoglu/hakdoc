@@ -314,6 +314,7 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
    */
   async loadLayout(): Promise<void> {
     let layout = await this.readLayoutFile(MOBILE_LAYOUT_NAME);
+    const fromFile = !!layout;
     if (!layout) {
       const desktop = await this.readLayoutFile(DESKTOP_LAYOUT_NAME);
       if (desktop) layout = importDesktopLayout(desktop);
@@ -321,6 +322,8 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     const fallback = (): LayoutData => defaultLayout((type) => this.isViewRegistered(type));
     try {
       await this.setLayout(layout ?? fallback());
+      // What was just read needs no write-back; an imported or default layout is written at the first save.
+      if (fromFile) this.lastSavedLayout = JSON.stringify(this.getLayout(), null, 2);
     } catch (error) {
       console.error(error);
       await this.setLayout(fallback());
@@ -645,6 +648,8 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     } else {
       const inner = new WorkspaceSplit(this, direction);
       split.replaceChild(index, inner);
+      // The new split took over the pane's share; inside it the two halves start equal.
+      tabs.setDimension(null);
       inner.insertChild(0, tabs);
       inner.insertChild(before ? 0 : 1, newTabs);
     }
@@ -785,7 +790,10 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     if (previous === next) {
       // Already active: no reset of the active editor, no event (ED §3.3).
       this.showLeaf(next);
-      if (focus) this.focusLeaf(next);
+      if (focus) {
+        if (next.getRoot() === this.rootSplit) this.closeOverlayDrawers();
+        this.focusLeaf(next);
+      }
       return;
     }
     const keymap = this.app.keymap;
@@ -1269,10 +1277,8 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
       const only = parent.children[0] as WorkspaceItem;
       const grand = parent.parent;
       const index = grand.children.indexOf(parent);
-      const dimension = parent.dimension;
       parent.removeChild(only);
       grand.replaceChild(index, only);
-      only.setDimension(dimension);
     }
     if (this.activeTabGroup === group) this.activeTabGroup = null;
   }
