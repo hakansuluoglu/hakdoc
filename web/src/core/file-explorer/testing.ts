@@ -18,6 +18,8 @@ export class RigVault extends Events {
   /** Every rename asked of the file manager, as `[from, to]`. */
   renames: Array<[string, string]> = [];
   trashed: string[] = [];
+  /** Text of the notes that have any, for a real `FileManager` working on this vault. */
+  texts = new Map<O.TAbstractFile, string>();
   private clock = 1000;
 
   constructor() {
@@ -125,6 +127,25 @@ export class RigVault extends Events {
     parent.children.push(file);
     for (const [entry, from] of moved) this.trigger('rename', entry, from);
   }
+
+  // What a real `FileManager` needs for a rename with links.
+  getFiles(): O.TFile[] {
+    return [...this.byPath.values()].filter((file): file is O.TFile => file instanceof TFile);
+  }
+  getMarkdownFiles(): O.TFile[] {
+    return this.getFiles().filter((file) => file.extension === 'md');
+  }
+  async rename(file: O.TAbstractFile, newPath: string): Promise<void> {
+    this.move(file, newPath);
+  }
+  async cachedRead(file: O.TFile): Promise<string> {
+    return this.texts.get(file) ?? '';
+  }
+  async process(file: O.TFile, fn: (text: string) => string): Promise<string> {
+    const text = fn(this.texts.get(file) ?? '');
+    this.texts.set(file, text);
+    return text;
+  }
 }
 
 export interface Rig {
@@ -173,6 +194,10 @@ export async function createRig(paths: string[], options: { config?: Record<stri
       getNewFileParent: () => vault.root,
       createNewMarkdownFile: async (folder: O.TFolder) => vault.add(vault.getAvailablePath(folder.path === '/' ? 'Untitled' : `${folder.path}/Untitled`, 'md')),
       renameFile: async (file: O.TAbstractFile, newPath: string) => {
+        vault.renames.push([file.path, newPath]);
+        vault.move(file, newPath);
+      },
+      renameFileInBatch: async (file: O.TAbstractFile, newPath: string) => {
         vault.renames.push([file.path, newPath]);
         vault.move(file, newPath);
       },

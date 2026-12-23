@@ -107,6 +107,7 @@ and nothing else.
 | `app.fileManager.createNewMarkdownFile()` | vault/ | core plugins; plugins: Kanban | PS §4.5 | yes — Kanban, static inference |
 | `app.fileManager.promptForFileDeletion()` | vault/ | core plugins; plugins: Calendar | PL §7.3 | no |
 | `app.fileManager.promptForFileRename()` | vault/ | core plugins; plugins: Copilot | conformance report (Copilot 4.2 file menu) | no |
+| `app.fileManager.renameFileInBatch()` | vault/ | core plugins (file explorer moves) | HakDoc's own | no |
 
 ### metadata/
 

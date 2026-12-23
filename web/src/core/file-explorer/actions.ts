@@ -1,5 +1,5 @@
 // What can be done to files, independent of where it was asked for (the tree, a menu, a command).
-// Renames and moves go through `fileManager.renameFile`, so links follow.
+// Renames and moves go through the file manager (`renameFile`, `renameFileInBatch`), so links follow.
 import { Notice, TFile, TFolder, normalizePath } from '@obsidian';
 import { asInternal } from '@obsidian/internal';
 import { confirm } from '@obsidian/ui/widgets';
@@ -10,6 +10,8 @@ import { breaksLinks, cleanName, FORBIDDEN_CHARS, nameProblem } from './names';
 import { t } from './strings';
 
 const ROOT = '/';
+/** The largest body the server takes for one file (`express.raw` limit in server/http/fs-routes.ts). */
+const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
 function join(folder: string, name: string): string {
   return folder === ROOT || folder === '' ? name : `${folder}/${name}`;
@@ -150,31 +152,19 @@ export class FileActions {
       return;
     }
     const app = asInternal(this.app);
-    const fileManager = app.fileManager as unknown as { confirmLinkUpdate?: (links: number, files: number) => Promise<string> };
-    // Every rename asks on its own whether links should follow; within one move the first answer stands.
-    const ask = fileManager.confirmLinkUpdate;
-    const batch = typeof ask === 'function' && targets.length > 1;
-    const own = Object.prototype.hasOwnProperty.call(fileManager, 'confirmLinkUpdate');
-    let answer: Promise<string> | null = null;
-    if (batch) fileManager.confirmLinkUpdate = (links, count) => (answer ??= (ask as NonNullable<typeof ask>).call(fileManager, links, count));
-    try {
-      for (const file of targets) {
-        const target = normalizePath(join(folder.path, file.name));
-        if (app.vault.getAbstractFileByPathInsensitive(target)) {
-          new Notice(t('notice.move-exists', { name: file.name, folder: folder.path === ROOT ? t('move.root') : folder.name }));
-          continue;
-        }
-        try {
-          await app.fileManager.renameFile(file, target);
-        } catch (error) {
-          new Notice(t('notice.move-failed', { name: file.name, reason: reasonOf(error) }));
-        }
+    // Within one move the first answer about links stands; other renames meanwhile are not affected.
+    const batch = targets.length > 1 ? {} : null;
+    for (const file of targets) {
+      const target = normalizePath(join(folder.path, file.name));
+      if (app.vault.getAbstractFileByPathInsensitive(target)) {
+        new Notice(t('notice.move-exists', { name: file.name, folder: folder.path === ROOT ? t('move.root') : folder.name }));
+        continue;
       }
-    } finally {
-      // Put back exactly what was there: the method of the class is not turned into an own property.
-      if (batch) {
-        if (own) fileManager.confirmLinkUpdate = ask;
-        else delete fileManager.confirmLinkUpdate;
+      try {
+        if (batch) await app.fileManager.renameFileInBatch(file, target, batch);
+        else await app.fileManager.renameFile(file, target);
+      } catch (error) {
+        new Notice(t('notice.move-failed', { name: file.name, reason: reasonOf(error) }));
       }
     }
   }
@@ -190,11 +180,22 @@ export class FileActions {
         const segments = entry.relativePath.split('/').map(safeSegment).filter((segment) => segment !== '');
         const name = segments.pop() ?? safeSegment(entry.file.name);
         if (!name) continue;
+        // Refused before it is read: the whole file would be held in memory only for the server to turn it down.
+        if (entry.file.size > MAX_UPLOAD_BYTES) {
+          new Notice(t('notice.upload-too-big', { name, megabytes: MAX_UPLOAD_BYTES / (1024 * 1024) }));
+          continue;
+        }
         try {
           let parent = folder.path;
           for (const segment of segments) {
+            const existing = vault.getAbstractFileByPathInsensitive(join(parent, segment));
+            // A folder already there under another case keeps its spelling: parents are looked up by exact case.
+            if (existing instanceof TFolder) {
+              parent = existing.path;
+              continue;
+            }
             parent = join(parent, segment);
-            if (!vault.getAbstractFileByPathInsensitive(parent)) await vault.createFolder(parent);
+            if (!existing) await vault.createFolder(parent);
           }
           const dot = name.lastIndexOf('.');
           const base = dot > 0 ? name.slice(0, dot) : name;

@@ -37,10 +37,13 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
   app: AppInternal;
   /** Renames run one after the other, so two link passes never work on the same notes at once. */
   private renameChain: Promise<void>;
+  /** The answer about links given for each batch of `renameFileInBatch`. */
+  private batchAnswers: WeakMap<object, Promise<LinkUpdateChoice>>;
 
   constructor(app: AppInternal) {
     this.app = app;
     this.renameChain = Promise.resolve();
+    this.batchAnswers = new WeakMap();
     // An offline edit that ended up as a conflict copy, or that the server will not take, must not
     // pass silently: the note on screen changes back to the server's version at that moment.
     const announce = (info: I.VaultConflictInfo): void => this.announceConflict(info);
@@ -149,12 +152,16 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
   }
 
   renameFile(file: O.TAbstractFile, newPath: string): Promise<void> {
-    const run = this.renameChain.then(() => this.renameWithLinks(file, newPath));
-    this.renameChain = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
+    return this.queueRename(file, newPath, null);
+  }
+
+  /**
+   * `renameFile` as one of several renames asked for together (a move of many items). Whether links
+   * should follow is asked once per `batch`, any object passed to every rename of the batch: the
+   * first answer stands for the rest. Renames outside the batch are asked about on their own.
+   */
+  renameFileInBatch(file: O.TAbstractFile, newPath: string, batch: object): Promise<void> {
+    return this.queueRename(file, newPath, batch);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -359,7 +366,27 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
     return fileToLinktext(new LinkResolver(this.allFilePaths()), file.path, sourcePath, omitMdExtension, this.linkFormat());
   }
 
-  private async renameWithLinks(file: O.TAbstractFile, newPath: string): Promise<void> {
+  private queueRename(file: O.TAbstractFile, newPath: string, batch: object | null): Promise<void> {
+    const run = this.renameChain.then(() => this.renameWithLinks(file, newPath, batch));
+    this.renameChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  /** `confirmLinkUpdate`, asked once per batch; looked up on the instance, which may replace it. */
+  private askLinkUpdate(links: number, files: number, batch: object | null): Promise<LinkUpdateChoice> {
+    if (!batch) return this.confirmLinkUpdate(links, files);
+    let answer = this.batchAnswers.get(batch);
+    if (!answer) {
+      answer = this.confirmLinkUpdate(links, files);
+      this.batchAnswers.set(batch, answer);
+    }
+    return answer;
+  }
+
+  private async renameWithLinks(file: O.TAbstractFile, newPath: string, batch: object | null): Promise<void> {
     const vault = this.app.vault;
     const target = normalizePath(newPath);
     if (target === file.path) return;
@@ -418,7 +445,7 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
 
     const always = vault.getConfig('alwaysUpdateLinks') === true;
     if (!always) {
-      const choice = await this.confirmLinkUpdate(links, affected.length);
+      const choice = await this.askLinkUpdate(links, affected.length, batch);
       if (choice === 'never') return;
       if (choice === 'always') vault.setConfig('alwaysUpdateLinks', true);
     }

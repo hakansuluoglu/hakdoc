@@ -551,6 +551,16 @@ export class BookmarksView extends ItemView {
     }
     this.dragging = item;
     this.setCurrent(item);
+    // A redraw during the drag takes the row out of the pane, and its `dragend` no longer reaches
+    // the pane or the document: it is handled at the row (as the file tree does).
+    const row = this.rows.get(item);
+    const relay = (): void => {
+      row?.removeEventListener('dragend', relay);
+      if (this.dragging === item) this.dragging = null;
+      this.clearDrop();
+      if (row && !row.isConnected) row.ownerDocument.dispatchEvent(new Event('dragend'));
+    };
+    row?.addEventListener('dragend', relay);
     if (item.type === 'file' && typeof item.path === 'string') {
       // A note bookmark dragged into a note becomes a link there.
       const manager = this.dragManager;

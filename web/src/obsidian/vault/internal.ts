@@ -409,6 +409,8 @@ export interface FileManagerInternal extends O.FileManager {
   promptForFileDeletion(file: O.TAbstractFile): Promise<unknown>;
   /** Asks for a new name and renames; resolves when the dialog is closed [plugins: Copilot 4.2, file menu; core-files hand-off]. */
   promptForFileRename(file: O.TAbstractFile): Promise<void>;
+  /** HakDoc's own: `renameFile` within a batch; whether links follow is asked once per `batch` object [seams.md: core-files multi-item move]. */
+  renameFileInBatch(file: O.TAbstractFile, newPath: string, batch: object): Promise<void>;
 }
 
 /** `new FileManager(app)`. May read `app.vault`; reaches `metadataCache` and `workspace` lazily. */
