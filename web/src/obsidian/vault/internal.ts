@@ -365,8 +365,9 @@ export interface VaultBoot {
 }
 
 /**
- * `new Vault(app, adapter, name)`. May read `app.api` and `app.events` only. It subscribes to
- * `app.events` here: `raw` fires from this moment on, tree changes are queued until `populate`.
+ * `new Vault(app, adapter, name)`. May read `app.api`, `app.events` and `app.appId` only (the id names
+ * the per-device config-dir override in localStorage). It subscribes to `app.events` here: `raw`
+ * fires from this moment on, tree changes are queued until `populate`.
  */
 export type VaultConstructor = new (app: AppInternal, adapter: HttpAdapter, name: string) => VaultInternal & VaultBoot;
 

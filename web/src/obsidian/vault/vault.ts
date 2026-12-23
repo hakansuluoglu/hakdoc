@@ -1010,6 +1010,14 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     return {
       lookup: (path) => this.lookup(path),
       files: () => this.getFiles() as TFile[],
+      hasFileLike: (stat) => {
+        // Called for every reported new file: no intermediate array.
+        for (const path in this.fileMap) {
+          const entry = this.fileMap[path];
+          if (entry instanceof TFile && entry.stat.mtime === stat.mtime && entry.stat.size === stat.size) return true;
+        }
+        return false;
+      },
       isBusy: (path) => this.isBusy(path),
       hasQueuedWrite: (path) => this.adapter.queue?.get(path) !== undefined,
       isStaleOwnStat: (path, stat) => {

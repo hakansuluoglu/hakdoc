@@ -19,6 +19,8 @@ import { isWithin, parentPath } from './paths';
 export interface SyncHost {
   lookup(path: string): TAbstractFile | null;
   files(): TFile[];
+  /** Whether any file in the tree has this size and modification time (a possible rename source). */
+  hasFileLike(stat: Stat): boolean;
   /** A local operation on this path (or on a folder above it) has not finished: its result decides first. */
   isBusy(path: string): boolean;
   /** The local version of this path is ahead of the server (an offline write is queued). */
@@ -81,7 +83,7 @@ export class RemoteSync {
       if (!existing && !this.wanted.has(path)) return;
       hold = existing !== null;
     } else if (!existing && stat.type === 'file') {
-      hold = this.host.files().some((file) => sameContentStat(file, stat));
+      hold = this.host.hasFileLike(stat);
     }
     this.wanted.set(path, { stat, due: hold ? Date.now() + this.renameWindowMs : 0, epoch: this.host.localEpoch(path) });
     this.run();
