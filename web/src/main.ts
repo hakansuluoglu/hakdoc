@@ -2,6 +2,6 @@
 // in index.html). Everything else — the global helpers, the app, the service worker registration —
 // is in `start.ts` and the chunks it loads, which index.html preloads in parallel.
 import './styles/index.css';
-import.meta.glob('./styles/core/*.css', { eager: true });
+import './styles/core-styles';
 
 void import('./start');
