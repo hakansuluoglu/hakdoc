@@ -20,7 +20,7 @@ import type * as O from 'obsidian';
 import { getAllTags } from '@shared/markdown/cache-helpers.ts';
 import { parseFrontMatterAliases, parseFrontMatterTags } from '@shared/markdown/frontmatter.ts';
 import { getLinkpath } from '@shared/markdown/links.ts';
-import { LinkResolver, fileToLinktext, resolveNoteLinks, type LinkFormat } from '@shared/markdown/resolver.ts';
+import { LinkResolver, fileToLinktext, type LinkFormat } from '@shared/markdown/resolver.ts';
 import { Events } from '../base/events';
 import type * as I from '../internal';
 import { CacheStore } from './cache-store';
@@ -411,6 +411,11 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
     return ignored;
   }
 
+  /** Writes what is queued for the persisted cache now instead of after the usual delay. */
+  flushPersisted(): Promise<void> {
+    return this.store ? this.store.flush() : Promise.resolve();
+  }
+
   isCacheClean(): boolean {
     return this.isQuiet() && !this.unsettled;
   }
@@ -527,6 +532,13 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
     };
     // One worker is enough from here on.
     backend?.shrink(1);
+
+    // A phone may suspend or discard a hidden page at any moment: do not sit on unwritten records.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') void this.flushPersisted();
+      });
+    }
 
     this.initialized = true;
     this.unsettled = false;
@@ -944,20 +956,37 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
   // Link graph
   // -------------------------------------------------------------------------------------------
 
-  /** File names the links of a note could resolve to, lower-cased (vault-format.md §3.2 step 2). */
-  private linkNames(cache: O.CachedMetadata): string[] {
+  /**
+   * A note's links, counted per destination (vault-format.md §3.8), and the lower-cased file names
+   * those links could resolve to (§3.2 step 2), which is what decides whose links are looked at
+   * again when a file appears, moves or goes.
+   *
+   * Same result as `resolveNoteLinks` of shared/markdown, which is what the tests compare against;
+   * counted here because that function adds onto inherited members for a link target named like
+   * one (`[[constructor]]`, `[[toString]]`), and because the names come out of the same walk.
+   */
+  private computeLinks(cache: O.CachedMetadata, sourcePath: string): LinkState {
+    const resolved: Record<string, number> = {};
+    const unresolved: Record<string, number> = {};
     const names = new Set<string>();
-    const add = (ref: O.Reference): void => {
+    const count = (ref: O.Reference): void => {
       const linkpath = getLinkpath(ref.link);
+      const destination = this.linkResolver.resolve(linkpath, sourcePath);
+      if (destination !== null) {
+        setOwn(resolved, destination, (own(resolved, destination) ?? 0) + 1);
+      } else {
+        const key = isMarkdownPath(linkpath) ? linkpath.slice(0, -3) : linkpath;
+        setOwn(unresolved, key, (own(unresolved, key) ?? 0) + 1);
+      }
       if (linkpath === '') return;
       const name = lastSegment(linkpath).toLowerCase();
       if (name.includes('.')) names.add(name);
       names.add(name + '.md');
     };
-    cache.links?.forEach(add);
-    cache.embeds?.forEach(add);
-    cache.frontmatterLinks?.forEach(add);
-    return Array.from(names);
+    cache.links?.forEach(count);
+    cache.embeds?.forEach(count);
+    cache.frontmatterLinks?.forEach(count);
+    return { resolved, unresolved, names: Array.from(names) };
   }
 
   /** Queues every note with a link that the file at `path` could be, or could have been, the target of. */
@@ -971,8 +1000,7 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
     const cache = isMarkdownPath(path) ? this.getCache(path) : null;
     // Not parsed yet: its own task queues it again.
     if (!cache) return;
-    const { resolved, unresolved } = resolveNoteLinks(this.linkResolver, cache, path);
-    this.setLinks(path, { resolved, unresolved, names: this.linkNames(cache) });
+    this.setLinks(path, this.computeLinks(cache, path));
     const file = this.fileAt(path);
     if (file) this.trigger('resolve', file);
   }

@@ -110,7 +110,7 @@ export class CacheStore {
    * available; never rejects. A database written by a newer build (version error) is deleted and
    * recreated once.
    */
-  static async open(name: string, factory: IDBFactory | undefined = globalThis.indexedDB): Promise<CacheStore | null> {
+  static async open(name: string, factory: IDBFactory | null | undefined = globalThis.indexedDB): Promise<CacheStore | null> {
     if (!factory) return null;
     try {
       return new CacheStore(await openDatabase(factory, name));

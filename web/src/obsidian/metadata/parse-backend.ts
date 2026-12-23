@@ -89,6 +89,8 @@ export class WorkerParseBackend implements ParseBackend {
   constructor(
     private readonly factory: WorkerFactory,
     size: number,
+    /** Time allowance of one batch, before the share per megabyte is added. */
+    private readonly timeoutMs: number = JOB_TIMEOUT_MS,
   ) {
     this.limit = Math.max(1, size);
   }
@@ -132,7 +134,8 @@ export class WorkerParseBackend implements ParseBackend {
       slot.job = job;
       let size = 0;
       for (const text of job.texts) size += text.length;
-      job.timer = setTimeout(() => this.onTimeout(slot!), JOB_TIMEOUT_MS + (size / 1_000_000) * JOB_TIMEOUT_PER_MB_MS);
+      const busy = slot;
+      job.timer = setTimeout(() => this.onTimeout(busy), this.timeoutMs + (size / 1_000_000) * JOB_TIMEOUT_PER_MB_MS);
       const request: WorkerRequest = { id: job.id, texts: job.texts };
       try {
         slot.worker.postMessage(request);
