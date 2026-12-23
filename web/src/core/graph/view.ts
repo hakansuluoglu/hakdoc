@@ -535,6 +535,24 @@ export abstract class GraphViewBase extends ItemView {
       },
       { passive: false },
     );
+    // Safari on a Mac reports a trackpad pinch through its own gesture events instead of a wheel
+    // event with the control key. Fingers on a touch screen are handled above; skip those here.
+    let gestureScale = 1;
+    let gestureAt = { x: 0, y: 0 };
+    canvas.addEventListener('gesturestart', (evt) => {
+      evt.preventDefault();
+      if (this.pointers.size > 0) return;
+      gestureScale = this.scale;
+      gestureAt = this.local2(evt as unknown as MouseEvent);
+    });
+    canvas.addEventListener('gesturechange', (evt) => {
+      evt.preventDefault();
+      if (this.pointers.size > 0) return;
+      const factor = (evt as unknown as { scale?: number }).scale;
+      if (typeof factor === 'number' && factor > 0) this.zoomAt(gestureAt.x, gestureAt.y, (gestureScale * factor) / this.scale);
+    });
+    canvas.addEventListener('gestureend', (evt) => evt.preventDefault());
+
     canvas.addEventListener('dblclick', (evt) => {
       const at = this.local2(evt);
       if (this.nodeAt(at.x, at.y) === -1) this.fit(true);
