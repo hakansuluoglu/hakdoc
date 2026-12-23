@@ -148,6 +148,47 @@ describe('CustomCss (plugin-loader §6.5, vault-format §1.10, dom-and-css §2.2
     expect(app.customCss.extraStyleEls).toHaveLength(2);
   });
 
+  it('does not let a load that started earlier undo globallyDisable', async () => {
+    // The trust question: the first load is still reading files when custom CSS is switched off.
+    const test = await createTestApp({ files: THEME_FILES, construct: true });
+    const read = test.adapter.read.bind(test.adapter);
+    test.adapter.read = async (path: string) => {
+      const text = await read(path);
+      if (path.endsWith('.css')) await tick(30);
+      return text;
+    };
+    await test.app.boot();
+    test.app.customCss.globallyDisable();
+    await test.app.customCss.loaded;
+    await tick(100);
+    expect(test.app.customCss.styleEl.textContent).toBe('');
+    expect(test.app.customCss.extraStyleEls).toEqual([]);
+    expect(document.head.querySelectorAll('style')).toHaveLength(1);
+    test.app.customCss.globallyEnable();
+    await tick(100);
+    expect(test.app.customCss.styleEl.textContent).toContain('--moon');
+    expect(test.app.customCss.extraStyleEls).toHaveLength(2);
+  });
+
+  it('keeps only the newest snippet selection when toggles overlap', async () => {
+    const test = await createTestApp({ files: THEME_FILES });
+    await test.app.customCss.loaded;
+    const read = test.adapter.read.bind(test.adapter);
+    let delay = 40;
+    test.adapter.read = async (path: string) => {
+      const wait = delay;
+      delay = 0;
+      const text = await read(path);
+      await tick(wait);
+      return text;
+    };
+    test.app.customCss.csscache.clear();
+    test.app.customCss.setCssEnabledStatus('off', true);
+    test.app.customCss.setCssEnabledStatus('off', false);
+    await tick(120);
+    expect(test.app.customCss.extraStyleEls.map((el: HTMLElement) => el.textContent)).toEqual(['.alpha {}', '.zeta {}']);
+  });
+
   it('reports dark mode from the body class', async () => {
     const { app } = await createTestApp();
     document.body.classList.add('theme-dark');

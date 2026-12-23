@@ -409,6 +409,35 @@ module.exports = class extends o.Plugin {
   });
 });
 
+test.describe('when start-up fails', () => {
+  test('an unreachable server leaves a readable screen with a retry button, not a blank page', async ({ page, request }) => {
+    await page.route('**/api/health', (route) => route.abort());
+    for (const name of ['manifest.json', 'main.js']) await putFile(request, `${PLUGIN_DIR}/${name}`, await readFile(path.join(fixtureDir, name)));
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(String(error)));
+    await page.route(`**${PAGE_PATH}*`, (route) => route.fulfill({ contentType: 'text/html', body: PAGE }));
+    await page.route('**/plugin-host-e2e.js', (route) => route.fulfill({ contentType: 'text/javascript', body: bundle.js }));
+    await page.route('**/plugin-host-e2e.css', (route) => route.fulfill({ contentType: 'text/css', body: bundle.css }));
+    await page.goto(PAGE_PATH);
+    const screen = page.locator('.app-splash.mod-error');
+    await expect(screen).toBeVisible();
+    await expect(screen.locator('h1')).toHaveText('The HakDoc server cannot be reached');
+    await expect(screen.getByRole('button', { name: 'Try again' })).toBeFocused();
+    // It covers the viewport and is legible without the app stylesheet.
+    const box = await screen.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect([Math.round(box!.width), Math.round(box!.height)]).toEqual([viewport.width, viewport.height]);
+    expect(await page.evaluate(() => [typeof (window as any).__probe, !!document.querySelector('.app-container')])).toEqual(['undefined', false]);
+    expect(pageErrors).toEqual([]);
+
+    // Retry reloads; with the server back the app starts.
+    await page.unroute('**/api/health');
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true);
+    await expect(page.locator('.app-splash')).toHaveCount(0);
+  });
+});
+
 test.describe('after start-up', () => {
   test('a real key press runs the command bound to it, and only when it is available', async ({ page, request }) => {
     const errors = await openApp(page, request);

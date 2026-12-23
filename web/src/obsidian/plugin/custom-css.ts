@@ -34,6 +34,8 @@ export class CustomCss extends Component implements I.CustomCss {
   requestReload: O.Debouncer<[], void>;
   /** Resolves when the first load has applied theme and snippets. */
   loaded: Promise<void> | null;
+  /** Counts `loadSnippets` calls, so a slower, older one gives way to the newest. */
+  snippetGeneration: number;
 
   constructor(app: I.AppInternal) {
     super();
@@ -53,6 +55,7 @@ export class CustomCss extends Component implements I.CustomCss {
     this.updates = {};
     this.requestReload = debounce(() => void this.reloadFromDisk(), 200, true);
     this.loaded = null;
+    this.snippetGeneration = 0;
   }
 
   onload(): Promise<void> {
@@ -170,14 +173,20 @@ export class CustomCss extends Component implements I.CustomCss {
       // A folder theme wins over a legacy single-file theme of the same name.
       text = (await this.readCss(this.getThemePath(name))) ?? (await this.readCss(`${this.getThemeFolder()}/${name}.css`)) ?? '';
     }
-    // The setting may have changed while the file was on its way.
+    // The setting may have changed while the file was on its way, and so may the switch: a load
+    // that started before `globallyDisable()` must not put the theme back.
     if (name !== this.theme) return;
+    if (this.disabled) text = '';
     if (this.styleEl.textContent !== text) this.styleEl.textContent = text;
   }
 
   async loadSnippets(): Promise<void> {
+    // Only the call started last may write: an older, slower one would bring back snippets that
+    // were switched off (or all custom CSS that was disabled) while its files were on their way.
+    const generation = ++this.snippetGeneration;
     const names = this.disabled ? [] : this.snippets.filter((name) => this.enabledSnippets.has(name));
     const texts = await Promise.all(names.map((name) => this.readCss(this.getSnippetPath(name))));
+    if (generation !== this.snippetGeneration) return;
     for (const el of this.extraStyleEls) el.remove();
     this.extraStyleEls = [];
     let anchor: Element = this.styleEl;
