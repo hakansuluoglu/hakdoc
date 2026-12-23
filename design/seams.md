@@ -169,6 +169,7 @@ Neither is in the compat specs; the shapes come from those two call sites. Not o
 | `app.workspace.leftRibbon.` name-only: `show()`, `hide()` | workspace/ | plugin/ (`Plugin.addRibbonIcon`) | PL §6.11 | no |
 | `WorkspaceLeaf#id` | workspace/ | workspace/, core plugins; plugins: Kanban | PS §5, VF §1.6 | no |
 | `WorkspaceLeaf#rebuildView()` | workspace/ | workspace/, core plugins; plugins: Dataview | PS §4.5 probes | no |
+| `WorkspaceLeaf#updateHeader()` | workspace/ | workspace/, core plugins | DC §3.3, §3.4 | no |
 | `ItemView#headerEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
 | `ItemView#titleContainerEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
 | `ItemView#titleParentEl` | workspace/ | editor/ (`MarkdownView`), core plugin views | DC §3.4, ED §3.1 | no |
@@ -712,6 +713,7 @@ Phase 6
 Phase 7
     7.1  await metadataCache.initialize()    first full pass done; `resolved` has fired      [ARCH decisions after the foundation stage, 3]
     7.2  await workspace.loadLayout()        splits, leaves, views; layoutReady still false   [PL §4.4]
+                                             the layout file is workspace-mobile.json on every device (Decisions, 25)
 
 Phase 8
     8.1  workspace.markLayoutReady()         layoutReady = true → layout-ready → queue = null → drain   [PL §4.4]
@@ -1067,6 +1069,22 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     configurable core plugins only. Here the manager assigns `{}` to every instance at
     `loadPlugin(def)` and replaces it with the parsed data file before `onload`; a superset of the
     observation, chosen so that one owner (the manager) writes the field.
+
+25. **One layout file: `workspace-mobile.json`.** The host presents the mobile profile on every
+    device (ARCH principle 7), so the workspace reads and writes the mobile layout file on wide and
+    narrow screens alike, with `mobile-drawer` nodes for both sidebars. `workspace.json` belongs to
+    the desktop app: it is imported once when no mobile file exists (sidebar tab groups flattened
+    into a drawer, the sidebar width kept as the docked width) and never written. This replaces
+    "`workspace.json` (`workspace-mobile.json` on phones)" in ARCH start-up step 7. One key is ours:
+    a docked drawer that the user closed is written with `collapsed: true`, which the reference
+    shape does not have and ignores.
+26. **What the workspace sets inline, and the one element it adds.** Function, not looks, is set as
+    inline style by workspace/: `display: none` on tabs that are not on show, on a closed drawer and,
+    on the phone profile, on every tab group and split that is not on screen; `flex-grow` on split
+    children (their share in percent); `width` on a docked drawer with a stored size; `transform` on
+    a drawer while a finger drags it. Everything else is the stylesheet's. The scrim behind a drawer
+    that lies over the content is an element of ours, the last child of `div.workspace`, with the
+    class `workspace-drawer-backdrop` (DC §9 has no element for it).
 
 ## 7. Open requests
 
