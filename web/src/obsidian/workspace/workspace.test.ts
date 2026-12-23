@@ -87,9 +87,38 @@ describe('default layout', () => {
     const { workspace } = fake;
     expect(workspace.leftSplit.children.map((leaf) => leaf.view.getViewType())).toEqual(['file-explorer', 'search']);
     expect(workspace.rightSplit.children.map((leaf) => leaf.view.getViewType())).toEqual(['outline']);
-    // The open left drawer shows its first pane; the hidden ones wait.
-    expect(workspace.leftSplit.children.map((leaf) => leaf.isDeferred)).toEqual([false, true]);
-    expect(workspace.rightSplit.children[0]?.isDeferred).toBe(true);
+    // The layout of a new vault has no names for its panes, and a pane that waits for its first
+    // showing would be a blank row in the drawer's pane picker: each is built once after start-up.
+    await vi.waitFor(() => expect([...workspace.leftSplit.children, ...workspace.rightSplit.children].map((leaf) => leaf.isDeferred)).toEqual([false, false, false]));
+    expect(workspace.leftSplit.children.map((leaf) => leaf.getDisplayText())).toEqual(['Pane', 'Pane']);
+    expect(workspace.rightSplit.collapsed).toBe(true);
+  });
+
+  it('leaves a hidden pane waiting when the saved layout knows its name', async () => {
+    const fake = createFakeApp({ files: FILES });
+    registerBuiltins(fake.app);
+    for (const type of ['file-explorer', 'search']) {
+      fake.app.viewRegistry.registerView(type, (leaf) => {
+        const view = new PaneView(leaf);
+        view.getViewType = () => type;
+        return view as unknown as O.View;
+      });
+    }
+    const leaf = (type: string, title: string): unknown => ({ type: 'leaf', state: { type, state: {}, icon: 'lucide-search', title } });
+    await fake.app.vault.adapter.write(
+      '.obsidian/workspace-mobile.json',
+      JSON.stringify({
+        main: { type: 'split', direction: 'vertical', children: [{ type: 'tabs', children: [{ type: 'leaf', state: { type: 'empty', state: {} } }] }] },
+        left: { type: 'mobile-drawer', children: [leaf('file-explorer', 'Files'), leaf('search', 'Search')], currentTab: 0, pinned: true },
+        right: { type: 'mobile-drawer', children: [], currentTab: 0, pinned: true, collapsed: true },
+      }),
+    );
+    await bootLayout(fake);
+    const { workspace } = fake;
+    await workspace.layoutReadyCallbacksDone;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(workspace.leftSplit.children.map((item) => item.isDeferred)).toEqual([false, true]);
+    expect(workspace.leftSplit.children.map((item) => item.getDisplayText())).toEqual(['Pane', 'Search']);
   });
 });
 

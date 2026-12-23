@@ -111,17 +111,9 @@
 .graph-view-content {
   --graph-edge: var(--size-4-2);
   --graph-top: calc(var(--view-top-spacing, 0px) + var(--graph-edge));
-  /* What the bottom keeps clear of: the navigation bar of a phone, the status bar of a desktop. */
+  /* What the bottom keeps clear of: the navigation bar of a phone. */
   --graph-bottom: calc(var(--view-bottom-spacing, 0px) + var(--graph-edge));
   --graph-button-size: calc(var(--touch-size-xs) + (var(--touch-size-m) - var(--touch-size-xs)) * var(--hd-touch));
-}
-
-/* The status bar floats over the end corner of the window, where the panel ends (mobile.css shows
-   it with a precise pointer only). A sidebar keeps its own room for it (workspace.css). */
-@media (hover: hover) and (pointer: fine) {
-  .is-tablet .app-container:has(> .status-bar .status-bar-item:not(:empty)) .mod-root .graph-view-content {
-    --graph-bottom: calc(var(--view-bottom-spacing, 0px) + var(--status-bar-reserve, 28px) + var(--graph-edge));
-  }
 }
 
 .graph-view-content > .graph-controls-button {

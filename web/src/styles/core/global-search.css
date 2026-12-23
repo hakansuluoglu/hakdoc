@@ -25,10 +25,31 @@
   font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-small));
 }
 
-/* When the count and the sort order do not fit side by side, the sort order takes a line of its own. */
+/*
+ * The count and the sort order always share one row of one height, so the results never move while
+ * a query is typed. The sort order is what the user sets, so it keeps its room and the count gives
+ * way: in a narrow pane it takes two short lines beside the sort order (the row is tall enough for
+ * both whatever the count says), and is cut only after that.
+ */
 .workspace-leaf-content[data-type='search'] .search-results-info {
-  flex-wrap: wrap;
-  row-gap: 0;
+  min-height: calc(2 * var(--line-height-tight) * var(--font-ui-smaller) + var(--size-2-1) + var(--size-4-1));
+}
+
+.workspace-leaf-content[data-type='search'] .search-results-info .search-results-result-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-block: 0;
+  text-align: start;
+
+  & > :first-child {
+    display: -webkit-box;
+    overflow: hidden;
+    line-height: var(--line-height-tight);
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
 }
 
 /* The sort order is a native select, and iOS zooms for one under 16px exactly as for a field. */
@@ -38,6 +59,16 @@
   margin-inline-start: auto;
   font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-smaller));
   field-sizing: content;
+}
+
+/* An engine that sizes a select to its widest option: the select may give way as well, and is cut
+   itself before the count is squeezed out. */
+@supports not (field-sizing: content) {
+  .workspace-leaf-content[data-type='search'] .search-results-info select.dropdown {
+    flex: 0 1 auto;
+    min-width: 40%;
+    text-overflow: ellipsis;
+  }
 }
 
 /* The clear button is a small glyph; its target reaches out to a full finger's width. */

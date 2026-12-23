@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPTIONS, hexToRgb, normalizeLocal, normalizeOptions, rgbToHex } from './options';
+import { DEFAULT_OPTIONS, hasChosenScale, hexToRgb, normalizeLocal, normalizeOptions, rgbToHex } from './options';
 
 describe('graph options (vault-format §1.7 graph.json)', () => {
   it('fills in the defaults of a missing file with the reference key names', () => {
@@ -25,6 +25,15 @@ describe('graph options (vault-format §1.7 graph.json)', () => {
     const options = normalizeOptions(file);
     expect(options).toMatchObject(file);
     expect(options.showOrphans).toBe(true);
+  });
+
+  it('takes only a zoom level that differs from the default as somebody\'s choice', () => {
+    // The options are written whole: a file saved because a filter changed still says "scale": 1.
+    expect(hasChosenScale({ ...DEFAULT_OPTIONS })).toBe(false);
+    expect(hasChosenScale({})).toBe(false);
+    expect(hasChosenScale(null)).toBe(false);
+    expect(hasChosenScale({ scale: 'big' })).toBe(false);
+    expect(hasChosenScale({ scale: 0.42 })).toBe(true);
   });
 
   it('clamps values that are out of range and drops broken groups', () => {

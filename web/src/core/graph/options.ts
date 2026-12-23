@@ -122,6 +122,16 @@ export function normalizeOptions(raw: unknown): GraphOptions {
   };
 }
 
+/**
+ * Whether stored options hold a zoom level somebody chose. The options are written whole, so a
+ * file saved for any other reason carries the default zoom: that one is not a choice, and the graph
+ * is fitted to the pane instead (a phone and a desktop share the file).
+ */
+export function hasChosenScale(raw: unknown): boolean {
+  const scale = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).scale : undefined;
+  return typeof scale === 'number' && Number.isFinite(scale) && scale !== DEFAULT_OPTIONS.scale;
+}
+
 export function normalizeLocal(raw: unknown): LocalOptions {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {

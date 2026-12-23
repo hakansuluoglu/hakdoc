@@ -229,6 +229,32 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     this.onLayoutReadyCallbacks = null;
     this.layoutReadyCallbacksDone = this.drainLayoutReadyCallbacks(queue);
     this.requestResize();
+    void this.layoutReadyCallbacksDone.then(() => this.nameDeferredLeaves());
+  }
+
+  /**
+   * A tab that waits for its first showing knows its name and icon only from the saved layout. The
+   * layout of a new vault (and one saved before the names were known) has neither, and the pane
+   * picker of a drawer would list such tabs as blank rows. They are built once, after start-up, one
+   * after another; the layout saved next carries their names and they wait again from then on.
+   */
+  private async nameDeferredLeaves(): Promise<void> {
+    const unnamed: WorkspaceLeaf[] = [];
+    this.iterateAllLeaves((leaf) => {
+      const view = (leaf as WorkspaceLeaf).view as unknown as { viewState?: SavedViewState };
+      if (!(leaf as WorkspaceLeaf).isDeferred || !view.viewState) return;
+      if (!view.viewState.title && this.isViewRegistered(view.viewState.type)) unnamed.push(leaf as WorkspaceLeaf);
+    });
+    if (unnamed.length === 0) return;
+    for (const leaf of unnamed) {
+      await sleep(0);
+      try {
+        await leaf.loadIfDeferred();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    this.requestSaveLayout();
   }
 
   private async drainLayoutReadyCallbacks(queue: I.LayoutReadyCallback[]): Promise<void> {

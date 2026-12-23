@@ -7,7 +7,7 @@ import type * as O from 'obsidian';
 import { buildControls, type ControlsHandle } from './controls';
 import { buildGraph, queryTargetOf, type GraphModel, type GraphSource, type LocalScope } from './data';
 import { LayoutEngine } from './engine';
-import { forcesOf, type GraphOptions, type LocalOptions, DEFAULT_LOCAL, DEFAULT_OPTIONS, LIMITS, normalizeLocal, normalizeOptions } from './options';
+import { forcesOf, hasChosenScale, type GraphOptions, type LocalOptions, DEFAULT_LOCAL, DEFAULT_OPTIONS, LIMITS, normalizeLocal, normalizeOptions } from './options';
 import { parseQuery } from './query';
 import { draw, nodeRadius, type GraphColors, type Paint, type Scene } from './renderer';
 import { count, t } from './strings';
@@ -20,7 +20,7 @@ const NOTE_EXTENSIONS = new Set(['md', 'canvas', 'base']);
 /** What the views need from the plugin: the shared options of the global graph. */
 export interface GraphHost {
   options: GraphOptions;
-  /** Whether `graph.json` already held a zoom level when it was read. */
+  /** Whether `graph.json` held a zoom level somebody chose when it was read. */
   hadStoredScale: boolean;
   requestSaveOptions(): void;
 }
@@ -368,8 +368,10 @@ export abstract class GraphViewBase extends ItemView {
       if (py > maxY) maxY = py;
     }
     const pad = 60;
+    // A label is centred under its node and wider than it: the nodes at the sides keep room for theirs.
+    const padX = Math.max(pad, Math.min(160, this.width * 0.3));
     if (!this.keepScale) {
-      const fitted = Math.min((this.width - pad) / Math.max(1, maxX - minX), (this.height - pad) / Math.max(1, maxY - minY));
+      const fitted = Math.min((this.width - padX) / Math.max(1, maxX - minX), (this.height - pad) / Math.max(1, maxY - minY));
       this.scale = Math.min(1.4, Math.max(LIMITS.scale[0], fitted));
     }
     this.panX = this.width / 2 - ((minX + maxX) / 2) * this.scale;
@@ -748,7 +750,7 @@ export class LocalGraphView extends GraphViewBase {
       this.options = normalizeOptions(data.options);
       this.local = normalizeLocal(data.options);
       this.scale = this.options.scale;
-      this.keepScale = Object.prototype.hasOwnProperty.call(data.options, 'scale');
+      this.keepScale = hasChosenScale(data.options);
     }
     const file = typeof data.file === 'string' ? this.app.vault.getAbstractFileByPath(data.file) : null;
     if (file instanceof TFile) this.file = file;

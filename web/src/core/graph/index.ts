@@ -3,7 +3,7 @@
 import { debounce, Keymap, Plugin } from '@obsidian';
 import type { InternalPluginDefinition } from '@obsidian/internal';
 import type * as O from 'obsidian';
-import { normalizeOptions, type GraphOptions } from './options';
+import { hasChosenScale, normalizeOptions, type GraphOptions } from './options';
 import { t } from './strings';
 import { GRAPH_VIEW_TYPE, GraphView, LOCAL_GRAPH_VIEW_TYPE, LocalGraphView, type GraphHost } from './view';
 
@@ -59,7 +59,7 @@ export class GraphPlugin extends Plugin implements GraphHost {
   /** The manager hands over the parsed file; the views work on a complete, valid set of options. */
   private adoptRawOptions(): void {
     const raw = this.options as unknown as Record<string, unknown>;
-    this.hadStoredScale = Object.prototype.hasOwnProperty.call(raw, 'scale');
+    this.hadStoredScale = hasChosenScale(raw);
     this.unsaved = Object.keys(raw).length === 0;
     this.options = normalizeOptions(raw);
   }
