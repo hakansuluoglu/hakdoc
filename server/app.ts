@@ -11,6 +11,7 @@ import { attachEvents, type EventsHandle } from './http/events.ts';
 import { requestProxyRoutes } from './http/request-proxy.ts';
 import { vaultAppId } from './http/identity.ts';
 import { SecretStore, secretRoutes } from './http/secrets.ts';
+import { compressedStatic } from './http/static-compress.ts';
 import { createAgent, type AgentHandle } from './agent/index.ts';
 
 export interface HakdocServer {
@@ -58,18 +59,19 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
 
   // Built web client. Hashed assets are immutable; the shell and service worker must revalidate.
   if (fs.existsSync(config.webDir)) {
-    app.use(
-      express.static(config.webDir, {
-        setHeaders(res, filePath) {
-          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          } else {
-            res.setHeader('Cache-Control', 'no-cache');
-          }
-        },
-      }),
-    );
-    app.get(/^\/(?!api\/).*/, (_req, res) => {
+    const setHeaders = (res: express.Response, filePath: string): void => {
+      if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    };
+    // Scripts and styles compressed (br/gzip) for clients that accept it; the rest falls through.
+    app.use(compressedStatic(config.webDir, { setHeaders }));
+    app.use(express.static(config.webDir, { setHeaders }));
+    // Any other path is the app itself. Not under /assets/: a hashed file that is gone must be a
+    // 404, not a page, or a client still running an older build would be handed HTML as a script.
+    app.get(/^\/(?!api\/|assets\/).*/, (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(config.webDir, 'index.html'));
     });

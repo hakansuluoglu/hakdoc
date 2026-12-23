@@ -7,27 +7,30 @@
  * The frame: an app, not a page
  * --------------------------------------------------------------------------------------------- */
 
-html {
-  /* The document itself never scrolls, bounces or pulls to refresh; panes inside it do. */
-  overflow: hidden;
-  overscroll-behavior: none;
-  /* Panning stays (scrolling panes); pinch zoom and double-tap zoom of the whole frame do not. */
-  touch-action: pan-x pan-y;
-}
+/* On screen only: a printed note flows over as many pages as it needs. */
+@media screen {
+  html {
+    /* The document itself never scrolls, bounces or pulls to refresh; panes inside it do. */
+    overflow: hidden;
+    overscroll-behavior: none;
+    /* Panning stays (scrolling panes); pinch zoom and double-tap zoom of the whole frame do not. */
+    touch-action: pan-x pan-y;
+  }
 
-body {
-  /* Safari keeps a page a little scrollable when a focused field is near the bottom; a fixed body
-     has nowhere to go. */
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  touch-action: pan-x pan-y;
-}
+  body {
+    /* Safari keeps a page a little scrollable when a focused field is near the bottom; a fixed
+       body has nowhere to go. */
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    touch-action: pan-x pan-y;
+  }
 
-/* While the on-screen keyboard covers the bottom of the window (Safari does not resize the page),
-   the app ends at the keyboard's top edge, so every pane keeps its own end in view. */
-body.mod-soft-keyboard .app-container {
-  height: calc(100% - var(--keyboard-height));
+  /* While the on-screen keyboard covers the bottom of the window (Safari does not resize the
+     page), the app ends at the keyboard's top edge, so every pane keeps its own end in view. */
+  body.mod-soft-keyboard .app-container {
+    height: calc(100% - var(--keyboard-height));
+  }
 }
 
 /* Safari zooms the page when a focused field has text smaller than 16 px. Touch density follows
@@ -343,6 +346,8 @@ body.is-standalone.is-ios.theme-light .hakdoc-statusbar-scrim {
 
 .sync-panel-item {
   display: flex;
+  /* Rows keep their height; the list scrolls. */
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--size-4-3);
   min-height: var(--touch-size-m);
@@ -383,6 +388,7 @@ body.is-standalone.is-ios.theme-light .hakdoc-statusbar-scrim {
 }
 
 button.sync-panel-item-name.mod-link {
+  display: block;
   height: auto;
   min-height: 0;
   padding: 0;
@@ -424,11 +430,18 @@ button.sync-panel-item-name.mod-link {
 }
 
 .is-phone .sync-panel-state {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .is-phone .sync-panel-check {
-  flex: 1 1 100%;
+  grid-column: 1 / -1;
+}
+
+/* One scroller on a phone: the dialog itself. */
+.is-phone .sync-panel-list {
+  max-height: none;
+  overflow: visible;
 }
 
 .is-phone .sync-panel-item {
