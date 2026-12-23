@@ -203,11 +203,15 @@ function resourceUrl(app: O.App, file: O.TFile, subpath: string): string {
 }
 
 class ImageEmbed extends Component {
+  /** The host element; a reading view unloads the embed once this is no longer in a section. */
+  containerEl: HTMLElement;
+
   constructor(
     private context: I.EmbedContext,
     private file: O.TFile,
   ) {
     super();
+    this.containerEl = context.containerEl;
     context.containerEl.addClass('media-embed', 'image-embed');
   }
 
@@ -226,12 +230,15 @@ class ImageEmbed extends Component {
 }
 
 class AudioEmbed extends Component {
+  containerEl: HTMLElement;
+
   constructor(
     private context: I.EmbedContext,
     private file: O.TFile,
     private subpath: string,
   ) {
     super();
+    this.containerEl = context.containerEl;
     context.containerEl.addClass('media-embed', 'audio-embed');
   }
 
@@ -245,12 +252,15 @@ class AudioEmbed extends Component {
 }
 
 class VideoEmbed extends Component {
+  containerEl: HTMLElement;
+
   constructor(
     private context: I.EmbedContext,
     private file: O.TFile,
     private subpath: string,
   ) {
     super();
+    this.containerEl = context.containerEl;
     context.containerEl.addClass('media-embed', 'video-embed');
   }
 
@@ -279,7 +289,8 @@ export function parsePdfSubpath(subpath: string): { page: number; height: number
 
 class PdfEmbed extends Component {
   private toolbarEl: HTMLElement;
-  private containerEl: HTMLElement;
+  private viewerEl: HTMLElement;
+  containerEl: HTMLElement;
   private labelEl: HTMLElement;
   private document: { destroy(): Promise<void> | void; numPages: number; getPage(n: number): Promise<any> } | null = null;
   private observer: IntersectionObserver | null = null;
@@ -291,6 +302,7 @@ class PdfEmbed extends Component {
   ) {
     super();
     const host = context.containerEl;
+    this.containerEl = host;
     host.addClass('pdf-embed');
     host.empty();
     this.toolbarEl = host.createDiv({ cls: 'pdf-toolbar' });
@@ -300,8 +312,8 @@ class PdfEmbed extends Component {
       attr: { href: context.app.vault.getResourcePath(file), target: '_blank', rel: 'noopener', 'aria-label': t('embed.pdf.open') },
     });
     setIcon(open, 'lucide-external-link');
-    this.containerEl = host.createDiv({ cls: 'pdf-container' });
-    this.containerEl.setAttribute('tabindex', '0');
+    this.viewerEl = host.createDiv({ cls: 'pdf-container' });
+    this.viewerEl.setAttribute('tabindex', '0');
     const { height } = parsePdfSubpath(subpath);
     if (height !== null) host.style.height = `${height + PDF_TOOLBAR_HEIGHT}px`;
   }
@@ -320,14 +332,14 @@ class PdfEmbed extends Component {
       const first = await loaded.getPage(1);
       const base = first.getViewport({ scale: 1 });
       const ratio = base.height / base.width;
-      const width = this.containerEl.clientWidth || host.clientWidth || 600;
+      const width = this.viewerEl.clientWidth || host.clientWidth || 600;
       if (height === null) {
         host.style.height = `${Math.min(width * ratio, PDF_DEFAULT_MAX_HEIGHT) + PDF_TOOLBAR_HEIGHT}px`;
       }
 
       const pages: HTMLElement[] = [];
       for (let number = 1; number <= loaded.numPages; number++) {
-        const pageEl = this.containerEl.createDiv({ cls: 'pdf-page', attr: { 'data-page-number': String(number) } });
+        const pageEl = this.viewerEl.createDiv({ cls: 'pdf-page', attr: { 'data-page-number': String(number) } });
         // Reserves the page's room before it is drawn, so scrolling to a page lands on it.
         pageEl.style.aspectRatio = `${base.width} / ${base.height}`;
         pages.push(pageEl);
@@ -348,17 +360,17 @@ class PdfEmbed extends Component {
               this.setLabel(Number((entry.target as HTMLElement).dataset.pageNumber), loaded.numPages);
             }
           },
-          { root: this.containerEl, rootMargin: '200px 0px' },
+          { root: this.viewerEl, rootMargin: '200px 0px' },
         );
         for (const pageEl of pages) this.observer.observe(pageEl);
       } else {
         for (const pageEl of pages.slice(0, 3)) draw(pageEl);
       }
       const target = pages[Math.min(startPage, loaded.numPages) - 1];
-      if (target && startPage > 1) this.containerEl.scrollTop = target.offsetTop;
+      if (target && startPage > 1) this.viewerEl.scrollTop = target.offsetTop;
     } catch (error) {
       console.error(error);
-      this.containerEl.setText(t('embed.pdf.failed'));
+      this.viewerEl.setText(t('embed.pdf.failed'));
     }
   }
 
@@ -379,7 +391,7 @@ class PdfEmbed extends Component {
     try {
       const page = await loaded.getPage(number);
       const base = page.getViewport({ scale: 1 });
-      const cssWidth = pageEl.clientWidth || this.containerEl.clientWidth || base.width;
+      const cssWidth = pageEl.clientWidth || this.viewerEl.clientWidth || base.width;
       // Sharp on dense screens, but bounded: a page is a bitmap of width × height × 4 bytes.
       const scale = (cssWidth / base.width) * Math.min(window.devicePixelRatio || 1, 2);
       const viewport = page.getViewport({ scale });
@@ -406,6 +418,8 @@ class PdfEmbed extends Component {
  * (design/compat/markdown.md §4.6): title, content, open link.
  */
 class NoteEmbed extends Component {
+  containerEl: HTMLElement;
+
   constructor(
     private context: I.EmbedContext,
     private file: O.TFile,
@@ -413,6 +427,7 @@ class NoteEmbed extends Component {
     private env: EmbedEnvironment,
   ) {
     super();
+    this.containerEl = context.containerEl;
     context.containerEl.addClass('markdown-embed', 'inline-embed');
   }
 

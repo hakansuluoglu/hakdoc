@@ -125,6 +125,39 @@ export function createFakeApp(initial: Record<string, string> = {}): FakeApp {
   };
 }
 
+// Our own stand-ins for the notes and files the captured vault held next to the fixture notes.
+export const SUPPORT_FILES: Record<string, string> = {
+  'Target Note.md': [
+    '---',
+    'aliases:',
+    '  - TN',
+    '---',
+    '# Target Note',
+    '',
+    'Opening paragraph of the target. ^para1',
+    '',
+    '## Second Section',
+    '',
+    'Text under the second section.',
+    '',
+    '### Deeper',
+    '',
+    'Deep text.',
+    '',
+    '## Third Section',
+    '',
+    'Closing text.',
+    '',
+  ].join('\n'),
+  'folder/Deep Note.md': 'Deep note.\n',
+  'pixel.png': '',
+  'doc.pdf': '',
+  'clip.wav': '',
+  'movie.mp4': '',
+  'data.csv': 'a,b\n',
+  'board.canvas': '{}',
+};
+
 // ---------------------------------------------------------------------------------------------
 // Comparing with the captured fixtures
 // ---------------------------------------------------------------------------------------------
