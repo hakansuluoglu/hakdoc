@@ -88,7 +88,14 @@ export async function editNote(
 }
 
 function withoutTrailingNewlines(text: string): string {
-  return text.replace(/(\r?\n)+$/, '');
+  // A loop, not /(\r?\n)+$/: the pattern backtracks quadratically over a long run of line breaks
+  // that is followed by other text, and this runs on tool input before any size check.
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 10) {
+    end--;
+    if (end > 0 && text.charCodeAt(end - 1) === 13) end--;
+  }
+  return text.slice(0, end);
 }
 
 /**
