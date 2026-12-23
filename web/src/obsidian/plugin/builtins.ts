@@ -15,7 +15,11 @@ type Side = { toggle?: () => void } | null;
  * boot step 3.8, after the registrars of the other owners.
  */
 export function registerBuiltins(app: I.AppInternal): void {
-  const add = (command: O.Command): void => app.commands.addCommand(command);
+  // This registrar runs last. A command an earlier registrar already provides is the real one
+  // (workspace/ owns the sidebar toggles, for example), and adding it again would replace it.
+  const add = (command: O.Command): void => {
+    if (!app.commands.findCommand(command.id)) app.commands.addCommand(command);
+  };
 
   add({
     id: 'app:open-settings',
