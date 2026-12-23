@@ -282,7 +282,7 @@ export class Scenario {
       if (!result.outside.some((known) => known.host === entry.host && known.via === entry.via && known.path === entry.path && known.method === entry.method)) result.outside.push(entry);
     };
 
-    page.on('pageerror', (error) => result.pageErrors.push((error.stack ?? error.message).split('\n').slice(0, 4).join(' | ').slice(0, 600)));
+    page.on('pageerror', (error) => result.pageErrors.push((error.stack ?? error.message).split('\n').slice(0, 10).join(' | ').slice(0, 1500)));
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
       const text = message.text().slice(0, 600);
