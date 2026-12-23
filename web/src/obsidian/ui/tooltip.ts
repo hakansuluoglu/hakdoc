@@ -130,7 +130,9 @@ function tooltipDelay(el: HTMLElement): number {
   const raw = el.getAttribute('data-tooltip-delay');
   const delay = raw === null || raw === '' ? NaN : Number(raw);
   if (Number.isFinite(delay) && delay >= 0) return delay;
-  return Date.now() - lastHiddenAt < WARM_WINDOW ? 0 : DEFAULT_DELAY;
+  // A negative difference means the clock was set back; that is not "just now".
+  const sinceLast = Date.now() - lastHiddenAt;
+  return sinceLast >= 0 && sinceLast < WARM_WINDOW ? 0 : DEFAULT_DELAY;
 }
 
 function suppressed(el: HTMLElement): boolean {

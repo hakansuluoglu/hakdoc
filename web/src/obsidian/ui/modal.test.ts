@@ -36,7 +36,7 @@ describe('Modal', () => {
     expect(modal.closeButtonEl.getAttribute('aria-label')).toBeTruthy();
     expect(modal.shouldRestoreSelection).toBe(true);
     // The scope has its Escape handler from the start and no parent: hotkeys do not run behind a dialog.
-    expect(modal.scope.keys.some((k: O.KeymapEventHandler) => k.key === 'Escape')).toBe(true);
+    expect(modal.scope.keys.some((k) => k.key === 'Escape')).toBe(true);
     expect((modal.scope as unknown as { parent?: unknown }).parent).toBeUndefined();
   });
 

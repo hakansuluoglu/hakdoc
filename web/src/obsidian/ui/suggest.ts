@@ -128,7 +128,7 @@ export class Chooser<T> implements I.SuggestChooser<T> {
 
 export abstract class PopoverSuggest<T> implements O.PopoverSuggest<T>, I.PopoverSuggestInternal<T> {
   app: O.App;
-  scope: O.Scope;
+  scope: Scope;
   suggestEl: HTMLElement;
   suggestInnerEl: HTMLElement;
   suggestions: Chooser<T>;

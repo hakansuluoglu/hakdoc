@@ -22,7 +22,7 @@ interface FocusSnapshot {
  */
 export class Modal implements O.Modal, I.ModalInternal {
   app: O.App;
-  scope: O.Scope;
+  scope: Scope;
   containerEl: HTMLElement;
   bgEl: HTMLElement;
   modalEl: HTMLElement;
@@ -67,7 +67,7 @@ export class Modal implements O.Modal, I.ModalInternal {
       return false;
     });
     // Tab stays inside the dialog.
-    (this.scope as Scope).setTabFocusContainerEl(this.containerEl);
+    this.scope.setTabFocusContainerEl(this.containerEl);
 
     // A press on the backdrop closes. A drag that starts inside the dialog and ends outside (text
     // selection) produces a click on the container too, hence the check where the press began.

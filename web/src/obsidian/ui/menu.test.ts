@@ -94,7 +94,14 @@ describe('Menu structure', () => {
     expect(checked?.className).toBe('menu-item tappable mod-checked is-warning is-disabled');
     expect(checked?.querySelector('.menu-item-title')?.innerHTML).toBe('<strong>bar</strong>');
     expect(tree(checked as Element)).toBe(
-      ['div.menu-item.tappable.mod-checked.is-warning.is-disabled', '  div.menu-item-icon', '  div.menu-item-title', '  div.menu-item-icon.mod-checked', '    svg.svg-icon.lucide-check'].join('\n'),
+      [
+        'div.menu-item.tappable.mod-checked.is-warning.is-disabled',
+        '  div.menu-item-icon',
+        '  div.menu-item-title',
+        '    strong',
+        '  div.menu-item-icon.mod-checked',
+        '    svg.svg-icon.lucide-check',
+      ].join('\n'),
     );
     // A label is not a touch target.
     expect(label?.className).toBe('menu-item is-label');
