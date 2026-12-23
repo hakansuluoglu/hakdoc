@@ -494,8 +494,23 @@ export class AgentService {
           else if (event.type === 'change.applied' || event.type === 'change.rejected' || event.type === 'change.failed') open.delete(event.changeId);
         }
         for (const changeId of open) {
-          await this.changes.setStatus(changeId, 'failed', { error: 'server_restarted' });
-          this.store.emit(session, turnId, { type: 'change.failed', changeId, status: 'failed', error: 'server_restarted' });
+          // The change record is written before the event that reports it: when the record already
+          // has an outcome, the event was lost with the process and is supplied now.
+          const recorded = (await this.changes.get(changeId))?.change;
+          if (recorded?.status === 'applied') {
+            this.store.emit(session, turnId, {
+              type: 'change.applied',
+              changeId,
+              files: recorded.files.map((file) => ({ op: file.op, path: file.path, ...(file.fromPath === undefined ? {} : { fromPath: file.fromPath }) })),
+            });
+          } else if (recorded?.status === 'rejected') {
+            this.store.emit(session, turnId, { type: 'change.rejected', changeId, by: 'user', ...(recorded.note ? { note: recorded.note } : {}) });
+          } else if (recorded?.status === 'stale' || recorded?.status === 'failed') {
+            this.store.emit(session, turnId, { type: 'change.failed', changeId, status: recorded.status, error: recorded.error ?? 'server_restarted' });
+          } else {
+            await this.changes.setStatus(changeId, 'failed', { error: 'server_restarted' });
+            this.store.emit(session, turnId, { type: 'change.failed', changeId, status: 'failed', error: 'server_restarted' });
+          }
         }
         this.repairDanglingToolUse(session);
         await this.store.persistMessages(session);

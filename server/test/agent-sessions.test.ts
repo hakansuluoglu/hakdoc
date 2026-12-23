@@ -273,6 +273,36 @@ describe('restart recovery', () => {
     expect(await restarted.exists('Crash.md')).toBe(false);
   });
 
+  it('supplies the outcome of a change that was applied just before the crash, when its event was lost', async () => {
+    const t = await start();
+    await t.write('Plan.md', 'before\n');
+    const gate = deferred();
+    t.backend.script(
+      { tools: [{ id: 'toolu_w', name: 'edit_note', input: { path: 'Plan.md', edits: [{ old_text: 'before', new_text: 'after' }] } }] },
+      { text: 'never finishes', hold: gate.promise },
+    );
+    const sessionId = await t.session({ writeMode: 'auto' });
+    const { turnId } = await t.turn(sessionId, 'edit it');
+    const seen = await t.events(sessionId, { until: (event) => event.type === 'tool.finished' });
+    const changeId = (seen.find((event) => event.type === 'change.proposed') as { change: { id: string } }).change.id;
+    const copy = await crashCopy(t);
+    // The file was written and the change record says so, but the power went before the log line did.
+    const log = path.join(copy, 'agent', 'sessions', `${sessionId}.events.jsonl`);
+    const kept = (await jsonLines<AgentEvent>(log)).filter((event) => event.type !== 'change.applied' && event.type !== 'tool.finished');
+    await fs.writeFile(log, kept.map((event) => JSON.stringify(event) + '\n').join(''));
+    expect(JSON.parse(await fs.readFile(path.join(copy, 'agent', 'changes', `${changeId}.json`), 'utf8')).change.status).toBe('applied');
+
+    const restarted = await start({ dataDir: copy, server: { vaultDir: t.vaultDir } });
+    const events = await restarted.events(sessionId, { until: (event) => event.type === 'turn.finished' });
+    expect(events.find((event) => event.type === 'change.applied')).toMatchObject({ changeId, files: [{ op: 'modify', path: 'Plan.md' }] });
+    expect(events.some((event) => event.type === 'change.failed')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ turnId, reason: 'error', detail: 'server_restarted', changeIds: [changeId], undoable: true });
+    // The write is still the user's to undo.
+    expect(await (await restarted.agent('POST', `/turns/${turnId}/undo`, {})).json()).toEqual({ restored: ['Plan.md'], conflicts: [] });
+    expect(await t.read('Plan.md')).toBe('before\n');
+    gate.resolve();
+  });
+
   it('never reuses sequence numbers that were handed out for deltas before a crash', async () => {
     const t = await start();
     const gate = deferred();

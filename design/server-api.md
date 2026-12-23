@@ -153,6 +153,10 @@ Additional error codes:
 | `POST /changes/:id/undo` | `{ force? }` | `{ restored, conflicts }`; reverts one applied change while its files are still as the change left them |
 | `POST /turns/:turnId/undo` | `{ force? }` | `{ restored: string[], conflicts: Array<{ path, reason: 'modified_since' \| 'missing' \| 'exists' }> }`; only the latest turn that changed files |
 
+Mentioned notes of at most 20 000 bytes (60 000 in total) and the selection text (first 20 000
+characters) travel in the user message, each as one JSON object inside a `<note>` or `<selection>`
+block, so note text cannot pass for something the app or the user wrote.
+
 `selection.path` and `mentions` must be visible to the agent (not in a dot-folder, not in
 `excludedFolders`) or the request is `EINVAL`; an `activeFile` that is not is dropped silently.
 `localTime` (ISO 8601 with the client's UTC offset) is the agent's clock for the turn: it decides
@@ -237,4 +241,5 @@ and the bytes each write replaced). After a restart a turn that was running is c
 | `ANTHROPIC_BASE_URL` | the Claude API | where the agent reaches the API, for an owner who routes it through a gateway |
 | `HAKDOC_AGENT_MODEL` | unset | overrides `model` from the agent settings |
 | `HAKDOC_AGENT_ENABLED` | on | `0` turns the agent off, whatever the settings say |
+| `HAKDOC_AGENT_SETUP_FILE` / `HAKDOC_AGENT_SETUP_APPLY` | `~/hakdoc/.env` / `docker compose up -d` | the file and the command that `GET /api/agent/status` names in its setup steps while no key is configured (for a deployment laid out differently) |
 | `HAKDOC_ALLOWED_HOSTS` | empty | extra host names the API answers to (loopback, IP addresses, single-label names and `*.ts.net` are always allowed; anything else is refused to stop DNS rebinding) |
