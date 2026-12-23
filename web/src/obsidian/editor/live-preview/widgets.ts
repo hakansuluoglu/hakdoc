@@ -149,13 +149,22 @@ export class CheckboxWidget extends WidgetType {
     // Keep the caret where it is; only the status character changes.
     label.addEventListener('mousedown', (evt) => evt.preventDefault());
     input.addEventListener('click', (evt) => {
-      evt.preventDefault();
-      const pos = view.posAtDOM(label);
-      const line = view.state.doc.lineAt(pos);
-      const m = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)\]/.exec(line.text);
-      if (!m) return;
-      const at = line.from + m[1]!.length;
-      view.dispatch({ changes: { from: at, to: at + 1, insert: m[2] == ' ' ? 'x' : ' ' }, userEvent: 'input.task' });
+      // A plugin may take the click over: Tasks listens on the editor element, rewrites the line
+      // itself (done date, next recurrence) and calls `preventDefault`. Its listener runs after
+      // this one, so the host decides only once the event has passed every listener.
+      window.setTimeout(() => {
+        if (evt.defaultPrevented || !label.isConnected) return;
+        const pos = view.posAtDOM(label);
+        const line = view.state.doc.lineAt(pos);
+        const m = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)\]/.exec(line.text);
+        if (!m) {
+          // Not a task line after all: the box keeps showing what the text says.
+          input.checked = this.status != ' ';
+          return;
+        }
+        const at = line.from + m[1]!.length;
+        view.dispatch({ changes: { from: at, to: at + 1, insert: m[2] == ' ' ? 'x' : ' ' }, userEvent: 'input.task' });
+      }, 0);
     });
     return label;
   }
