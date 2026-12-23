@@ -121,6 +121,7 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
     // Vault files are data, never pages: stop the browser from running them as documents.
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'");
+    let described = stat;
     if (!req.headers.range && stat.size <= WHOLE_READ_MAX_BYTES) {
       // Stat-then-stream can pair the size of one version with the bytes of the next when a write
       // (an atomic replace) lands in between: the reader then got the first bytes of the new file,
@@ -135,34 +136,39 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
         throw missing;
       }
       let current;
-      let data: Buffer;
+      let data: Buffer | null = null;
       try {
         current = toStat(await handle.stat());
-        data = await handle.readFile();
+        // Replaced by a larger file since the stat above: streamed below like any large file, not
+        // read whole into memory (readFile reads as much as this stat reports).
+        if (current.size <= WHOLE_READ_MAX_BYTES) data = await handle.readFile();
       } finally {
         await handle.close();
       }
-      res.setHeader('X-Hakdoc-Mtime', String(current.mtime));
-      res.setHeader('X-Hakdoc-Ctime', String(current.ctime));
-      res.setHeader('X-Hakdoc-Size', String(data.length));
-      res.setHeader('ETag', `W/"${data.length.toString(16)}-${current.mtime.toString(16)}"`);
-      res.setHeader('Last-Modified', new Date(current.mtime).toUTCString());
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.type(path.extname(absolute) || 'application/octet-stream');
-      // The validator is exact (size and time of the bytes just read), so a match needs no body.
-      const etag = res.getHeader('ETag');
-      const known = String(req.headers['if-none-match'] ?? '').split(',').map((value) => value.trim());
-      if (known.includes(String(etag)) || known.includes('*')) {
-        res.status(304).end();
+      if (data !== null) {
+        res.setHeader('X-Hakdoc-Mtime', String(current.mtime));
+        res.setHeader('X-Hakdoc-Ctime', String(current.ctime));
+        res.setHeader('X-Hakdoc-Size', String(data.length));
+        res.setHeader('ETag', `W/"${data.length.toString(16)}-${current.mtime.toString(16)}"`);
+        res.setHeader('Last-Modified', new Date(current.mtime).toUTCString());
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.type(path.extname(absolute) || 'application/octet-stream');
+        // The validator is exact (size and time of the bytes just read), so a match needs no body.
+        const etag = res.getHeader('ETag');
+        const known = String(req.headers['if-none-match'] ?? '').split(',').map((value) => value.trim());
+        if (known.includes(String(etag)) || known.includes('*')) {
+          res.status(304).end();
+          return;
+        }
+        res.setHeader('Content-Length', String(data.length));
+        res.end(data);
         return;
       }
-      res.setHeader('Content-Length', String(data.length));
-      res.end(data);
-      return;
+      described = current;
     }
-    res.setHeader('X-Hakdoc-Mtime', String(stat.mtime));
-    res.setHeader('X-Hakdoc-Ctime', String(stat.ctime));
-    res.setHeader('X-Hakdoc-Size', String(stat.size));
+    res.setHeader('X-Hakdoc-Mtime', String(described.mtime));
+    res.setHeader('X-Hakdoc-Ctime', String(described.ctime));
+    res.setHeader('X-Hakdoc-Size', String(described.size));
     await new Promise<void>((resolve, reject) => {
       res.sendFile(absolute, { dotfiles: 'allow' }, (error) => (error ? reject(error) : resolve()));
     });

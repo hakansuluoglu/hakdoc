@@ -3,7 +3,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { startTestServer, type TestServer } from './helpers.ts';
 
@@ -79,6 +79,26 @@ describe('files', () => {
     await t.call('PUT', '/api/fs/file?path=bin/blob.bin', bytes);
     const back = new Uint8Array(await (await t.call('GET', '/api/fs/file?path=bin/blob.bin')).arrayBuffer());
     expect([...back]).toEqual([...bytes]);
+  });
+
+  it('streams a file that grew past the whole-read limit after it was first looked at', async () => {
+    const big = Buffer.alloc(17 * 1024 * 1024, 0x61);
+    await fs.writeFile(path.join(t.vaultDir, 'grown.bin'), big);
+    // The race: the path stat saw a small version, then the file was replaced by this large one.
+    const stat = vi.spyOn(t.hakdoc.vault, 'stat').mockResolvedValueOnce({ type: 'file', ctime: 1, mtime: 1, size: 3 });
+    const probe = await fs.open(path.join(t.vaultDir, 'grown.bin'), 'r');
+    const readFile = vi.spyOn(Object.getPrototypeOf(probe) as fs.FileHandle, 'readFile');
+    await probe.close();
+    try {
+      const res = await t.call('GET', '/api/fs/file?path=grown.bin');
+      expect(res.status).toBe(200);
+      expect((await res.arrayBuffer()).byteLength).toBe(big.length);
+      expect(res.headers.get('x-hakdoc-size')).toBe(String(big.length));
+      expect(readFile).not.toHaveBeenCalled();
+    } finally {
+      stat.mockRestore();
+      readFile.mockRestore();
+    }
   });
 
   it('honours the requested mtime', async () => {
