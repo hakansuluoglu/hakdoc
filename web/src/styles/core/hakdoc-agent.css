@@ -1,0 +1,1461 @@
+/*
+ * The agent pane, its settings sections and its dialogs. Built from the theme's custom properties
+ * only. `--hd-touch` (0 with a mouse, 1 on touch) grows every hit target to at least 44px.
+ */
+
+.hakdoc-agent,
+.hakdoc-agent-settings,
+.hakdoc-agent-quick,
+.hakdoc-agent-prompt {
+  /* Smallest height of anything that can be pressed. */
+  --hakdoc-agent-hit: var(--input-height);
+  --hakdoc-agent-gap: var(--size-4-2);
+  --hakdoc-agent-pad: var(--size-4-3);
+  --hakdoc-agent-add: rgba(var(--color-green-rgb), 0.16);
+  --hakdoc-agent-del: rgba(var(--color-red-rgb), 0.16);
+}
+
+.hakdoc-agent-hidden {
+  display: none !important;
+}
+
+/* Read by assistive technology, not shown. */
+.hakdoc-agent-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Frame
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-leaf-content[data-type='hakdoc-agent'] .view-content.hakdoc-agent-view {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.hakdoc-agent {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+  container-type: inline-size;
+}
+
+/*
+ * On a phone the floating header and the navigation pill lie over the view. The list scrolls under
+ * the pill; the message box, when there is one, stays above it.
+ */
+.is-phone .hakdoc-agent {
+  padding-top: var(--view-top-spacing);
+}
+
+.is-phone .hakdoc-agent:not(.has-composer) .hakdoc-agent-body {
+  padding-bottom: var(--view-bottom-spacing);
+}
+
+.is-phone .hakdoc-agent.has-composer .hakdoc-agent-composer {
+  padding-bottom: var(--view-bottom-spacing);
+}
+
+.hakdoc-agent-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-4-1) var(--size-4-2);
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-semibold);
+  font-size: var(--font-ui-medium);
+  padding: 0 var(--size-4-1);
+}
+
+.hakdoc-agent-icon-button {
+  flex: 0 0 auto;
+  min-width: var(--hakdoc-agent-hit);
+  min-height: var(--hakdoc-agent-hit);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.hakdoc-agent-icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hakdoc-agent-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: var(--hakdoc-agent-pad);
+  outline: none;
+}
+
+.hakdoc-agent-body > * {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.hakdoc-agent-muted {
+  color: var(--text-muted);
+  margin: 0 0 var(--size-4-2);
+  line-height: var(--line-height-normal);
+}
+
+.hakdoc-agent-faint {
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  margin: var(--size-4-1) 0;
+  line-height: var(--line-height-tight);
+}
+
+.hakdoc-agent-privacy {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  margin: var(--size-4-3) 0 0;
+  padding-inline-start: var(--size-4-3);
+  border-inline-start: 2px solid var(--background-modifier-border-hover);
+}
+
+.hakdoc-agent-loading {
+  color: var(--text-muted);
+  text-align: center;
+  padding: var(--size-4-8) 0;
+}
+
+.hakdoc-agent-inline-error {
+  color: var(--text-error);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin: var(--size-4-2) 0;
+}
+
+.hakdoc-agent-callout {
+  background: var(--background-secondary);
+  border-radius: var(--radius-m);
+  padding: var(--size-4-3);
+  color: var(--text-muted);
+  margin: var(--size-4-2) 0;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Buttons, badges, links
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-4-1);
+  min-height: var(--hakdoc-agent-hit);
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+  height: auto;
+}
+
+.hakdoc-agent-button-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-button-icon .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.hakdoc-agent-button.is-done {
+  color: var(--text-success);
+}
+
+.hakdoc-agent-button.mod-quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.hakdoc-agent-link {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  height: auto;
+  min-height: var(--hakdoc-agent-hit);
+  color: var(--text-accent);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: var(--cursor-link);
+}
+
+.hakdoc-agent-link:disabled {
+  color: var(--text-muted);
+  cursor: default;
+  opacity: 1;
+}
+
+.hakdoc-agent-link:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.hakdoc-agent-badge {
+  flex: 0 0 auto;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  line-height: 1;
+  padding: var(--size-2-2) var(--size-4-2);
+  border-radius: var(--radius-l);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hakdoc-agent-badge.mod-pending,
+.hakdoc-agent-badge.mod-running {
+  background: hsla(var(--interactive-accent-hsl), 0.18);
+  color: var(--text-accent);
+}
+
+.hakdoc-agent-badge.mod-applied,
+.hakdoc-agent-badge.mod-own {
+  background: rgba(var(--color-green-rgb), 0.18);
+  color: var(--text-success);
+}
+
+.hakdoc-agent-badge.mod-stale,
+.hakdoc-agent-badge.mod-failed {
+  background: rgba(var(--color-red-rgb), 0.16);
+  color: var(--text-error);
+}
+
+.hakdoc-agent-spinner {
+  flex: 0 0 auto;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  border-radius: 50%;
+  border: 2px solid var(--background-modifier-border-hover);
+  border-top-color: var(--interactive-accent);
+  animation: hakdoc-agent-spin 0.9s linear infinite;
+}
+
+@keyframes hakdoc-agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hakdoc-agent-spinner {
+    animation-duration: 4s;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Disclosures and code
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-details {
+  margin: var(--size-4-2) 0;
+}
+
+.hakdoc-agent-details-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  min-height: var(--hakdoc-agent-hit);
+  cursor: var(--cursor);
+  list-style: none;
+  color: var(--text-accent);
+  font-weight: var(--font-medium);
+  border-radius: var(--radius-s);
+}
+
+.hakdoc-agent-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.hakdoc-agent-details-chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  transition: transform var(--anim-duration-fast) ease;
+}
+
+.hakdoc-agent-details-chevron .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.mod-rtl .hakdoc-agent-details-chevron {
+  transform: scaleX(-1);
+}
+
+.hakdoc-agent-details[open] > .hakdoc-agent-details-summary .hakdoc-agent-details-chevron {
+  transform: rotate(90deg);
+}
+
+.hakdoc-agent-details-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hakdoc-agent-details-body {
+  padding: var(--size-4-1) 0 var(--size-4-2);
+}
+
+.hakdoc-agent-code-block {
+  position: relative;
+  margin: var(--size-4-2) 0;
+}
+
+/* The copy button sits in the block's corner; the text keeps clear of it. */
+.hakdoc-agent-code-block > .hakdoc-agent-copy {
+  position: absolute;
+  top: var(--size-2-1);
+  inset-inline-end: var(--size-2-1);
+  background: var(--code-background);
+  border-radius: var(--radius-s);
+}
+
+.hakdoc-agent-code-block > .hakdoc-agent-code {
+  padding-inline-end: calc(var(--hakdoc-agent-hit) + var(--size-4-2));
+  min-height: calc(var(--hakdoc-agent-hit) + var(--size-2-1) * 2);
+}
+
+.hakdoc-agent-copy.is-done {
+  color: var(--text-success);
+}
+
+.hakdoc-agent-code {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  background: var(--code-background);
+  border-radius: var(--radius-m);
+  font-family: var(--font-monospace);
+  font-size: var(--code-size);
+  line-height: var(--line-height-tight);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hakdoc-agent-code code {
+  font: inherit;
+  background: transparent;
+  padding: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Set-up screen (no model configured)
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-setup-intro {
+  text-align: center;
+  padding: var(--size-4-4) 0 var(--size-4-2);
+}
+
+.hakdoc-agent-setup-mark,
+.hakdoc-agent-message-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-4-12);
+  height: var(--size-4-12);
+  border-radius: 50%;
+  background: hsla(var(--interactive-accent-hsl), 0.14);
+  color: var(--text-accent);
+  margin-bottom: var(--size-4-3);
+}
+
+.hakdoc-agent-setup-mark .svg-icon,
+.hakdoc-agent-message-icon .svg-icon {
+  width: var(--icon-l);
+  height: var(--icon-l);
+}
+
+.hakdoc-agent-setup-title,
+.hakdoc-agent-message-title {
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+  line-height: var(--line-height-tight);
+  margin: 0 0 var(--size-4-2);
+  text-wrap: balance;
+}
+
+.hakdoc-agent-setup-lead {
+  color: var(--text-muted);
+  line-height: var(--line-height-normal);
+  margin: 0 auto;
+  max-width: 34rem;
+  text-wrap: pretty;
+}
+
+.hakdoc-agent-routes {
+  list-style: none;
+  margin: var(--size-4-4) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+}
+
+.hakdoc-agent-route {
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background: var(--background-primary);
+  padding: var(--size-4-3) var(--size-4-4);
+}
+
+.hakdoc-agent-route[data-route='own'] {
+  border-color: hsla(var(--interactive-accent-hsl), 0.5);
+  background: hsla(var(--interactive-accent-hsl), 0.05);
+}
+
+.hakdoc-agent-route-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.hakdoc-agent-route-icon {
+  display: inline-flex;
+  color: var(--text-accent);
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-route-title {
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.hakdoc-agent-route-body {
+  color: var(--text-muted);
+  line-height: var(--line-height-normal);
+  margin: var(--size-4-2) 0;
+  text-wrap: pretty;
+}
+
+.hakdoc-agent-route-recent:empty {
+  display: none;
+}
+
+.hakdoc-agent-steps {
+  margin: 0;
+  padding-inline-start: var(--size-4-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+
+.hakdoc-agent-steps p {
+  margin: 0 0 var(--size-4-1);
+}
+
+.hakdoc-agent-setup-option {
+  margin: var(--size-4-2) 0 var(--size-4-3);
+  padding-inline-start: var(--size-4-3);
+  border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.hakdoc-agent-setup-option-title {
+  margin: 0;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+
+.hakdoc-agent-setup-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-3);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Connect your agents
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-connect-heading,
+.hakdoc-agent-settings-subheading {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  margin: 0 0 var(--size-4-2);
+}
+
+.hakdoc-agent-connect-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+  margin: var(--size-4-2) 0 var(--size-4-3);
+}
+
+.hakdoc-agent-connect-label {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+  margin-bottom: var(--size-2-2);
+}
+
+.hakdoc-agent-connect-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.hakdoc-agent-connect-code {
+  flex: 1 1 8rem;
+  min-width: 0;
+  padding: var(--size-4-1) var(--size-4-2);
+  background: var(--code-background);
+  border-radius: var(--radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--code-size);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.hakdoc-agent-connect-desc {
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  margin-top: var(--size-2-3);
+  line-height: var(--line-height-tight);
+}
+
+.hakdoc-agent-connect-rotate {
+  margin-top: var(--size-4-2);
+}
+
+.hakdoc-agent-connect-access {
+  color: var(--text-normal);
+  line-height: var(--line-height-normal);
+}
+
+.hakdoc-agent-connect-client {
+  border-top: var(--border-width) solid var(--background-modifier-border);
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Messages for a whole screen (unreachable, switched off, welcome)
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-message,
+.hakdoc-agent-welcome {
+  text-align: center;
+  padding: var(--size-4-6) 0;
+}
+
+.hakdoc-agent-message-actions,
+.hakdoc-agent-tries {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-3);
+}
+
+.hakdoc-agent-welcome .hakdoc-agent-privacy {
+  text-align: start;
+  max-width: 30rem;
+  margin-inline: auto;
+  margin-top: var(--size-4-6);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Banners
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-banners {
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--hakdoc-agent-pad);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  background: var(--background-secondary);
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+  color: var(--text-muted);
+}
+
+.hakdoc-agent-banner-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-banner-icon .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.hakdoc-agent-banner-text {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.hakdoc-agent-banner.mod-pending {
+  background: hsla(var(--interactive-accent-hsl), 0.14);
+  color: var(--text-normal);
+}
+
+.hakdoc-agent-banner.mod-offline {
+  background: rgba(var(--color-orange-rgb), 0.16);
+  color: var(--text-normal);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Session list
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-list-group + .hakdoc-agent-list-group {
+  margin-top: var(--size-4-5);
+}
+
+.hakdoc-agent-list-heading {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--size-4-1);
+  padding: 0 var(--size-4-2);
+}
+
+.hakdoc-agent-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hakdoc-agent-list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  border-radius: var(--nav-item-radius);
+}
+
+.hakdoc-agent-list-item.is-active {
+  background: var(--nav-item-background-selected);
+}
+
+.hakdoc-agent-list-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-height: calc(var(--hakdoc-agent-hit) + var(--size-4-2));
+  height: auto;
+  padding: var(--size-4-1) var(--size-4-2);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: var(--nav-item-radius);
+  text-align: start;
+  color: var(--text-normal);
+  justify-content: flex-start;
+}
+
+.hakdoc-agent-list-row:hover {
+  background: var(--nav-item-background-hover);
+}
+
+.hakdoc-agent-list-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.hakdoc-agent-list-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: var(--size-2-1);
+}
+
+.hakdoc-agent-list-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hakdoc-agent-list-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+.hakdoc-agent-list-delete {
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Transcript
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding-bottom: var(--size-4-2);
+}
+
+.hakdoc-agent-turn-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--size-4-3);
+}
+
+.hakdoc-agent-turn-head:first-child {
+  margin-top: 0;
+}
+
+.hakdoc-agent-turn-head.mod-external {
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+}
+
+.hakdoc-agent-turn-icon {
+  display: inline-flex;
+}
+
+.hakdoc-agent-turn-icon .svg-icon,
+.hakdoc-agent-step-icon .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.hakdoc-agent-turn-time,
+.hakdoc-agent-end-tokens {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+}
+
+.hakdoc-agent-user {
+  max-width: 88%;
+  background: var(--background-secondary);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.hakdoc-agent-user-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-normal);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hakdoc-agent-text {
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  font-size: var(--font-ui-medium);
+}
+
+.hakdoc-agent-text > :first-child {
+  margin-top: 0;
+}
+
+.hakdoc-agent-text > :last-child {
+  margin-bottom: 0;
+}
+
+.hakdoc-agent-text pre,
+.hakdoc-agent-text table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.hakdoc-agent-chip-line {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-height: var(--hakdoc-agent-hit);
+  padding: 0 var(--size-4-2);
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  list-style: none;
+}
+
+.hakdoc-agent-chip-line::-webkit-details-marker {
+  display: none;
+}
+
+summary.hakdoc-agent-chip-line {
+  cursor: var(--cursor);
+}
+
+summary.hakdoc-agent-chip-line:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hakdoc-agent-step-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-step-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+details[open] > .hakdoc-agent-chip-line .hakdoc-agent-step-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.hakdoc-agent-tool.mod-error .hakdoc-agent-chip-line,
+.hakdoc-agent-tool.mod-error.hakdoc-agent-chip-line {
+  color: var(--text-error);
+}
+
+.hakdoc-agent-tool.mod-not-run .hakdoc-agent-step-label {
+  text-decoration: line-through;
+}
+
+.hakdoc-agent-tool-body,
+.hakdoc-agent-thinking-text {
+  margin: var(--size-2-2) 0 var(--size-4-2) var(--size-4-2);
+  padding-inline-start: var(--size-4-3);
+  border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.hakdoc-agent-thinking-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hakdoc-agent-turn-status {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  min-height: var(--size-4-6);
+  padding: 0 var(--size-4-2);
+}
+
+.hakdoc-agent-end-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  padding: var(--size-4-1) var(--size-4-2);
+}
+
+.hakdoc-agent-end-note.mod-error,
+.hakdoc-agent-end-note.mod-refusal {
+  color: var(--text-error);
+}
+
+.hakdoc-agent-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: 0 var(--size-4-1);
+}
+
+.hakdoc-agent-end-tokens {
+  margin-inline-start: auto;
+}
+
+.hakdoc-agent-change-feedback {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+}
+
+.hakdoc-agent-change-feedback:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Change cards and diffs
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-change {
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background: var(--background-primary);
+  padding: var(--size-4-2) var(--size-4-3);
+  margin: var(--size-4-1) 0;
+}
+
+.hakdoc-agent-change.mod-pending {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 1px hsla(var(--interactive-accent-hsl), 0.35);
+}
+
+.hakdoc-agent-change-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.hakdoc-agent-change-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.hakdoc-agent-change-icon .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.hakdoc-agent-change-summary {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-tight);
+}
+
+.hakdoc-agent-change-file-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.hakdoc-agent-change-path {
+  font-size: var(--font-ui-small);
+}
+
+.hakdoc-agent-change-counts {
+  display: inline-flex;
+  gap: var(--size-4-1);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
+.hakdoc-agent-change-counts .mod-add {
+  color: var(--text-success);
+}
+
+.hakdoc-agent-change-counts .mod-del {
+  color: var(--text-error);
+}
+
+.hakdoc-agent-change-moved,
+.hakdoc-agent-change-reason {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+.hakdoc-agent-change.mod-stale .hakdoc-agent-change-reason,
+.hakdoc-agent-change.mod-failed .hakdoc-agent-change-reason {
+  color: var(--text-error);
+}
+
+.hakdoc-agent-change-diff {
+  margin: 0;
+}
+
+.hakdoc-agent-change-diff > .hakdoc-agent-details-summary {
+  color: var(--text-muted);
+  font-weight: var(--font-normal);
+  font-size: var(--font-ui-small);
+}
+
+.hakdoc-agent-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+.hakdoc-agent-diff {
+  font-family: var(--font-monospace);
+  font-size: var(--code-size);
+  line-height: 1.45;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  overflow: auto;
+  max-height: 24rem;
+  background: var(--background-primary);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hakdoc-agent-diff-line {
+  display: flex;
+  align-items: baseline;
+  min-height: 1.45em;
+}
+
+.hakdoc-agent-diff-mark {
+  flex: 0 0 1.6em;
+  text-align: center;
+  color: var(--text-faint);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hakdoc-agent-diff-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-inline-end: var(--size-4-2);
+}
+
+.hakdoc-agent-diff-line.mod-add {
+  background: var(--hakdoc-agent-add);
+}
+
+.hakdoc-agent-diff-line.mod-add .hakdoc-agent-diff-mark {
+  color: var(--text-success);
+}
+
+.hakdoc-agent-diff-line.mod-del {
+  background: var(--hakdoc-agent-del);
+}
+
+.hakdoc-agent-diff-line.mod-del .hakdoc-agent-diff-mark {
+  color: var(--text-error);
+}
+
+.hakdoc-agent-diff-line.mod-hunk {
+  background: var(--background-secondary);
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Composer
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-composer {
+  flex: 0 0 auto;
+  padding: var(--size-4-2) var(--hakdoc-agent-pad) var(--size-4-2);
+  border-top: var(--border-width) solid var(--background-modifier-border);
+  max-width: 46rem;
+  width: 100%;
+  box-sizing: border-box;
+  margin-inline: auto;
+}
+
+.hakdoc-agent-composer-error {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  margin-bottom: var(--size-4-2);
+  line-height: var(--line-height-tight);
+}
+
+.hakdoc-agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+  margin-bottom: var(--size-4-2);
+}
+
+.hakdoc-agent-chips.mod-sent {
+  margin: var(--size-4-2) 0 0;
+}
+
+.hakdoc-agent-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: var(--pill-border-width) solid var(--pill-border-color);
+  border-radius: var(--radius-l);
+  background: var(--background-primary);
+  overflow: hidden;
+}
+
+.hakdoc-agent-chip-main,
+.hakdoc-agent-chip-remove,
+.hakdoc-agent-chip-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  min-height: calc(24px + 20px * var(--hd-touch));
+  height: auto;
+  padding: 0 var(--size-4-2);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  min-width: 0;
+}
+
+.hakdoc-agent-chip-main.mod-sent {
+  border: var(--pill-border-width) solid var(--pill-border-color);
+  border-radius: var(--radius-l);
+  max-width: 100%;
+}
+
+.hakdoc-agent-chip-main:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.hakdoc-agent-chip-main:not(:disabled):hover,
+.hakdoc-agent-chip-remove:hover,
+.hakdoc-agent-chip-restore:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hakdoc-agent-chip-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.hakdoc-agent-chip-icon .svg-icon,
+.hakdoc-agent-chip-remove .svg-icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.hakdoc-agent-chip-label {
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hakdoc-agent-chip-remove {
+  min-width: calc(24px + 20px * var(--hd-touch));
+  justify-content: center;
+  padding: 0;
+  border-inline-start: var(--pill-border-width) solid var(--pill-border-color);
+}
+
+.hakdoc-agent-chip-restore {
+  border: var(--pill-border-width) dashed var(--pill-border-color);
+  border-radius: var(--radius-l);
+}
+
+.hakdoc-agent-composer-box {
+  border-radius: var(--radius-l);
+  background: var(--background-modifier-form-field);
+  box-shadow: var(--input-shadow);
+  padding: var(--size-4-1) var(--size-4-1) var(--size-4-1) var(--size-4-1);
+}
+
+.hakdoc-agent-composer-box:focus-within {
+  box-shadow: 0 0 0 var(--input-border-width-focus) var(--background-modifier-border-focus);
+}
+
+textarea.hakdoc-agent-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--hakdoc-agent-hit);
+  max-height: min(40vh, 16rem);
+  resize: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: var(--size-4-2);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-medium);
+  line-height: var(--line-height-normal);
+  color: var(--text-normal);
+  outline: none;
+}
+
+textarea.hakdoc-agent-input:focus,
+textarea.hakdoc-agent-input:hover,
+textarea.hakdoc-agent-input:active {
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+
+/* iOS zooms into inputs with text under 16px. */
+.is-phone textarea.hakdoc-agent-input,
+.is-phone .hakdoc-agent-prompt-input {
+  font-size: max(16px, var(--font-ui-medium));
+}
+
+.hakdoc-agent-composer-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+}
+
+.hakdoc-agent-composer-spacer {
+  flex: 1 1 0;
+}
+
+.hakdoc-agent-mode {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-l);
+  background: var(--background-modifier-hover);
+  gap: 2px;
+}
+
+.hakdoc-agent-mode-option {
+  min-height: calc(var(--hakdoc-agent-hit) - 4px);
+  height: auto;
+  padding: 0 var(--size-4-3);
+  border: 0;
+  border-radius: calc(var(--radius-l) - 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.hakdoc-agent-mode-option.is-active {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: var(--shadow-edges);
+  font-weight: var(--font-medium);
+}
+
+.hakdoc-agent-mode.mod-auto .hakdoc-agent-mode-option.is-active {
+  color: var(--text-warning);
+}
+
+.hakdoc-agent-mode-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hakdoc-agent-mode-desc {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+  margin-top: var(--size-4-1);
+  padding: 0 var(--size-4-1);
+}
+
+.hakdoc-agent-mode-desc.mod-auto {
+  color: var(--text-warning);
+}
+
+select.hakdoc-agent-provider {
+  max-width: 14rem;
+  min-height: calc(var(--hakdoc-agent-hit) - 4px);
+  font-size: var(--font-ui-small);
+}
+
+button.hakdoc-agent-send {
+  flex: 0 0 auto;
+  width: var(--hakdoc-agent-hit);
+  min-width: var(--hakdoc-agent-hit);
+  height: var(--hakdoc-agent-hit);
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.hakdoc-agent-send.mod-stop {
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+}
+
+button.hakdoc-agent-send .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Settings tab
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-settings-section {
+  margin-top: var(--size-4-8);
+  padding-top: var(--size-4-4);
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.hakdoc-agent-settings-privacy {
+  margin: var(--size-4-4) 0;
+}
+
+.hakdoc-agent-settings-privacy .hakdoc-agent-privacy {
+  margin-top: var(--size-4-2);
+}
+
+.hakdoc-agent-setting-value {
+  color: var(--text-muted);
+}
+
+.hakdoc-agent-setting-wide {
+  flex-wrap: wrap;
+}
+
+.hakdoc-agent-setting-wide .setting-item-control {
+  flex: 1 1 100%;
+}
+
+.hakdoc-agent-setting-wide textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+input.hakdoc-agent-setting-number {
+  width: 9rem;
+  text-align: end;
+}
+
+.hakdoc-agent-external-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.hakdoc-agent-external-head .hakdoc-agent-connect-heading {
+  margin: 0;
+}
+
+.hakdoc-agent-external-list {
+  list-style: none;
+  margin: var(--size-4-2) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+}
+
+.hakdoc-agent-external-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Dialogs
+ * --------------------------------------------------------------------------------------------- */
+
+.hakdoc-agent-prompt-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+textarea.hakdoc-agent-prompt-input {
+  resize: vertical;
+  min-height: 5rem;
+}
+
+.hakdoc-agent-quick-label {
+  display: block;
+  font-weight: var(--font-medium);
+  margin-bottom: var(--size-4-2);
+}
+
+.hakdoc-agent-quick-heading {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+  margin: var(--size-4-3) 0 var(--size-4-2);
+}
+
+.hakdoc-agent-quick-live {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-normal);
+  min-height: 4rem;
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  margin: var(--size-4-2) 0;
+}
+
+.hakdoc-agent-quick .modal-button-container {
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Narrow panes: the sidebar at its smallest, and phones
+ * --------------------------------------------------------------------------------------------- */
+
+@container (max-width: 22rem) {
+  .hakdoc-agent-route {
+    padding: var(--size-4-3);
+  }
+
+  .hakdoc-agent-user {
+    max-width: 100%;
+  }
+
+  .hakdoc-agent-change-actions .hakdoc-agent-button {
+    flex: 1 1 auto;
+  }
+}
