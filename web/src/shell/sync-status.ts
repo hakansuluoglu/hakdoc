@@ -156,7 +156,7 @@ export class SyncStatus {
 
   private anyDirty(): boolean {
     const workspace = this.app.workspace;
-    if (!workspace || !anyPhase(workspace).rootSplit) return false;
+    if (!workspace || !anyPhase(workspace).rootSplit || typeof workspace.iterateAllLeaves !== 'function') return false;
     let dirty = false;
     workspace.iterateAllLeaves((leaf) => {
       if ((leaf.view as unknown as DirtyView | undefined)?.dirty === true) dirty = true;
@@ -253,7 +253,7 @@ export function mountSyncIndicators(app: AppInternal, status: SyncStatus, open: 
   const buttons = new Map<object, { el: HTMLElement }>();
   const attach = (): void => {
     const workspace = app.workspace;
-    if (!workspace || !anyPhase(workspace).rootSplit) return;
+    if (!workspace || !anyPhase(workspace).rootSplit || typeof workspace.iterateRootLeaves !== 'function') return;
     const live = new Set<object>();
     workspace.iterateRootLeaves((leaf) => {
       const view = leaf.view as unknown as (DirtyView & object) | undefined;
