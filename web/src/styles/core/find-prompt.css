@@ -1,0 +1,154 @@
+/*
+ * Quick switcher and command palette (the prompt, design/compat/dom-and-css.md §7.2).
+ *
+ * Phone: a prompt is a sheet that stands on the bottom edge, on the keyboard while that is up, and
+ * reaches up to just below the status bar. Its box is laid out from the top, so the field is in its
+ * final place on the first frame (before the keyboard has reported its height) and stays there
+ * however many results there are; only the hidden bottom edge follows the keyboard. This replaces
+ * the top-hung prompt of mobile.css for every prompt, plugin prompts included, so they all feel the
+ * same.
+ */
+.is-phone .modal-container:has(> .prompt) {
+  align-items: stretch;
+  padding: calc(var(--safe-area-inset-top) + var(--size-4-3)) 0 var(--keyboard-height);
+}
+
+.is-phone .prompt {
+  --prompt-top: 0px;
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  padding-block-start: 0;
+  border-width: 0;
+  border-radius: var(--modal-radius) var(--modal-radius) 0 0;
+  animation: hd-sheet-in var(--anim-duration-moderate) var(--anim-motion-smooth);
+
+  /* The list always fills the sheet, also while it shows "no results". */
+  & .prompt-results,
+  & .prompt-results:empty {
+    display: block;
+    flex: 1 1 auto;
+    padding-block-end: max(var(--size-2-3), calc(var(--safe-area-inset-bottom) - var(--keyboard-height)));
+  }
+
+  /* Field, clear button, Cancel: in a row, each a full-size target. */
+  & .prompt-input-container {
+    padding-inline-end: var(--size-4-2);
+  }
+
+  & input.prompt-input {
+    padding-inline: var(--size-4-4) var(--size-2-2);
+  }
+
+  & .prompt-input-container .search-input-clear-button {
+    position: static;
+    flex: 0 0 auto;
+    order: 2;
+    width: var(--touch-size-m);
+    height: var(--touch-size-m);
+  }
+
+  & .prompt-input-cta {
+    order: 3;
+    margin-inline-end: 0;
+  }
+}
+
+/* "Cancel" beside the field: the way out that needs no reach to the top edge and no gesture. */
+.prompt-cancel-button {
+  display: none;
+}
+
+.is-phone .prompt-cancel-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-size-m);
+  height: var(--touch-size-m);
+  padding: 0 var(--size-4-2);
+  border: none;
+  border-radius: var(--radius-m);
+  background: none;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-normal);
+  cursor: var(--cursor);
+
+  &:active {
+    background-color: var(--background-modifier-hover);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Rows
+ * --------------------------------------------------------------------------------------------- */
+
+.prompt.mod-quick-switcher,
+.prompt.mod-command-palette {
+  & .suggestion-item.mod-complex {
+    min-height: calc(var(--size-4-8) + 12px * var(--hd-touch));
+  }
+
+  & .suggestion-title {
+    /* Bidirectional names keep their own direction; the row itself follows the interface. */
+    unicode-bidi: plaintext;
+    text-align: start;
+  }
+
+  & .suggestion-flair .svg-icon {
+    color: var(--text-faint);
+  }
+}
+
+/* Wide screens: name and folder share one line, so every row has the same height. */
+body:not(.is-phone) .prompt.mod-quick-switcher {
+  & .suggestion-content {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--size-4-2);
+  }
+
+  & .suggestion-title {
+    flex: 0 1 auto;
+  }
+
+  & .suggestion-note {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.is-phone .prompt.mod-quick-switcher .suggestion-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prompt.mod-quick-switcher {
+  & .suggestion-item.mod-create .suggestion-title,
+  & .suggestion-item.mod-unresolved .suggestion-title {
+    color: var(--text-muted);
+  }
+
+  & .suggestion-item.mod-create {
+    margin-block-start: var(--size-2-1);
+  }
+}
+
+.prompt.mod-command-palette .suggestion-prefix {
+  margin-inline-end: var(--size-2-3);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Command palette options
+ * --------------------------------------------------------------------------------------------- */
+
+.command-palette-pinned-empty {
+  padding: var(--size-4-2) 0 var(--size-4-4);
+}
