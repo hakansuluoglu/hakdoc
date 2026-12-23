@@ -12,6 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build as viteBuild, loadConfigFromFile, mergeConfig, type Rollup } from 'vite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ORIGIN = 'http://metadata-index.test';
@@ -420,5 +421,66 @@ test.describe('property widgets with real key presses', () => {
     await page.locator('input.mod-datetime').fill('2026-03-04T05:06');
     await page.locator('#elsewhere').click();
     expect(await changes(page)).toEqual(['2026-03-04T05:06:00']);
+  });
+});
+
+test.describe('the worker as Vite builds it', () => {
+  // The line the app's Vite config needs (see the header of index-worker.ts): without it the
+  // worker chunk gets the entity decoder that uses `document`, and cannot load.
+  const alias = { 'decode-named-character-reference': path.join(root, 'node_modules/decode-named-character-reference/index.js') };
+
+  async function buildWith(extra: Record<string, unknown>): Promise<Map<string, string>> {
+    const loaded = await loadConfigFromFile({ command: 'build', mode: 'production' }, path.join(root, 'web/vite.config.ts'));
+    const output = (await viteBuild(
+      mergeConfig(mergeConfig(loaded!.config, extra), {
+        configFile: false,
+        logLevel: 'silent',
+        build: { write: false, sourcemap: false, rollupOptions: { input: path.join(root, 'test/e2e/metadata-worker-entry.ts') } },
+      }),
+    )) as Rollup.RollupOutput | Rollup.RollupOutput[];
+    const files = new Map<string, string>();
+    for (const result of Array.isArray(output) ? output : [output]) {
+      for (const item of result.output) files.set('/' + item.fileName, item.type === 'chunk' ? item.code : String(item.source));
+    }
+    return files;
+  }
+
+  async function parseInPage(page: Page, files: Map<string, string>): Promise<{ kind: string; results?: Array<{ hash?: string; meta?: { links?: unknown[] } }>; error?: string }> {
+    const entry = [...files.keys()].find((name) => /metadata-worker-entry.*\.js$/.test(name))!;
+    await page.context().route(`${ORIGIN}/**`, (route) => {
+      const { pathname } = new URL(route.request().url());
+      const body = files.get(pathname);
+      if (body !== undefined) return route.fulfill({ contentType: 'text/javascript', body });
+      if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><body><script type="module" src="${entry}"></script></body></html>` });
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto(`${ORIGIN}/`);
+    await page.waitForFunction(() => typeof (window as any).parseWithWorker === 'function');
+    return page.evaluate(() => (window as any).parseWithWorker(['# Title\n\nA [[Link]] &amp; an entity.', '']));
+  }
+
+  test('with the alias the worker chunk loads and parses', async ({ page }) => {
+    test.setTimeout(120_000);
+    const files = await buildWith({ resolve: { alias } });
+    const worker = [...files.keys()].find((name) => name.includes('index-worker'));
+    expect(worker, 'Vite emitted a separate worker chunk').toBeDefined();
+    expect(files.get(worker!)).not.toContain('document.createElement("i")');
+    const result = await parseInPage(page, files);
+    expect(result.error).toBeUndefined();
+    expect(result.kind).toBe('worker');
+    expect(result.results).toHaveLength(2);
+    expect(result.results![0]!.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.results![0]!.meta!.links).toHaveLength(1);
+  });
+
+  test('without it the worker chunk cannot load, which the backend reports', async ({ page }) => {
+    test.setTimeout(120_000);
+    const files = await buildWith({});
+    const worker = [...files.keys()].find((name) => name.includes('index-worker'));
+    // Once web/vite.config.ts carries the alias itself this build has it too, and there is nothing left to show.
+    test.skip(!files.get(worker!)!.includes('document.createElement("i")'), 'the Vite config already resolves the plain decoder');
+    const result = await parseInPage(page, files);
+    expect(result.kind).toBe('worker');
+    expect(result.error).toContain('index worker failed');
   });
 });
