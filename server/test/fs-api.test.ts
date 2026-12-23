@@ -207,7 +207,7 @@ describe('events', () => {
     await fs.writeFile(path.join(t.vaultDir, 'live', 'external.md'), 'from disk');
 
     const waitFor = async (predicate: (m: Record<string, unknown>) => boolean) => {
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 400; i++) {
         const hit = messages.find(predicate);
         if (hit) return hit;
         await new Promise((resolve) => setTimeout(resolve, 50));

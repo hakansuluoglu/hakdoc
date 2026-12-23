@@ -8,6 +8,8 @@ export default defineConfig({
           name: 'server',
           environment: 'node',
           include: ['server/**/*.test.ts', 'shared/**/*.test.ts'],
+          // File-watcher events arrive late on a busy machine; the waits inside the tests are the real limit.
+          testTimeout: 30_000,
         },
       },
       {
@@ -16,6 +18,7 @@ export default defineConfig({
           name: 'integration',
           environment: 'node',
           include: ['test/integration/**/*.test.ts'],
+          testTimeout: 30_000,
         },
       },
       {

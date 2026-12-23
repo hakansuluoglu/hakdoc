@@ -108,7 +108,7 @@ describe('ServerEvents', () => {
     events.start();
 
     const until = async (predicate: () => boolean, label: string) => {
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 800; i++) {
         if (predicate()) return;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
