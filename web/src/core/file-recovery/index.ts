@@ -19,6 +19,9 @@ export const DEFAULT_KEEP_DAYS = 7;
 const EXTENSIONS = new Set(['md', 'canvas', 'base']);
 const MINUTE = 60_000;
 
+/** What a check did: kept the text, found it kept already, left it for a later pass, or could not keep it. */
+type Outcome = 'stored' | 'same' | 'wait' | 'failed';
+
 interface SavableView extends O.View {
   file?: O.TFile | null;
   dirty?: boolean;
@@ -31,8 +34,8 @@ export class FileRecoveryPlugin extends Plugin {
   requestSaveOptions = debounce(() => void this.saveData(this.options), 400, true);
   /** Notes that changed inside the interval; looked at again by the once-a-minute pass. */
   private pending = new Set<string>();
-  /** One check at a time per note, in order. */
-  private queue = new Map<string, Promise<void>>();
+  /** One check at a time per note, in order. A check never rejects, so one failure does not skip the next. */
+  private queue = new Map<string, Promise<Outcome>>();
 
   async onload(): Promise<void> {
     this.store = new SnapshotStore(`${asInternal(this.app).appId}-backup`);
@@ -96,24 +99,28 @@ export class FileRecoveryPlugin extends Plugin {
   }
 
   /** Stores the note's current text when the rules of §2.10 say so; `force` skips the interval. */
-  consider(file: O.TFile, force: boolean = false): Promise<void> {
+  consider(file: O.TFile, force: boolean = false): Promise<Outcome> {
     const path = file.path;
-    const run = (this.queue.get(path) ?? Promise.resolve()).then(async () => {
+    const run = (this.queue.get(path) ?? Promise.resolve()).then(async (): Promise<Outcome> => {
       const store = this.store;
-      if (!store) return;
+      if (!store) return 'failed';
       try {
         const data = await this.app.vault.cachedRead(file);
         const newest = await store.latest(path);
         const verdict = judge(newest, data, Date.now(), force ? 0 : this.intervalMinutes * MINUTE);
-        if (verdict === 'wait') {
+        // Under `force` the clocks do not matter either: a newest snapshot dated ahead of this one waits for nothing.
+        if (verdict === 'wait' && !force) {
           this.pending.add(path);
-          return;
+          return 'wait';
         }
         this.pending.delete(path);
-        if (verdict === 'store') await store.add(path, data);
+        if (verdict === 'same') return 'same';
+        await store.add(path, data);
+        return 'stored';
       } catch (error) {
         // A note that vanished in the meantime, or a browser without storage: nothing to keep.
         console.debug('[file-recovery]', path, error);
+        return 'failed';
       }
     });
     this.queue.set(path, run);
@@ -135,7 +142,8 @@ export class FileRecoveryPlugin extends Plugin {
         const view = leaf.view as SavableView;
         if (view.file === file && view.dirty && typeof view.save === 'function') await view.save();
       }
-      await this.consider(file, true);
+      // The present text is replaced only once it is kept: `modify` does not go through the trash.
+      if ((await this.consider(file, true)) === 'failed') throw new Error(t('restore.notKept'));
       await vault.modify(file, data);
       return;
     }

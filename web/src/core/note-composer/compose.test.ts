@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moment } from '@obsidian';
-import { appendContent, applyComposerTemplate, mergeNotes, replacementFor, tidyContent } from './compose';
+import { appendContent, applyComposerTemplate, isUnsafeNoteName, mergeNotes, noteNameFromHeading, replacementFor, tidyContent } from './compose';
 
 describe('note composer text operations', () => {
   it('replaces an extracted range by a link, an embed or nothing, keeping the spacing of a block', () => {
@@ -47,6 +47,16 @@ describe('note composer text operations', () => {
     expect(mergeNotes('', 'source\n')).toBe('source\n');
     // Nothing new in the source's properties: the target's block is kept byte for byte.
     expect(mergeNotes('---\n# comment\nx: 1\n---\ntarget\n', '---\nx: 2\n---\nsource\n')).toBe('---\n# comment\nx: 1\n---\ntarget\n\nsource\n');
+  });
+
+  it('names notes only in ways a link can point at', () => {
+    expect(noteNameFromHeading('C# tips')).toBe('C tips');
+    expect(noteNameFromHeading('Q3 | Plan')).toBe('Q3 Plan');
+    expect(noteNameFromHeading('[Draft] Pros/Cons: 2^10?')).toBe('Draft Pros Cons 2 10');
+    expect(noteNameFromHeading('Plain heading')).toBe('Plain heading');
+    expect(isUnsafeNoteName('Plain heading')).toBe(false);
+    expect(isUnsafeNoteName('Projects/Plan')).toBe(false);
+    for (const name of ['C# tips', 'Q3 | Plan', '[Draft]', 'a^b', 'Projects/Why?', 'a*b']) expect(isUnsafeNoteName(name), name).toBe(true);
   });
 
   it('never drops properties it cannot read', () => {

@@ -4,6 +4,25 @@ import { fillTemplate } from '../templates/variables';
 
 export type ReplacementText = 'link' | 'embed' | 'none';
 
+/** What a new note's name may not hold, as the notice lists it: `/` separates folders. */
+export const UNSAFE_NAME_CHARS = '* " \\ < > : | ? # ^ [ ]';
+
+/** A heading as the name of the note it moves to: characters a name may not hold become spaces. */
+export function noteNameFromHeading(heading: string): string {
+  return heading
+    .replace(/[\\/:*?"<>|#^[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Whether the note `name` (folders before a `/` allowed) cannot be created: a file system the vault
+ * is synced with refuses the name, or a link to the note would break, as `[[C# tips]]` points at "C".
+ */
+export function isUnsafeNoteName(name: string): boolean {
+  return /[\\:*?"<>|#^[\]]/.test(name.slice(name.lastIndexOf('/') + 1));
+}
+
 /** What takes the place of an extracted range. `link` is the plain link to the target note. */
 export function replacementFor(kind: ReplacementText, link: string, removed: string, block: boolean): string {
   // The blank lines that separated the range from what follows stay where they are.

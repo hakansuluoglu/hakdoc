@@ -32,6 +32,7 @@ const STRINGS = {
   'modal.restore': 'Restore this version',
   'modal.restored': 'Restored "{name}" to the version from {time}.',
   'modal.restoreFailed': 'Could not restore "{name}": {reason}',
+  'restore.notKept': 'the note as it is now could not be saved as a snapshot first, so it was left unchanged.',
   'modal.loadFailed': 'The snapshots could not be read: {reason}',
   'setting.interval': 'Snapshot interval',
   'setting.interval.desc': 'Minutes between two snapshots of the same note.',

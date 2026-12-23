@@ -9,7 +9,7 @@ import { extractMetadata } from '@shared/markdown/metadata.ts';
 import { applyLinkEdits, planLinkRewrites, rewriteLinksForRename, type RenameContext } from '@shared/markdown/rename.ts';
 import { fileToLinktext, LinkResolver, type LinkFormat } from '@shared/markdown/resolver.ts';
 import { templatePath } from '../templates/variables';
-import { appendContent, applyComposerTemplate, mergeNotes, replacementFor, tidyContent, type ReplacementText } from './compose';
+import { appendContent, applyComposerTemplate, isUnsafeNoteName, mergeNotes, noteNameFromHeading, replacementFor, tidyContent, UNSAFE_NAME_CHARS, type ReplacementText } from './compose';
 import { applyEdits, followEdits, headingSectionAt, isHeadingLine, movedText, type LinkEdit, type MoveContext } from './links';
 import { TargetPicker, type TargetChoice } from './picker';
 import { NoteComposerSettingTab } from './settings';
@@ -36,6 +36,11 @@ interface SavableView extends O.View {
   file?: O.TFile | null;
   dirty?: boolean;
   save?: () => Promise<void>;
+}
+
+/** What shows the editor an extraction starts from: the tab may move on to another note meanwhile. */
+interface EditorHost {
+  readonly file?: O.TFile | null;
 }
 
 function reasonOf(error: unknown): string {
@@ -73,7 +78,7 @@ export class NoteComposerPlugin extends Plugin {
       icon: 'lucide-scissors',
       editorCheckCallback: (checking, editor, info) => {
         if (!info.file || !editor.somethingSelected()) return false;
-        if (!checking) this.startExtract(editor, info.file, 'selection');
+        if (!checking) this.startExtract(editor, info, info.file, 'selection');
         return true;
       },
     });
@@ -83,7 +88,7 @@ export class NoteComposerPlugin extends Plugin {
       icon: 'lucide-heading',
       editorCheckCallback: (checking, editor, info) => {
         if (!info.file || !this.rangeFor(editor, 'heading')) return false;
-        if (!checking) this.startExtract(editor, info.file, 'heading');
+        if (!checking) this.startExtract(editor, info, info.file, 'heading');
         return true;
       },
     });
@@ -94,12 +99,12 @@ export class NoteComposerPlugin extends Plugin {
         menu.addItem((item) => item.setSection('action').setTitle(t('menu.merge')).setIcon('lucide-git-merge').onClick(() => this.chooseMergeTarget(file)));
         // The editor's own menu needs a right click; a tab's "More options" offers the same on touch.
         const view = leaf?.view as (O.View & { editor?: O.Editor; file?: O.TFile | null; getMode?: () => string }) | undefined;
-        if (source === 'more-options' && view?.editor && view.file === file && view.getMode?.() === 'source') this.addExtractItems(menu, view.editor, file);
+        if (source === 'more-options' && view?.editor && view.file === file && view.getMode?.() === 'source') this.addExtractItems(menu, view.editor, view, file);
       }),
     );
     this.registerEvent(
       this.app.workspace.on('editor-menu', (menu, editor, info) => {
-        if (info.file) this.addExtractItems(menu, editor, info.file);
+        if (info.file) this.addExtractItems(menu, editor, info, info.file);
       }),
     );
     this.addSettingTab(new NoteComposerSettingTab(this.app, this));
@@ -116,13 +121,13 @@ export class NoteComposerPlugin extends Plugin {
   }
 
   /** "Extract current selection..." while text is selected, "Extract this heading..." while the caret is on a heading line. */
-  private addExtractItems(menu: O.Menu, editor: O.Editor, file: O.TFile): void {
+  private addExtractItems(menu: O.Menu, editor: O.Editor, host: EditorHost, file: O.TFile): void {
     if (editor.somethingSelected()) {
-      menu.addItem((item) => item.setSection('action').setTitle(t('menu.extractSelection')).setIcon('lucide-scissors').onClick(() => this.startExtract(editor, file, 'selection')));
+      menu.addItem((item) => item.setSection('action').setTitle(t('menu.extractSelection')).setIcon('lucide-scissors').onClick(() => this.startExtract(editor, host, file, 'selection')));
     }
     const text = editor.getValue();
     if (isHeadingLine(text, extractMetadata(text), editor.posToOffset(editor.getCursor('head')))) {
-      menu.addItem((item) => item.setSection('action').setTitle(t('menu.extractHeading')).setIcon('lucide-heading').onClick(() => this.startExtract(editor, file, 'heading')));
+      menu.addItem((item) => item.setSection('action').setTitle(t('menu.extractHeading')).setIcon('lucide-heading').onClick(() => this.startExtract(editor, host, file, 'heading')));
     }
   }
 
@@ -224,7 +229,7 @@ export class NoteComposerPlugin extends Plugin {
     return section ? { from: section.from, to: section.to, contentFrom: section.contentFrom, heading: section.heading } : null;
   }
 
-  private startExtract(editor: O.Editor, source: O.TFile, mode: ExtractMode): void {
+  private startExtract(editor: O.Editor, host: EditorHost, source: O.TFile, mode: ExtractMode): void {
     const range = this.rangeFor(editor, mode);
     if (!range) {
       new Notice(t(mode === 'selection' ? 'notice.noSelection' : 'notice.noHeading'));
@@ -235,16 +240,16 @@ export class NoteComposerPlugin extends Plugin {
       exclude: source,
       allowCreate: true,
       placeholder: t('picker.extract.placeholder'),
-      initialQuery: range.heading ?? undefined,
+      initialQuery: range.heading === null ? undefined : noteNameFromHeading(range.heading),
       chooseHint: t('picker.extract'),
-      onChoose: (choice) => void this.extract(editor, source, range, snapshot, choice),
+      onChoose: (choice) => void this.extract(editor, host, source, range, snapshot, choice),
     }).open();
   }
 
-  private async extract(editor: O.Editor, source: O.TFile, range: ExtractRange, snapshot: string, choice: TargetChoice): Promise<void> {
+  private async extract(editor: O.Editor, host: EditorHost, source: O.TFile, range: ExtractRange, snapshot: string, choice: TargetChoice): Promise<void> {
     const vault = asInternal(this.app).vault;
     const text = editor.getValue();
-    if (text !== snapshot) {
+    if (text !== snapshot || host.file !== source) {
       new Notice(t('notice.changed'));
       return;
     }
@@ -254,6 +259,10 @@ export class NoteComposerPlugin extends Plugin {
       let targetPath = existing?.path ?? '';
       if (choice.kind === 'create') {
         const name = choice.name.replace(/\.md$/i, '').trim();
+        if (isUnsafeNoteName(name)) {
+          new Notice(t('notice.unsafeName', { name: choice.name, chars: UNSAFE_NAME_CHARS }));
+          return;
+        }
         const parent = this.app.fileManager.getNewFileParent(source.path);
         targetPath = normalizePath(name.includes('/') ? `${name}.md` : `${parent.isRoot() ? '' : `${parent.path}/`}${name}.md`);
         try {
@@ -296,10 +305,16 @@ export class NoteComposerPlugin extends Plugin {
       if (range.heading !== null) content = tidyContent(content);
 
       let target: O.TFile;
+      // What was written to the target, so it can be taken back when the source cannot follow.
+      let appended: { before: string; after: string } | null = null;
       if (existing) {
         target = existing;
         await this.saveViewsOf(existing);
-        await vault.process(existing, (current) => appendContent(current, content.endsWith('\n') ? content : `${content}\n`));
+        await vault.process(existing, (current) => {
+          const next = appendContent(current, content.endsWith('\n') ? content : `${content}\n`);
+          appended = { before: current, after: next };
+          return next;
+        });
       } else {
         const title = targetPath.slice(targetPath.lastIndexOf('/') + 1, -'.md'.length);
         const template = await this.readTemplate();
@@ -317,6 +332,14 @@ export class NoteComposerPlugin extends Plugin {
       const afterText = applyEdits(text, edits);
       // The caret ends up right behind the link, not behind the blank lines that follow it.
       const caret = range.from + replacement.trimEnd().length + edits.filter((edit) => edit.end <= range.from).reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0);
+      // The offsets belong to `text`. While the target was written the user may have typed, a remote
+      // change may have reloaded the note, or the tab may show another note now: then the source is
+      // left alone. Nothing may await between this check and the transaction.
+      if (host.file !== source || editor.getValue() !== text) {
+        const undone = await this.takeBack(target, appended);
+        new Notice(undone ? t('notice.changed') : t('notice.changedCopied', { target: target.basename }));
+        return;
+      }
       editor.transaction({
         changes: edits.map((edit) => ({ from: editor.offsetToPos(edit.start), to: editor.offsetToPos(edit.end), text: edit.text })),
         selection: { from: positionAt(afterText, caret) },
@@ -364,6 +387,25 @@ export class NoteComposerPlugin extends Plugin {
       return null;
     }
     return this.app.vault.cachedRead(file);
+  }
+
+  /**
+   * Undoes the write of an extraction whose source could not follow: a note it created goes to the
+   * trash, text it appended comes out again unless the note changed after that. `false` when the
+   * target still holds the copy.
+   */
+  private async takeBack(target: O.TFile, appended: { before: string; after: string } | null): Promise<boolean> {
+    try {
+      if (!appended) {
+        await this.app.fileManager.trashFile(target);
+        return true;
+      }
+      const { before, after } = appended;
+      return (await this.app.vault.process(target, (current) => (current === after ? before : current))) === before;
+    } catch (error) {
+      console.error(error);
+      return false;
+    }
   }
 
   /** Writes pending edits of open tabs of these notes, so what is read from the vault is what the user sees. */
