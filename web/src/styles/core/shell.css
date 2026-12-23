@@ -1,0 +1,441 @@
+/*
+ * App shell (web/src/shell): the frame of an installed app, the start-up screens, the sync
+ * indicator and its panel. Built from the tokens of the parent folder only.
+ */
+
+/* ------------------------------------------------------------------------------------------------
+ * The frame: an app, not a page
+ * --------------------------------------------------------------------------------------------- */
+
+html {
+  /* The document itself never scrolls, bounces or pulls to refresh; panes inside it do. */
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* Panning stays (scrolling panes); pinch zoom and double-tap zoom of the whole frame do not. */
+  touch-action: pan-x pan-y;
+}
+
+body {
+  /* Safari keeps a page a little scrollable when a focused field is near the bottom; a fixed body
+     has nowhere to go. */
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  touch-action: pan-x pan-y;
+}
+
+/* While the on-screen keyboard covers the bottom of the window (Safari does not resize the page),
+   the app ends at the keyboard's top edge, so every pane keeps its own end in view. */
+body.mod-soft-keyboard .app-container {
+  height: calc(100% - var(--keyboard-height));
+}
+
+/* Safari zooms the page when a focused field has text smaller than 16 px. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='button'], [type='submit']),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* The clock and the battery of an iPhone are drawn in white over the app (black-translucent).
+   On the light theme they need a ground to be read on. */
+.hakdoc-statusbar-scrim {
+  display: none;
+}
+
+body.is-standalone.is-ios.theme-light .hakdoc-statusbar-scrim {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--layer-tooltip);
+  display: block;
+  height: var(--safe-area-inset-top);
+  background-color: color-mix(in srgb, var(--color-base-100) 88%, transparent);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Start-up: splash, "cannot reach the server", "could not start"
+ * --------------------------------------------------------------------------------------------- */
+
+.app-splash,
+.app-splash-out {
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-medium);
+  line-height: var(--line-height-normal);
+  color: var(--text-muted);
+}
+
+.app-splash-mark {
+  width: 72px;
+  height: 72px;
+  border-radius: 22%;
+  box-shadow: var(--shadow-s);
+}
+
+.app-splash-title {
+  color: var(--text-normal);
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+}
+
+.app-splash-message {
+  min-height: 1.4em;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-splash-progress-fill {
+  transition: width var(--anim-duration-fast) linear;
+}
+
+.app-splash.mod-error {
+  gap: var(--size-4-4);
+  user-select: text;
+  -webkit-user-select: text;
+
+  & .app-splash-title {
+    max-width: 30em;
+    font-size: var(--font-ui-large);
+    text-wrap: balance;
+  }
+
+  & .app-splash-message {
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  & .app-splash-status {
+    color: var(--text-faint);
+    font-size: var(--font-ui-small);
+  }
+
+  & .app-splash-details {
+    margin: 0;
+    padding: var(--size-4-3);
+    border: var(--border-width) solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background-color: var(--background-secondary);
+    color: var(--text-muted);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-smaller);
+  }
+
+  & .app-splash-summary {
+    color: var(--text-faint);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Sync indicator
+ * --------------------------------------------------------------------------------------------- */
+
+/* Status bar item: where a precise pointer exists. */
+.status-bar-item.hakdoc-sync-status {
+  &[data-sync-kind='saved'] .status-bar-item-icon {
+    color: var(--text-faint);
+  }
+
+  &[data-sync-kind='saving'] .status-bar-item-icon,
+  &[data-sync-kind='sending'] .status-bar-item-icon {
+    color: var(--text-accent);
+  }
+
+  &[data-sync-kind='offline'],
+  &[data-sync-kind='unsaved'] {
+    color: var(--text-warning);
+  }
+
+  &[data-sync-kind='failed'] {
+    color: var(--text-error);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--background-modifier-border-focus);
+    outline-offset: -2px;
+  }
+}
+
+/* View header button: where the status bar is not shown (touch). */
+.view-action.hakdoc-sync-status {
+  position: relative;
+
+  &[data-sync-kind='saved'] {
+    color: var(--icon-color);
+    opacity: var(--icon-opacity);
+  }
+
+  &[data-sync-kind='saving'],
+  &[data-sync-kind='sending'] {
+    color: var(--text-accent);
+  }
+
+  &[data-sync-kind='offline'],
+  &[data-sync-kind='unsaved'] {
+    color: var(--text-warning);
+  }
+
+  &[data-sync-kind='failed'] {
+    color: var(--text-error);
+  }
+
+  /* How many changes wait: a small count at the corner of the icon. */
+  &[data-sync-count]::after {
+    content: attr(data-sync-count);
+    position: absolute;
+    inset-block-start: var(--size-2-1);
+    inset-inline-end: var(--size-2-1);
+    min-width: 16px;
+    height: 16px;
+    padding-inline: var(--size-2-2);
+    border-radius: 8px;
+    background-color: currentColor;
+    font-size: 10px;
+    font-weight: var(--font-semibold);
+    line-height: 16px;
+    text-align: center;
+    /* The digits take the ground's colour: readable on any state colour in both themes. */
+    -webkit-text-fill-color: var(--background-primary);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .is-tablet .view-action.hakdoc-sync-status {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hakdoc-sync-status[data-sync-kind='saving'] .svg-icon,
+  .hakdoc-sync-status[data-sync-kind='sending'] .svg-icon {
+    animation: hakdoc-sync-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes hakdoc-sync-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Sync panel
+ * --------------------------------------------------------------------------------------------- */
+
+.modal.mod-sync {
+  width: min(560px, 100%);
+
+  & .modal-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-4-4);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+.sync-panel-state {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  padding: var(--size-4-3);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background-color: var(--background-secondary);
+
+  &[data-sync-kind='saving'] .sync-panel-state-icon,
+  &[data-sync-kind='sending'] .sync-panel-state-icon {
+    color: var(--text-accent);
+  }
+
+  &[data-sync-kind='offline'] .sync-panel-state-icon,
+  &[data-sync-kind='unsaved'] .sync-panel-state-icon {
+    color: var(--text-warning);
+  }
+
+  &[data-sync-kind='failed'] .sync-panel-state-icon {
+    color: var(--text-error);
+  }
+
+  &[data-sync-kind='saved'] .sync-panel-state-icon {
+    color: var(--text-success);
+  }
+}
+
+.sync-panel-state-icon {
+  display: flex;
+  flex: 0 0 auto;
+
+  & .svg-icon {
+    width: var(--icon-xl);
+    height: var(--icon-xl);
+  }
+}
+
+.sync-panel-state-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sync-panel-state-label {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.sync-panel-state-detail,
+.sync-panel-hint,
+.sync-panel-empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-wrap: pretty;
+}
+
+.sync-panel-check {
+  flex: 0 0 auto;
+}
+
+.sync-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.sync-panel-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.sync-panel-heading {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.02em;
+}
+
+.sync-panel-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  /* Hundreds of entries stay inside the dialog. */
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sync-panel-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  min-height: var(--touch-size-m);
+  padding: var(--size-4-2) var(--size-4-3);
+
+  & + .sync-panel-item {
+    border-block-start: var(--border-width) solid var(--background-modifier-border);
+  }
+
+  &[data-state='failed'] .sync-panel-item-state {
+    color: var(--text-error);
+  }
+}
+
+.sync-panel-section > .sync-panel-item {
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+}
+
+.sync-panel-item-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--size-2-1);
+  min-width: 0;
+}
+
+.sync-panel-item-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+button.sync-panel-item-name.mod-link {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--link-color);
+  cursor: var(--cursor-link);
+  font-size: inherit;
+
+  @media (hover: hover) {
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.sync-panel-item-path,
+.sync-panel-item-state,
+.sync-panel-item-meta {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.sync-panel-item-meta {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-panel-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--size-4-2);
+}
+
+.is-phone .sync-panel-item {
+  flex-wrap: wrap;
+}
+
+.is-phone .sync-panel-item-info {
+  flex-basis: 100%;
+}
+
+.is-phone .sync-panel-item-actions {
+  flex: 1 1 100%;
+  justify-content: flex-end;
+}
+
+/* Buttons of the panel are fingers-first on touch. */
+@media (pointer: coarse) {
+  .modal.mod-sync button:not(.mod-link) {
+    min-height: var(--touch-size-m);
+  }
+
+  .modal.mod-sync button.sync-panel-item-name.mod-link {
+    min-height: var(--touch-size-m);
+  }
+}

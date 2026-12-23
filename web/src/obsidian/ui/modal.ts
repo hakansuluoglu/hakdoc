@@ -5,6 +5,7 @@ import { prepareFuzzySearch, renderResults, sortSearchResults } from '../base/se
 import { setIcon } from '../icons/icons';
 import { ConfirmationButton, type ConfirmationButtonOwner } from './components/buttons';
 import { addClassList, keymapOf, makeButtonLike, overlayDocument, setContent } from './dom-util';
+import { pushOverlay, removeOverlay } from './overlay-stack';
 import { t } from './strings';
 import { Chooser, renderInstructions } from './suggest';
 import { trackKeyboardInset } from './viewport';
@@ -89,6 +90,7 @@ export class Modal implements O.Modal, I.ModalInternal {
     this.containerEl.toggleClass('mod-dim', this.dimBackground);
     doc.body.appendChild(this.containerEl);
     keymapOf(this.app)?.pushScope(this.scope);
+    pushOverlay(this);
     if (doc.defaultView) trackKeyboardInset(doc.defaultView);
     try {
       const result = this.onOpen();
@@ -113,6 +115,7 @@ export class Modal implements O.Modal, I.ModalInternal {
     const active = this.containerEl.ownerDocument.activeElement;
     const holdsFocus = !active || active === this.containerEl.ownerDocument.body || this.containerEl.contains(active);
     keymapOf(this.app)?.popScope(this.scope);
+    removeOverlay(this);
     this.containerEl.detach();
     const snapshot = this.focusSnapshot;
     this.focusSnapshot = null;

@@ -1,0 +1,239 @@
+// What the app knows about the user's changes reaching the server, as one small state, and the
+// indicator that shows it: an item in the status bar (pointer devices) and a button in every view
+// header (touch devices, where the status bar is not shown). Both open the sync panel.
+import type * as O from 'obsidian';
+import { setIcon } from '../obsidian/icons/icons';
+import type { AppInternal } from '../obsidian/internal';
+import { anyPhase } from '../obsidian/internal';
+import { plural, t } from './strings';
+
+/**
+ * `saved`: nothing is waiting. `saving`: an open editor has changes that are on their way.
+ * `unsaved`: an editor has had changes for a while that were not written (a save was refused).
+ * `sending`: the connection is back and queued changes are going out. `offline`: no connection;
+ * changes are queued. `failed`: the server refused a queued change for good.
+ */
+export type SyncKind = 'saved' | 'saving' | 'unsaved' | 'sending' | 'offline' | 'failed';
+
+export interface SyncSnapshot {
+  online: boolean;
+  /** Writes waiting in the offline queue. */
+  pending: number;
+  /** Queued writes the server refused. */
+  failed: number;
+  /** An open editor holds changes that are not written yet. */
+  unsaved: boolean;
+  /** `unsaved` has been true for longer than a save takes. */
+  stalled: boolean;
+}
+
+export interface SyncDisplay {
+  kind: SyncKind;
+  icon: string;
+  /** Short, for the status bar and as the accessible name. */
+  label: string;
+  /** One sentence, for the tooltip and the panel. */
+  detail: string;
+}
+
+/** How long after the last keystroke a save normally lands: the editor waits 2 s, the request takes the rest. */
+export const SAVE_GRACE_MS = 8000;
+const POLL_MS = 300;
+/** Editing counts as unsaved for this long even before the view has marked itself dirty. */
+const EDIT_SETTLE_MS = 600;
+
+/** The one state to show for a snapshot: the most urgent thing wins. */
+export function describeSync(snapshot: SyncSnapshot): SyncDisplay {
+  if (snapshot.failed > 0) {
+    return { kind: 'failed', icon: 'lucide-cloud-exclamation-point', label: plural('sync.failed', snapshot.failed), detail: t('sync.failed-detail') };
+  }
+  if (!snapshot.online) {
+    const label = snapshot.pending > 0 ? plural('sync.offline', snapshot.pending) : t('sync.offline');
+    return { kind: 'offline', icon: 'lucide-cloud-off', label, detail: t('sync.offline-detail') };
+  }
+  if (snapshot.pending > 0) {
+    return { kind: 'sending', icon: 'lucide-cloud-upload', label: plural('sync.sending', snapshot.pending), detail: t('sync.sending-detail') };
+  }
+  if (snapshot.unsaved && snapshot.stalled) {
+    return { kind: 'unsaved', icon: 'lucide-cloud-exclamation-point', label: t('sync.unsaved'), detail: t('sync.unsaved-detail') };
+  }
+  if (snapshot.unsaved) return { kind: 'saving', icon: 'lucide-cloud-upload', label: t('sync.saving'), detail: t('sync.saving-detail') };
+  return { kind: 'saved', icon: 'lucide-cloud-check', label: t('sync.saved'), detail: t('sync.saved-detail') };
+}
+
+type Listener = (display: SyncDisplay, snapshot: SyncSnapshot) => void;
+
+interface DirtyView {
+  dirty?: boolean;
+  actionsEl?: HTMLElement;
+  addAction?: (icon: string, title: string, callback: (evt: MouseEvent) => unknown) => HTMLElement;
+}
+
+/** Follows the vault and the open editors and tells its listeners when the state to show changes. */
+export class SyncStatus {
+  private app: AppInternal;
+  private listeners = new Set<Listener>();
+  private refs: Array<{ target: { offref(ref: O.EventRef): void }; ref: O.EventRef }> = [];
+  private lastEditAt = 0;
+  private unsavedSince = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private current: SyncSnapshot;
+  private shown: SyncDisplay;
+
+  constructor(app: AppInternal) {
+    this.app = app;
+    this.current = this.read();
+    this.shown = describeSync(this.current);
+    const vault = app.vault;
+    const workspace = app.workspace;
+    const listen = (target: O.Events, name: string, callback: () => void): void => {
+      this.refs.push({ target, ref: target.on(name, callback) });
+    };
+    listen(vault, 'hakdoc:sync', () => this.refresh());
+    listen(vault, 'hakdoc:write-failed', () => this.refresh());
+    listen(vault, 'modify', () => this.refresh());
+    listen(workspace, 'editor-change', () => {
+      this.lastEditAt = Date.now();
+      this.refresh();
+    });
+    listen(workspace, 'layout-change', () => this.refresh());
+  }
+
+  get snapshot(): SyncSnapshot {
+    return this.current;
+  }
+
+  get display(): SyncDisplay {
+    return this.shown;
+  }
+
+  /** Calls `listener` now and whenever the state changes; returns the function that unsubscribes. */
+  onChange(listener: Listener): () => void {
+    this.listeners.add(listener);
+    listener(this.shown, this.current);
+    return () => this.listeners.delete(listener);
+  }
+
+  destroy(): void {
+    for (const { target, ref } of this.refs.splice(0)) target.offref(ref);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.listeners.clear();
+  }
+
+  private anyDirty(): boolean {
+    const workspace = this.app.workspace;
+    if (!workspace || !anyPhase(workspace).rootSplit) return false;
+    let dirty = false;
+    workspace.iterateAllLeaves((leaf) => {
+      if ((leaf.view as unknown as DirtyView | undefined)?.dirty === true) dirty = true;
+    });
+    return dirty;
+  }
+
+  private read(): SyncSnapshot {
+    const vault = this.app.vault;
+    const now = Date.now();
+    const unsaved = this.anyDirty() || now - this.lastEditAt < EDIT_SETTLE_MS;
+    if (!unsaved) this.unsavedSince = 0;
+    else if (this.unsavedSince === 0) this.unsavedSince = now;
+    // Typing keeps moving the save out; only quiet, unsaved text is stalled.
+    const quietFor = now - Math.max(this.lastEditAt, this.unsavedSince);
+    return {
+      online: vault.isOnline !== false,
+      pending: vault.pendingWrites ?? 0,
+      failed: vault.failedWrites ?? 0,
+      unsaved,
+      stalled: unsaved && quietFor > SAVE_GRACE_MS,
+    };
+  }
+
+  /** Re-reads the state and notifies when what is shown changed. */
+  refresh(): void {
+    const next = this.read();
+    const display = describeSync(next);
+    const changed = display.kind !== this.shown.kind || display.label !== this.shown.label;
+    this.current = next;
+    this.shown = display;
+    if (changed) for (const listener of [...this.listeners]) listener(display, next);
+    // While something is unsaved there is no event for "the save landed": look again shortly.
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = next.unsaved ? setTimeout(() => this.refresh(), POLL_MS) : null;
+  }
+}
+
+/** Fills an indicator element: icon, state attribute, count, accessible name (which is also its tooltip). */
+function paint(el: HTMLElement, iconEl: HTMLElement, display: SyncDisplay, snapshot: SyncSnapshot): void {
+  if (el.dataset.syncKind !== display.kind || !iconEl.firstChild) {
+    el.dataset.syncKind = display.kind;
+    setIcon(iconEl, display.icon);
+  }
+  const count = snapshot.failed > 0 ? snapshot.failed : snapshot.pending;
+  if (count > 0) el.dataset.syncCount = count > 99 ? '99+' : String(count);
+  else delete el.dataset.syncCount;
+  const name = `${t('sync.label')}: ${display.label}`;
+  if (el.getAttribute('aria-label') !== name) el.setAttribute('aria-label', name);
+}
+
+/**
+ * Shows the state in the status bar and in the view headers. `open` is what a click does.
+ * Returns the function that removes everything again.
+ */
+export function mountSyncIndicators(app: AppInternal, status: SyncStatus, open: () => void): () => void {
+  // --- Status bar (shown where a precise pointer exists) ---
+  const item = app.statusBar.registerStatusBarItem();
+  item.addClasses(['mod-clickable', 'hakdoc-sync-status']);
+  item.setAttribute('role', 'button');
+  item.setAttribute('tabindex', '0');
+  item.setAttribute('data-tooltip-position', 'top');
+  const itemIcon = item.createSpan('status-bar-item-icon');
+  const itemText = item.createSpan('status-bar-item-segment');
+  item.addEventListener('click', open);
+  item.addEventListener('keydown', (evt) => {
+    if (evt.key !== 'Enter' && evt.key !== ' ') return;
+    evt.preventDefault();
+    open();
+  });
+
+  // --- View headers (every view that has one; the stylesheet shows it where the status bar is not) ---
+  const buttons = new Map<object, { el: HTMLElement }>();
+  const attach = (): void => {
+    const workspace = app.workspace;
+    if (!workspace || !anyPhase(workspace).rootSplit) return;
+    const live = new Set<object>();
+    workspace.iterateAllLeaves((leaf) => {
+      const view = leaf.view as unknown as (DirtyView & object) | undefined;
+      if (!view || !(view.actionsEl instanceof HTMLElement) || typeof view.addAction !== 'function') return;
+      live.add(view);
+      const existing = buttons.get(view);
+      if (existing && existing.el.isConnected) return;
+      let el: HTMLElement;
+      try {
+        el = view.addAction(status.display.icon, t('sync.label'), open);
+      } catch (error) {
+        console.error(error);
+        return;
+      }
+      el.addClass('hakdoc-sync-status');
+      el.dataset.syncKind = status.display.kind;
+      paint(el, el, status.display, status.snapshot);
+      buttons.set(view, { el });
+    });
+    for (const view of [...buttons.keys()]) if (!live.has(view)) buttons.delete(view);
+  };
+
+  const stop = status.onChange((display, snapshot) => {
+    paint(item, itemIcon, display, snapshot);
+    itemText.setText(display.label);
+    for (const { el } of buttons.values()) paint(el, el, display, snapshot);
+  });
+  const refs = [app.workspace.on('layout-change', attach), app.workspace.on('active-leaf-change', attach)];
+  app.workspace.onLayoutReady(attach);
+  return () => {
+    stop();
+    for (const ref of refs) app.workspace.offref(ref);
+    item.remove();
+    for (const { el } of buttons.values()) el.remove();
+    buttons.clear();
+  };
+}

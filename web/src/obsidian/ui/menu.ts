@@ -4,6 +4,7 @@ import { Component } from '../base/component';
 import { Scope, keymapContext } from '../base/keymap';
 import { setIcon } from '../icons/icons';
 import { isPhone, keymapOf, overlayDocument, setContent } from './dom-util';
+import { pushOverlay, removeOverlay } from './overlay-stack';
 import { placeDropdown, viewportSize } from './position';
 import { enableSheetDrag } from './sheet';
 
@@ -171,6 +172,7 @@ export class Menu extends Component implements O.Menu, I.MenuInternal {
   hide(): this {
     if (!this.shown) return this;
     this.shown = false;
+    removeOverlay(this);
     this.currentSubmenu?.hide();
     this.clearSubmenuTimer();
     for (const stop of this.teardown.splice(0)) stop();
@@ -332,6 +334,7 @@ export class Menu extends Component implements O.Menu, I.MenuInternal {
     const win = doc.defaultView ?? window;
     const sheet = isPhone();
     this.shown = true;
+    pushOverlay(this);
     this.dom.toggleClass('mod-sheet', sheet);
     if (sheet && root) {
       this.bgEl = doc.body.createDiv('suggestion-bg');

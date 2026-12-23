@@ -2,18 +2,77 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- viewport-fit=cover: the app draws under the notch and the home indicator and pads itself
+         with the safe-area insets. Page zoom is off: the layout is an app frame (the text size is a
+         setting), and a zoomed frame would put fixed chrome off screen. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>HakDoc</title>
-    <meta name="theme-color" content="#1e1e1e" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="description" content="Your Markdown vault, everywhere." />
+    <meta name="application-name" content="HakDoc" />
+    <!-- Kept equal to the background of each theme (shell/theme-color.test.ts); the running app
+         replaces them with the colour of the theme in use. -->
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171a22" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fefdfc" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="HakDoc" />
+    <!-- Safari must not turn numbers and dates in notes into links. -->
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png" />
+    <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <style>
+      /* The first frame, before the stylesheet and any script: the splash on the theme's ground. */
+      html { background-color: #171a22; }
+      html:has(body.theme-light) { background-color: #fefdfc; }
+      body { margin: 0; }
+      .app-splash {
+        position: fixed; inset: 0; z-index: 1000;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+        padding: 24px; text-align: center;
+        font: 15px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        background-color: #171a22; color: #b3b7c1;
+      }
+      .theme-light > .app-splash { background-color: #fefdfc; color: #4c5059; }
+      .app-splash-title { font-size: 17px; font-weight: 600; letter-spacing: 0.01em; color: #e4e6ec; }
+      .theme-light .app-splash-title { color: #1b1f2a; }
+      .app-splash-message { min-height: 1.4em; }
+    </style>
   </head>
-  <body>
+  <body class="theme-dark">
+    <script>
+      // The theme the app used last on this device, or else the system's, before the first frame.
+      (function () {
+        try {
+          var stored = localStorage.getItem('hakdoc-theme');
+          var dark = stored ? stored === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
+          if (!dark) document.body.className = 'theme-light';
+        } catch (error) {}
+      })();
+    </script>
+    <div class="app-splash" role="status" aria-live="polite">
+      <svg class="app-splash-mark" viewBox="0 0 512 512" width="72" height="72" aria-hidden="true">
+        <defs>
+          <linearGradient id="hd-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#30386b" /><stop offset="1" stop-color="#171b38" /></linearGradient>
+          <linearGradient id="hd-l" x1=".9" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#ffa02e" /><stop offset="1" stop-color="#ff5a1f" /></linearGradient>
+          <linearGradient id="hd-r" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#ffc83d" /><stop offset="1" stop-color="#ff9320" /></linearGradient>
+        </defs>
+        <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#hd-g)" />
+        <g transform="translate(256 256) scale(.94) translate(-256 -256)" fill="none" stroke-width="50" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M214 150 108 256l106 106" stroke="url(#hd-l)" />
+          <path d="M298 150l106 106-106 106" stroke="url(#hd-r)" />
+        </g>
+      </svg>
+      <div class="app-splash-title">HakDoc</div>
+      <div class="app-splash-message">Starting…</div>
+    </div>
+    <noscript><p style="position: fixed; inset: auto 0 24px; z-index: 1001; text-align: center; color: #b3b7c1">HakDoc needs JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
