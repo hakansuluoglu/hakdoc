@@ -62,6 +62,42 @@ function placeCaret(el: HTMLElement, mode: FocusMode = 'end'): void {
   }
 }
 
+const BLOCK_ELEMENT = /^(DIV|P|LI|H[1-6]|BLOCKQUOTE|PRE)$/;
+
+/**
+ * The text of an editable element as the user sees it. Browsers put line breaks in as elements
+ * (`<br>`, or a `<div>` per line), which `textContent` drops, and write runs of spaces with
+ * no-break spaces so they survive HTML's white-space collapsing.
+ */
+function readEditable(el: HTMLElement): string {
+  let out = '';
+  const walk = (node: Node): void => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === 3) {
+        out += child.nodeValue ?? '';
+      } else if (child.nodeName === 'BR') {
+        out += '\n';
+      } else if (child.nodeType === 1) {
+        if (BLOCK_ELEMENT.test(child.nodeName) && out !== '' && !out.endsWith('\n')) out += '\n';
+        walk(child);
+      }
+    }
+  };
+  walk(el);
+  // The last line break is the one browsers keep at the end of an editable element.
+  return out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+}
+
+/** Shows `text` in an editable element, line breaks as `<br>` so no style sheet is needed to see them. */
+function writeEditable(el: HTMLElement, text: string): void {
+  el.textContent = '';
+  const lines = text.split('\n');
+  lines.forEach((line, index) => {
+    if (index > 0) el.appendChild(el.ownerDocument.createElement('br'));
+    if (line !== '') el.appendChild(el.ownerDocument.createTextNode(line));
+  });
+}
+
 /** Plain text from the clipboard, never markup, into an editable element. */
 function pastePlain(el: HTMLElement): void {
   el.addEventListener('paste', (event: ClipboardEvent) => {
@@ -228,10 +264,17 @@ class TextWidget extends Widget {
         this.blur();
       } else if (event.key === 'Escape') {
         event.preventDefault();
-        input.textContent = this.committed;
+        writeEditable(input, this.committed);
         input.blur();
         this.blur();
       }
+    });
+    // On-screen keyboards do not always report Enter as a key; the input event names the intent.
+    input.addEventListener('beforeinput', (event) => {
+      if (event.inputType !== 'insertParagraph') return;
+      event.preventDefault();
+      this.commit();
+      this.blur();
     });
     input.addEventListener('blur', () => this.commit());
     if (suggest) {
@@ -241,7 +284,7 @@ class TextWidget extends Widget {
         input,
         () => (ctx.key && cache ? cache.getFrontmatterPropertyValuesForKey(ctx.key) : []),
         (picked) => {
-          input.textContent = picked;
+          writeEditable(input, picked);
           this.commit();
         },
       );
@@ -251,7 +294,7 @@ class TextWidget extends Widget {
 
   setValue(value: unknown): void {
     this.committed = asText(value);
-    this.inputEl.textContent = this.committed;
+    writeEditable(this.inputEl, this.committed);
     this.showLink();
   }
 
@@ -261,8 +304,7 @@ class TextWidget extends Widget {
   }
 
   private commit(): void {
-    // A trailing line break is what browsers leave in an emptied editable element.
-    const text = (this.inputEl.textContent ?? '').replace(/\n$/, '');
+    const text = readEditable(this.inputEl);
     if (text !== this.committed) {
       this.committed = text;
       this.change(text);
@@ -541,7 +583,7 @@ class ListWidget extends Widget {
     });
     input.addEventListener('keydown', (event) => {
       if (event.isComposing) return;
-      const text = input.textContent ?? '';
+      const text = readEditable(input);
       if (event.key === 'Enter' || this.options.separators.includes(event.key)) {
         event.preventDefault();
         if (!this.addTyped() && event.key === 'Enter') this.blur();
@@ -557,9 +599,14 @@ class ListWidget extends Widget {
         this.blur();
       }
     });
+    input.addEventListener('beforeinput', (event) => {
+      if (event.inputType !== 'insertParagraph' && event.inputType !== 'insertLineBreak') return;
+      event.preventDefault();
+      this.addTyped();
+    });
     input.addEventListener('input', () => {
       // Pasted or dictated text can carry several items at once.
-      const text = input.textContent ?? '';
+      const text = readEditable(input);
       if (/\n/.test(text) || this.options.separators.some((separator) => separator !== ' ' && text.includes(separator))) this.addTyped();
     });
     input.addEventListener('blur', () => this.addTyped());
@@ -591,9 +638,9 @@ class ListWidget extends Widget {
 
   /** Adds what is typed in the input, split at separators. Returns whether anything was typed. */
   private addTyped(): boolean {
-    const raw = this.inputEl.textContent ?? '';
+    const raw = readEditable(this.inputEl);
     if (raw.trim() === '') {
-      if (raw !== '') this.inputEl.textContent = '';
+      if (this.inputEl.childNodes.length > 0) this.inputEl.textContent = '';
       return false;
     }
     this.inputEl.textContent = '';

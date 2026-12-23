@@ -24,6 +24,7 @@ declare const HakDocMeta: any;
 let pageJs = '';
 let workerJs = '';
 let workerDomJs = '';
+let widgetsJs = '';
 
 async function bundle(contents: string, options: { globalName?: string; conditions?: string[] } = {}): Promise<string> {
   const result = await build({
@@ -35,9 +36,11 @@ async function bundle(contents: string, options: { globalName?: string; conditio
     conditions: options.conditions,
     target: 'es2022',
     minify: true,
+    // Never written; needed because the globals module imports a style sheet.
+    outdir: 'out',
     logLevel: 'silent',
   });
-  return result.outputFiles[0]!.text;
+  return result.outputFiles.find((file) => file.path.endsWith('.js'))!.text;
 }
 
 test.beforeAll(async () => {
@@ -55,9 +58,23 @@ test.beforeAll(async () => {
   workerJs = await bundle(workerEntry, { conditions: ['worker'] });
   // The way a bundler does it by default: the DOM decoder, which cannot load in a worker.
   workerDomJs = await bundle(workerEntry);
+  widgetsJs = await bundle(
+    [
+      "export { installGlobals } from './web/src/obsidian/base/globals/index';",
+      "export { createBuiltinWidgets } from './web/src/obsidian/metadata/property-widgets';",
+    ].join('\n'),
+    { globalName: 'HakDocWidgets' },
+  );
   expect(workerJs).not.toContain('createElement("i")');
   expect(workerDomJs).toContain('createElement("i")');
 });
+
+// Two pages: one with the white space the styles owner is asked to set for the editable elements,
+// one without any style. The stored value must be right in both; only the look differs (without
+// `pre-wrap` a browser shows a run of spaces as one).
+const widgetPage = (preWrap: boolean): string => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>[contenteditable]{${preWrap ? 'white-space:pre-wrap;' : ''}min-height:1.5em;min-width:4em;outline:1px solid #888} .metadata-property-value{margin:12px;display:block}</style>
+</head><body><button id="elsewhere">elsewhere</button><script src="/widgets.js"></script></body></html>`;
 
 async function open(page: Page): Promise<void> {
   await page.context().route(`${ORIGIN}/**`, (route) => {
@@ -65,6 +82,9 @@ async function open(page: Page): Promise<void> {
     if (pathname === '/page.js') return route.fulfill({ contentType: 'text/javascript', body: pageJs });
     if (pathname === '/worker.js') return route.fulfill({ contentType: 'text/javascript', body: workerJs });
     if (pathname === '/worker-dom.js') return route.fulfill({ contentType: 'text/javascript', body: workerDomJs });
+    if (pathname === '/widgets.js') return route.fulfill({ contentType: 'text/javascript', body: widgetsJs });
+    if (pathname === '/widgets') return route.fulfill({ contentType: 'text/html', body: widgetPage(true) });
+    if (pathname === '/widgets-unstyled') return route.fulfill({ contentType: 'text/html', body: widgetPage(false) });
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head></head><body><script src="/page.js"></script></body></html>' });
     return route.fulfill({ status: 404, body: '' });
   });
@@ -241,5 +261,164 @@ test.describe('metadata index in a real browser', () => {
     // In the page one slice is 10 ms plus the note that was being parsed when it ran out; the
     // long notes of this vault (about 15 kB) decide the worst case.
     expect(result.maxLagMs).toBeLessThan(250);
+  });
+});
+
+declare const HakDocWidgets: any;
+
+test.describe('property widgets with real key presses', () => {
+  /** Renders one widget into a value cell; what it reports goes to `window.changes`. */
+  async function mount(page: Page, type: string, value: unknown): Promise<void> {
+    await page.evaluate(
+      ({ type, value }) => {
+        const w = window as any;
+        if (!w.widgets) {
+          HakDocWidgets.installGlobals(window);
+          w.widgets = HakDocWidgets.createBuiltinWidgets();
+        }
+        document.querySelectorAll('.metadata-property-value').forEach((el) => el.remove());
+        w.changes = [];
+        w.blurs = 0;
+        const el = document.body.createDiv({ cls: 'metadata-property-value', attr: { 'data-property-type': type } });
+        w.component = w.widgets[type].render(el, value, {
+          key: 'prop',
+          sourcePath: 'Note.md',
+          onChange: (next: unknown) => w.changes.push(next),
+          blur: () => (w.blurs += 1),
+        });
+      },
+      { type, value },
+    );
+  }
+  const changes = (page: Page): Promise<unknown[]> => page.evaluate(() => (window as any).changes);
+
+  test.beforeEach(async ({ page }) => {
+    await open(page);
+    await page.goto(`${ORIGIN}/widgets`);
+    await page.waitForFunction(() => typeof (window as any).HakDocWidgets === 'object');
+  });
+
+  test('text without any style sheet: the same values', async ({ page }) => {
+    await page.goto(`${ORIGIN}/widgets-unstyled`);
+    await page.waitForFunction(() => typeof (window as any).HakDocWidgets === 'object');
+    await mount(page, 'text', '');
+    await page.locator('.metadata-input-longtext').click();
+    await page.keyboard.type('first');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('second  line ');
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toEqual(['first\nsecond  line ']);
+
+    await mount(page, 'multitext', []);
+    await page.locator('.multi-select-input').click();
+    await page.keyboard.type('two  spaces ');
+    await page.keyboard.press('Enter');
+    expect(await changes(page)).toEqual([['two  spaces']]);
+  });
+
+  test('text: Shift+Enter is a line break, spaces stay spaces, Enter commits', async ({ page }) => {
+    await mount(page, 'text', '');
+    const input = page.locator('.metadata-input-longtext');
+    await input.click();
+    await page.keyboard.type('first');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('second  line ');
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toEqual(['first\nsecond  line ']);
+
+    // The value comes back the same way it went in.
+    await page.evaluate(() => (window as any).component.setValue('one\ntwo'));
+    await input.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('!');
+    await page.keyboard.press('Enter');
+    expect((await changes(page))[1]).toBe('one\ntwo!');
+    expect(await page.evaluate(() => (window as any).blurs)).toBe(1);
+
+    // Escape puts the committed value back.
+    await input.click();
+    await page.keyboard.type('zzz');
+    await page.keyboard.press('Escape');
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toHaveLength(2);
+    expect(await input.innerText()).toBe('one\ntwo!');
+  });
+
+  test('text: pasted markup arrives as plain text', async ({ page }) => {
+    await mount(page, 'text', '');
+    await page.locator('.metadata-input-longtext').click();
+    await page.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData('text/html', '<b>bold</b> <i>text</i>');
+      data.setData('text/plain', 'bold text');
+      document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toEqual(['bold text']);
+    expect(await page.locator('.metadata-input-longtext b').count()).toBe(0);
+  });
+
+  test('list: Enter adds, Backspace walks back into the pills and removes', async ({ page }) => {
+    await mount(page, 'multitext', ['kept']);
+    const input = page.locator('.multi-select-input');
+    await input.click();
+    await page.keyboard.type('one');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('two words, with a comma');
+    await page.keyboard.press('Enter');
+    expect(await changes(page)).toEqual([
+      ['kept', 'one'],
+      ['kept', 'one', 'two words, with a comma'],
+    ]);
+    expect(await input.innerText()).toBe('');
+    await expect(input).toBeFocused();
+
+    await page.keyboard.press('Backspace');
+    await expect(page.locator('.multi-select-pill').nth(2)).toBeFocused();
+    await page.keyboard.press('Backspace');
+    expect((await changes(page))[2]).toEqual(['kept', 'one']);
+    await expect(page.locator('.multi-select-pill').nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.multi-select-pill').nth(0)).toBeFocused();
+    await page.keyboard.press('Delete');
+    expect((await changes(page))[3]).toEqual(['one']);
+
+    await page.locator('.multi-select-pill-remove-button').click();
+    expect((await changes(page))[4]).toEqual([]);
+    await expect(input).toBeFocused();
+  });
+
+  test('tags: space and comma end a tag; leaving the field adds what was typed', async ({ page }) => {
+    await mount(page, 'tags', []);
+    await page.locator('.multi-select-input').click();
+    await page.keyboard.type('#alpha beta,gamma/delta');
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toEqual([['alpha'], ['alpha', 'beta'], ['alpha', 'beta', 'gamma/delta']]);
+    expect(await page.locator('.multi-select-pill.is-invalid').count()).toBe(0);
+  });
+
+  test('number, checkbox and date report typed values', async ({ page }) => {
+    await mount(page, 'number', null);
+    await page.locator('input.metadata-input-number').click();
+    await page.keyboard.type('12.5');
+    await page.keyboard.press('Enter');
+    expect(await changes(page)).toEqual([12.5]);
+
+    await mount(page, 'checkbox', null);
+    await page.locator('input.metadata-input-checkbox').click();
+    expect(await changes(page)).toEqual([true]);
+    await page.locator('input.metadata-input-checkbox').click();
+    expect(await changes(page)).toEqual([true, false]);
+
+    await mount(page, 'date', '2026-01-02');
+    await page.locator('input.mod-date').fill('2026-03-04');
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toEqual(['2026-03-04']);
+
+    await mount(page, 'datetime', null);
+    await page.locator('input.mod-datetime').fill('2026-03-04T05:06');
+    await page.locator('#elsewhere').click();
+    expect(await changes(page)).toEqual(['2026-03-04T05:06:00']);
   });
 });
