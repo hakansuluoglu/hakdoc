@@ -219,6 +219,15 @@ const mathJaxOnce = once(async (): Promise<void> => {
 
 const MATH_TABLE_KINDS = ['macro', 'delimiter', 'environment'] as const;
 
+/** The tables TeX writes definitions into, by name: never MathJax's own, however full they are found. */
+const MATH_DEFINITION_TABLES = /^(?:new-.*|ams-declare-ops|mathtools-paired-delims)$/i;
+
+/**
+ * Tables `\require{physics}` adds: fixed, MathJax's own. Physics notes ask for the package, and it
+ * takes over everyday names (`\sin`, `\exp`, `\div`), which have not been redefined by anyone.
+ */
+const MATH_PACKAGE_TABLES = /^Physics-/;
+
 /** The symbol tables that came filled with MathJax; `null` until it has loaded. */
 let stockMathTables: WeakSet<object> | null = null;
 
@@ -239,7 +248,7 @@ function rememberStockMathTables(library: any): void {
       // The tables TeX fills are empty at the start. By name as well: when something else loaded
       // MathJax, formulas may have been typeset before this runs.
       const filled = !(table.map instanceof Map) || table.map.size > 0;
-      if (filled && !/^new-/i.test(String(table.name ?? ''))) stock.add(table);
+      if (filled && !MATH_DEFINITION_TABLES.test(String(table.name ?? ''))) stock.add(table);
     }
   }
   stockMathTables = stock;
@@ -261,7 +270,8 @@ export function isMathNameRedefined(name: string): boolean {
     if (!tables) return true;
     const symbol = kind === 'delimiter' ? `\\${name}` : name;
     for (const table of tables) {
-      if (!stockMathTables.has(table) && table.contains(symbol) === true) return true;
+      if (stockMathTables.has(table) || MATH_PACKAGE_TABLES.test(String(table.name ?? ''))) continue;
+      if (table.contains(symbol) === true) return true;
     }
   }
   return false;

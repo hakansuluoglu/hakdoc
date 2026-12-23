@@ -227,14 +227,12 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
 
   /** Not in the typings. Swaps the file: unload hook for the old one, load hook for the new one. */
   async loadFile(file: O.TFile): Promise<void> {
-    const turn = nextTurn(this);
+    nextTurn(this);
     const old = this.file;
     if (old) {
       this.file = null;
       await this.onUnloadFile(old);
     }
-    // Another switch began while the old file was being saved: that one has the view now.
-    if (turn !== turnOf(this)) return;
     this.file = file;
     await this.onLoadFile(file);
     markTextLoaded(this);
@@ -329,10 +327,7 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
   }
 
   async onUnloadFile(file: O.TFile): Promise<void> {
-    const turn = turnOf(this);
     await saveTextFile(this, file);
-    // A later switch loaded another file while this one was being saved: its text is not this file's to clear.
-    if (turn !== turnOf(this)) return;
     this.clear();
     savedText.delete(this);
     storedText.delete(this);
@@ -377,8 +372,8 @@ const savedText = new WeakMap<TextFileView, string | null>();
 // `savedText` runs ahead of it while a write is under way, and falls back to it when that write fails.
 const storedText = new WeakMap<TextFileView, string>();
 
-// Counts the switches of each view to another file, so that work that waited (a save on the way
-// out) can tell that the view has moved on since.
+// Counts the switches of each view to another file, so that a write that settles later can tell
+// that the view has moved on since.
 const turns = new WeakMap<FileView, number>();
 
 function turnOf(view: FileView): number {
@@ -432,6 +427,8 @@ async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
     if (!isConflict(error) && turn === turnOf(view) && view.file === file && savedText.get(view) === data) {
       savedText.set(view, storedText.get(view) ?? null);
     }
+    failedWrites.push({ seq: ++failedWriteSeq, file, error });
+    if (failedWrites.length > FAILED_WRITES_KEPT) failedWrites.shift();
     throw error;
   } finally {
     textWrites.delete(write);
@@ -449,6 +446,31 @@ export interface TextWrite {
 // Every write of a text view that is under way. Not kept per view: the view may have switched to
 // another file, or closed, while the write of the file it showed before is still on its way.
 const textWrites = new Set<TextWrite>();
+
+/** A text view's write that failed. */
+export interface FailedTextWrite {
+  seq: number;
+  /** The file it was for; its path follows a rename. */
+  file: O.TFile;
+  error: unknown;
+}
+
+// The last failed writes, each numbered. A write can fail between two looks at `textWrites`, with
+// its rejection going only to whoever started it (a delayed save logs it), so a caller that must
+// know takes the number before it starts and asks for what failed since.
+const FAILED_WRITES_KEPT = 64;
+const failedWrites: FailedTextWrite[] = [];
+let failedWriteSeq = 0;
+
+/** The number of the last failed text write; pass it to `textWritesFailedSince` later. */
+export function textWriteFailureMark(): number {
+  return failedWriteSeq;
+}
+
+/** The text writes that failed after `mark` was taken. */
+export function textWritesFailedSince(mark: number): FailedTextWrite[] {
+  return failedWrites.filter((failed) => failed.seq > mark);
+}
 
 /**
  * The text writes under way. For a caller that must not go on before the text is stored (a reload,

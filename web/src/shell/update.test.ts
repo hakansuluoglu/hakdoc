@@ -174,28 +174,51 @@ describe('saving before an update reload', () => {
     expect(fake.disk.get('Board.md')).toBe('a');
   });
 
-  it('gives the tab to the later of two switches when the first one is still saving', async () => {
-    await fake.app.vault.create('Third.md', 'third');
+  it('does not reload when a write of one tab fails while the save of another is still on its way', async () => {
+    const second = fake.workspace.getLeaf('tab');
+    await second.openFile(fake.file('Other.md'));
+    const other = second.view as unknown as NoteView;
+    let refuse!: (error: unknown) => void;
     let finish!: () => void;
     const write = fake.app.vault.modify.bind(fake.app.vault);
-    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(async (file, data) => {
-      await new Promise<void>((resolve) => (finish = resolve));
-      await write(file, data);
-    });
-    // New text at the switch: the way out has to write it, and waits for that.
+    vi.spyOn(fake.app.vault, 'modify')
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => (refuse = reject)))
+      .mockImplementationOnce(async (file, data) => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        await write(file, data);
+      });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Board's delayed save has begun; Other still holds text nobody has written.
     type('typed in Board');
-    const leaf = fake.workspace.getLeaf(false);
-    const toOther = leaf.openFile(fake.file('Other.md'));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await leaf.openFile(fake.file('Third.md'));
-    type('typed into third');
+    const delayed = view.save().catch(() => undefined);
+    other.inputEl.value = 'typed in Other';
+    other.inputEl.dispatchEvent(new Event('input'));
+    const reload = reloadForUpdate(fake.app);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Board's write is refused while the reload waits for Other's, then Other's lands.
+    refuse(Object.assign(new Error('refused'), { code: 'EACCES' }));
+    await delayed;
     finish();
-    await toOther;
-    expect(view.file?.path).toBe('Third.md');
-    expect(view.inputEl.value).toBe('typed into third');
-    await view.save();
-    expect(fake.disk.get('Third.md')).toBe('typed into third');
-    expect(fake.disk.get('Board.md')).toBe('typed in Board');
+    expect(await reload).toBe(false);
+    expect(worker.applied).toBe(0);
+    expect(notices().join(' ')).toContain('"Board"');
+    expect(fake.disk.get('Other.md')).toBe('typed in Other');
+  });
+
+  it('names a note whose write failed by the name it has now', async () => {
+    let refuse!: (error: unknown) => void;
+    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    type('typed in Board');
+    const delayed = view.save().catch(() => undefined);
+    await fake.app.vault.rename(fake.file('Board.md'), 'Renamed.md');
+    const reload = reloadForUpdate(fake.app);
+    // Refused once the reload is waiting for it: a failure before that is simply written again.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    refuse(Object.assign(new Error('refused'), { code: 'EACCES' }));
+    await delayed;
+    expect(await reload).toBe(false);
+    expect(notices().join(' ')).toContain('"Renamed"');
   });
 
   it('takes a view whose save throws for one that could not be saved, and one whose save returns nothing for saved', async () => {

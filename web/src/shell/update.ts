@@ -3,7 +3,7 @@
 import type * as O from 'obsidian';
 import type { AppInternal } from '../obsidian/internal';
 import { Notice } from '../obsidian/ui/notice';
-import { TextFileView, textWritesUnderWay } from '../obsidian/workspace/views';
+import { TextFileView, textWriteFailureMark, textWritesFailedSince, textWritesUnderWay } from '../obsidian/workspace/views';
 import { applyUpdate, checkForUpdate, onUpdateState, updateState, type UpdateState } from './service-worker';
 import { t } from './strings';
 
@@ -19,19 +19,14 @@ export interface UnsavedEditor {
   error: unknown;
 }
 
-/** A note's name as the notice shows it: the file name without folder and extension. */
-function noteName(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(0, dot) : name;
-}
-
 /**
  * Writes every open editor's text and waits for every text write already under way, also that of
  * a note its tab has left or of a tab that has closed. Resolves, once all of them have answered,
  * with those that could not be written.
  */
 export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]> {
+  // Taken first: a write that began earlier may fail at any moment from here on.
+  const mark = textWriteFailureMark();
   const saves: Array<Promise<UnsavedEditor | null>> = [];
   app.workspace.iterateAllLeaves((leaf) => {
     const view = leaf.view as unknown as SavableView | undefined;
@@ -53,24 +48,19 @@ export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]
         ),
     );
   });
-  const unsaved = (await Promise.all(saves)).filter((entry): entry is UnsavedEditor => entry !== null);
+  const unsaved = new Map<string, UnsavedEditor>();
+  for (const entry of await Promise.all(saves)) if (entry) unsaved.set(entry.name, entry);
   // What is still under way now is a write no `save()` above waited for: one that had started
-  // before (a save with nothing new returns at once), or that of a note the tab has left. A write
-  // that fails is named by the note it was for, which the tab may no longer show.
+  // before (a save with nothing new returns at once), or that of a note the tab has left.
   for (let writes = textWritesUnderWay(); writes.length > 0; writes = textWritesUnderWay()) {
-    await Promise.all(
-      writes.map((write) =>
-        write.done.then(
-          () => undefined,
-          (error: unknown) => {
-            console.error(error);
-            unsaved.push({ name: noteName(write.path), error });
-          },
-        ),
-      ),
-    );
+    await Promise.all(writes.map((write) => write.done.catch(() => undefined)));
   }
-  return unsaved;
+  // Every text write that failed since this began, whoever started it and whenever it settled,
+  // named by the note it was for, which its tab may no longer show.
+  for (const failed of textWritesFailedSince(mark)) {
+    if (!unsaved.has(failed.file.basename)) unsaved.set(failed.file.basename, { name: failed.file.basename, error: failed.error });
+  }
+  return Array.from(unsaved.values());
 }
 
 /**
