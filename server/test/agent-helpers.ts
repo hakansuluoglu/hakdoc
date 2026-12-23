@@ -236,6 +236,9 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
   const shutdown = async (): Promise<void> => {
     // The test client (undici) opens a spare connection after an aborted stream and keeps it for
     // seconds; without this every test would wait for it in `server.close`.
+    // The agent is closed first, by itself: it ends running turns and then its event streams, and
+    // the sweep below must not cut a stream before its last event went out.
+    await t.hakdoc.agent.close();
     const sweep = setInterval(() => t.hakdoc.server.closeAllConnections(), 10);
     try {
       await t.hakdoc.close();

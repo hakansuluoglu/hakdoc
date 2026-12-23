@@ -591,6 +591,14 @@ describe('configuration', () => {
     expect(local.note).toContain('do not use tools reliably');
     expect(status.setup.options[2].note).toContain('MCP');
     expect(status.providers.every((provider: { configured: boolean }) => !provider.configured)).toBe(true);
+    // A provider the server does not configure cannot be chosen.
+    for (const provider of ['openai', 'anthropic']) {
+      const refused = await t.agent('PUT', '/settings', { provider });
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).error.message).toContain('not configured on the server');
+    }
+    expect((await t.agent('PUT', '/settings', { provider: null })).status).toBe(200);
+    expect((await t.agent('PUT', '/settings', { provider: 'gemini' })).status).toBe(400);
   });
 
   it('with both configured the owner picks; a chat keeps the provider it started with; the address is never a setting', async () => {

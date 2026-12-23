@@ -89,7 +89,8 @@ export class ExternalAccess {
     if (isWrite && !options.writes) return { content: 'This server is read-only for outside agents; nothing was changed.', isError: true };
     const validated = validateCall(name, input);
     if (!validated.ok) return { content: `Invalid arguments for ${name}: ${validated.reason}`, isError: true };
-    await this.deps.index.ready().catch(() => undefined);
+    // Built in the background; the tools that need the index wait for it themselves.
+    void this.deps.index.ready().catch(() => undefined);
 
     const ctx: ToolContext = {
       vault: this.deps.vault,

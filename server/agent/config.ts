@@ -379,6 +379,10 @@ export class AgentConfig {
         throw new AgentError('EINVAL', `"${name}" cannot be stored in settings; a provider's address is set in the server environment`);
       }
     }
+    const chosen = patch.provider;
+    if ((chosen === 'anthropic' || chosen === 'openai') && !this.isConfigured(chosen)) {
+      throw new AgentError('EINVAL', `the ${chosen} provider is not configured on the server; it is set up in the server environment`);
+    }
     const next = buildSettings(this.stored, patch as AgentSettingsPatch as Record<string, unknown>);
     this.stored = next;
     this.writing = this.writing.then(async () => {

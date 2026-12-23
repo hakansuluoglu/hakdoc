@@ -174,7 +174,13 @@ export function createMcp(options: {
   const node = toNodeHandler(sdk, { maxRequestBodySize: limits.maxRequestBytes, onerror: (error) => console.warn('[hakdoc] mcp:', error.name) });
   const guardHost = hostGuard(options.allowedHosts);
 
-  const handler: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
+  const handler: RequestHandler = (req: Request, res: Response, _next: NextFunction) => {
+    // Failures stay in this handler: the app's default error page is not something an MCP client can read.
+    const next = (error: unknown): void => {
+      console.warn('[hakdoc] mcp:', (error as NodeJS.ErrnoException).code ?? (error as Error).name);
+      if (!res.headersSent) rpcError(res, 500, 'internal error');
+      else res.end();
+    };
     if (!mcp.enabled) {
       rpcError(res, 404, 'the MCP endpoint is switched off on this server');
       return;
