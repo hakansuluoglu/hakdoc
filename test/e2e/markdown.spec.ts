@@ -230,8 +230,9 @@ test.describe('reading view in a real browser', () => {
       let worstDrift = 0;
       for (let step = 0; step < 40; step++) {
         const rect = scroller.getBoundingClientRect();
-        const el = document.elementFromPoint(rect.left + 80, rect.top + rect.height / 2);
-        const section = el?.closest('.markdown-preview-sizer > div') as HTMLElement | null;
+        const section = (Array.from(view.sizerEl.querySelectorAll(':scope > [class^="el-"]')).find(
+          (el: any) => el.getBoundingClientRect().top >= rect.top + rect.height / 2,
+        ) ?? null) as HTMLElement | null;
         const before = section?.getBoundingClientRect().top ?? 0;
         scroller.scrollTop += 180;
         await frames(3);
@@ -332,7 +333,10 @@ test.describe('reading view in a real browser', () => {
       await frames(10);
 
       const rect = scroller.getBoundingClientRect();
-      const under = document.elementFromPoint(rect.left + 80, rect.top + 40)!.closest('.markdown-preview-sizer > div') as HTMLElement;
+      // The first section that starts inside the viewport.
+      const under = Array.from(view.sizerEl.querySelectorAll(':scope > [class^="el-"]')).find(
+        (el: any) => el.getBoundingClientRect().top >= rect.top,
+      ) as HTMLElement;
       const topBefore = under.getBoundingClientRect().top;
       const scrollBefore = scroller.scrollTop;
       const sectionsBefore = view.sections.length;
