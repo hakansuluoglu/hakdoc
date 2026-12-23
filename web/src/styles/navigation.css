@@ -308,6 +308,8 @@
   font-size: var(--font-ui-smaller);
 
   & .dropdown {
+    flex: 0 1 auto;
+    min-width: 0;
     height: calc(var(--input-height) - var(--size-4-1) * (1 - var(--hd-touch)));
     background-color: transparent;
     box-shadow: none;
@@ -324,6 +326,7 @@
 }
 
 .search-results-result-count {
+  flex: 0 0 auto;
   gap: var(--size-2-2);
   padding-inline: var(--size-2-3);
   color: inherit;

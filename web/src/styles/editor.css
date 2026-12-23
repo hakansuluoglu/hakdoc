@@ -744,7 +744,8 @@
   }
 
   /* Quotes: the marker is kept but invisible; a bar stands in for it. */
-  & .cm-transparent {
+  & .cm-transparent,
+  & .cm-transparent > span {
     color: transparent;
   }
 

@@ -101,6 +101,7 @@
   inset-block: 0;
   inset-inline-start: 0;
   width: var(--divider-width-hover);
+  height: auto;
   border-inline-start-width: var(--divider-width);
   cursor: col-resize;
 }
@@ -144,14 +145,21 @@
   /* Room for the active tab's corner fillets, which sit outside its box. */
   margin-inline: calc(var(--tab-curve) * -1);
   padding-inline: var(--tab-curve);
-  overflow: hidden;
+  /* More tabs than fit: the strip scrolls sideways under the pointer, without a bar. */
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .workspace-tab-header {
   position: relative;
   display: flex;
   flex: 0 1 var(--tab-width);
-  min-width: calc(var(--icon-size) + var(--size-4-6));
+  min-width: var(--size-4-18);
   max-width: var(--tab-max-width);
   padding: 0 1px var(--size-4-1);
   border: var(--tab-outline-width) solid transparent;
@@ -510,9 +518,9 @@
   & .workspace-tab-header-inner {
     flex-direction: column;
     align-items: center;
+    gap: var(--size-4-2);
     padding: var(--size-4-3) 0;
     border-radius: 0;
-    writing-mode: var(--tab-stacked-text-writing-mode);
 
     &::after {
       display: none;
@@ -520,11 +528,14 @@
   }
 
   & .workspace-tab-header-inner-title {
+    flex: 1 1 0;
+    min-height: 0;
     text-align: var(--tab-stacked-text-align);
+    text-overflow: ellipsis;
     transform: var(--tab-stacked-text-transform);
+    writing-mode: var(--tab-stacked-text-writing-mode);
     -webkit-mask-image: none;
     mask-image: none;
-    text-overflow: ellipsis;
   }
 
   & .workspace-tab-header-inner-close-button {
@@ -788,6 +799,7 @@ body:not(.show-ribbon) .side-dock-ribbon {
     display: block;
     inset-block: 0;
     width: var(--divider-width-hover);
+    height: auto;
     cursor: col-resize;
   }
 
@@ -904,6 +916,7 @@ body:not(.show-ribbon) .side-dock-ribbon {
     display: block;
     inset-block: 0;
     width: var(--divider-width-hover);
+    height: auto;
     cursor: col-resize;
   }
 

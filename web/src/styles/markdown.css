@@ -1210,6 +1210,8 @@ input.task-list-item-checkbox[data-task='?']::after {
     line-height: var(--line-height-tight);
   }
 
+  /* The file name is already the embed's title; only a heading embed keeps its own (data-level). */
+  & .inline-title:not([data-level]),
   & .mod-footer:empty,
   & .embedded-backlinks {
     display: none;

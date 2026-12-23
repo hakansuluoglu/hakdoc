@@ -267,12 +267,10 @@
  * Suggestion rows: shared by the prompt and by suggestion popups
  * --------------------------------------------------------------------------------------------- */
 
+/* A plain row is filled with text and highlight spans directly, so it must stay a block: as a flex
+   container every text run would become its own item. Rows with columns opt in with `mod-complex`. */
 .suggestion-item {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  min-height: max(calc(var(--touch-size-m) * var(--hd-touch)), calc(var(--input-height) + var(--size-2-2)));
-  padding: var(--size-2-2) var(--size-4-2);
+  padding: calc(var(--size-2-3) + 6px * var(--hd-touch)) var(--size-4-2);
   border-radius: var(--radius-m);
   color: var(--text-normal);
   font-size: var(--font-ui-small);
@@ -291,7 +289,9 @@
   }
 
   &.mod-complex {
+    display: flex;
     align-items: center;
+    gap: var(--size-4-2);
   }
 
   & .svg-icon {
