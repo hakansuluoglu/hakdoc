@@ -37,7 +37,6 @@ export class TargetPicker extends SuggestModal<TargetChoice> {
       .sort((a, b) => (recent.get(a.path) ?? Infinity) - (recent.get(b.path) ?? Infinity) || a.path.localeCompare(b.path));
     this.emptyStateText = t('picker.empty');
     this.setPlaceholder(options.placeholder);
-    this.inputEl.setAttribute('aria-label', options.placeholder);
     this.inputEl.setAttribute('dir', 'auto');
     const instructions: O.Instruction[] = [
       { command: '↑↓', purpose: t('picker.navigate') },

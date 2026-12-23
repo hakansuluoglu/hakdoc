@@ -1,0 +1,279 @@
+/*
+ * File recovery: the snapshot browser. Three columns (notes, snapshots, text) on wide screens, one
+ * step at a time on the phone.
+ */
+
+.modal.mod-file-recovery .modal-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-recovery {
+  --file-recovery-row-height: calc(var(--touch-size-s) + (var(--touch-size-l) - var(--touch-size-s)) * var(--hd-touch));
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 9fr);
+  gap: var(--size-4-4);
+  min-height: 0;
+}
+
+.file-recovery-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.file-recovery-pane-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-4-1);
+  min-height: var(--input-height);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.file-recovery-pane-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Names of the lists for assistive technology; the visible headers say the same. */
+.file-recovery-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The steps exist only on the phone; wide screens show all three columns. */
+.file-recovery .file-recovery-back {
+  display: none;
+}
+
+.file-recovery-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.file-recovery-item {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--size-2-1);
+  width: 100%;
+  height: auto;
+  min-height: var(--file-recovery-row-height);
+  padding: var(--size-4-1) var(--size-4-2);
+  border: 0;
+  border-radius: var(--nav-item-radius, var(--radius-s));
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  text-align: start;
+  cursor: var(--cursor);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--nav-item-background-hover);
+    }
+  }
+
+  &.is-active {
+    background-color: var(--nav-item-background-active);
+    color: var(--nav-item-color-active);
+  }
+}
+
+.file-recovery-item-title {
+  min-width: 0;
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+}
+
+.file-recovery-item-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow-wrap: anywhere;
+}
+
+.file-recovery-flair {
+  display: inline-block;
+  margin-inline-start: var(--size-4-2);
+  padding: 0 var(--size-4-1);
+  border-radius: var(--radius-s);
+  background-color: var(--flair-background);
+  color: var(--flair-color);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+}
+
+.file-recovery-empty {
+  padding: var(--size-4-4) var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  text-align: center;
+}
+
+.file-recovery-empty-title {
+  margin-block-end: var(--size-4-1);
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}
+
+.file-recovery-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.file-recovery-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-height: var(--input-height);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: var(--cursor);
+}
+
+.file-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.file-recovery-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary-alt);
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: var(--code-size);
+  line-height: var(--line-height-normal);
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
+
+  &:focus-visible {
+    border-color: var(--background-modifier-border-focus);
+    outline: none;
+  }
+
+  /* Nothing chosen yet: the hint sits in the middle of the column. */
+  &:has(> .file-recovery-empty:only-child) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+  }
+}
+
+.file-recovery-plain {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.file-recovery-hint {
+  margin-block-end: var(--size-4-2);
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+}
+
+.file-recovery-line {
+  display: flex;
+  gap: var(--size-4-2);
+  margin-inline: calc(var(--size-4-3) * -1);
+  padding-inline: var(--size-4-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &.mod-added {
+    background-color: rgba(var(--background-modifier-success-rgb), 0.18);
+  }
+
+  &.mod-removed {
+    background-color: rgba(var(--background-modifier-error-rgb), 0.18);
+    color: var(--text-muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--text-faint);
+  }
+}
+
+.file-recovery-line-marker {
+  flex: 0 0 1ch;
+  color: var(--text-faint);
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.file-recovery-line-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Phone: one step fills the dialog; the back buttons walk the steps. */
+.is-phone .file-recovery {
+  grid-template-columns: minmax(0, 1fr);
+
+  & > .file-recovery-pane {
+    display: none;
+  }
+
+  &[data-step='files'] > .mod-files,
+  &[data-step='versions'] > .mod-versions,
+  &[data-step='preview'] > .mod-preview {
+    display: flex;
+  }
+
+  & .file-recovery-pane-header .file-recovery-back {
+    display: inline-flex;
+    flex: 0 0 auto;
+    min-width: var(--touch-size-m);
+    min-height: var(--touch-size-m);
+  }
+
+  & .file-recovery-actions {
+    flex: 1 1 100%;
+
+    & > button {
+      flex: 1 1 0;
+      min-height: var(--touch-size-m);
+    }
+  }
+}

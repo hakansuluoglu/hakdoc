@@ -481,6 +481,129 @@ test.describe('note composer', () => {
   });
 });
 
+test.describe('file recovery', () => {
+  test('edits are snapshotted on the device and an earlier version is restored from the browser of snapshots', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    const p = testInfo.project.name;
+    const note = `Recovery ${p}.md`;
+    const original = 'The text as it was at first.\n\nA paragraph that stays.\n';
+    await putFile(request, note, original);
+    // Time runs on, and can be moved forward to get past the snapshot interval.
+    await page.clock.install({ time: new Date(today(testInfo).iso) });
+    await boot(page);
+    try {
+      // Opening a note keeps its text; an edit inside the interval waits for the next pass.
+      await openNote(page, note);
+      await caretToEnd(page);
+      await page.keyboard.type('Typed and then regretted.');
+      await expect.poll(() => readFile(request, note)).toBe(`${original}Typed and then regretted.`);
+      const count = (): Promise<number> =>
+        page.evaluate(async (path) => (await (window as any).app.internalPlugins.plugins['file-recovery'].instance.store.list(path)).length, note);
+      await expect.poll(count).toBe(1);
+      await page.clock.fastForward('06:00');
+      await expect.poll(count).toBe(2);
+
+      await moreOptions(page, testInfo);
+      await page.locator('.menu .menu-item', { hasText: 'Saved snapshots...' }).click();
+      const modal = page.locator('.modal.mod-file-recovery');
+      await expect(modal.locator('.mod-files .file-recovery-item.is-active')).toContainText(`Recovery ${p}`);
+      const versions = modal.locator('.mod-versions .file-recovery-item');
+      await expect(versions).toHaveCount(2);
+      await expect(versions.nth(0)).toContainText('Same as the note now');
+      await versions.nth(1).click();
+      await expect(modal.locator('.file-recovery-plain')).toHaveText(original);
+
+      // What restoring would change, line by line.
+      await modal.locator('.file-recovery-toggle .checkbox-container').click();
+      await expect(modal.locator('.file-recovery-line.mod-removed')).toHaveText(['−Typed and then regretted.']);
+      await expect(modal.locator('.file-recovery-line.mod-same')).toHaveCount(3);
+      await page.screenshot({ path: testInfo.outputPath('recovery.png') });
+      await modal.locator('button', { hasText: 'Restore this version' }).click();
+      await expect(page.locator('.modal-container')).toHaveCount(0);
+      await expect(page.locator('.notice', { hasText: `Restored "Recovery ${p}"` })).toBeVisible();
+      await expect.poll(() => readFile(request, note)).toBe(original);
+      await expect(page.locator('.workspace-leaf.mod-active .cm-content')).not.toContainText('regretted');
+
+      // A deleted note is still listed, and restoring brings it back.
+      await page.evaluate((path) => {
+        const app = (window as any).app;
+        return app.vault.delete(app.vault.getAbstractFileByPath(path));
+      }, note);
+      await expect.poll(() => readFile(request, note)).toBeNull();
+      expect(await runCommand(page, 'file-recovery:open')).toBe(true);
+      await modal.locator('input[type="search"]').fill(`recovery ${p}`);
+      const row = modal.locator('.mod-files .file-recovery-item');
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('deleted');
+      await row.click();
+      // Newest first: the text that was restored over, then the original.
+      await expect(versions).toHaveCount(2);
+      await versions.nth(1).click();
+      await expect(modal.locator('.file-recovery-hint')).toHaveText('This note no longer exists. Restoring creates it again.');
+      await modal.locator('button', { hasText: 'Restore this version' }).click();
+      await expect.poll(() => readFile(request, note)).toBe(original);
+      expect(problems).toEqual([]);
+    } finally {
+      await removeFile(request, note);
+      await removeFile(request, `.trash/${note}`);
+    }
+  });
+});
+
+/** Switches a core plugin on or off in Settings → Core plugins. */
+async function toggleCorePlugin(page: Page, testInfo: TestInfo, name: string, on: boolean): Promise<void> {
+  await openSettingsTab(page, testInfo, 'Core plugins');
+  const toggle = settingRow(page, name).locator('.checkbox-container');
+  if ((await toggle.getAttribute('class'))?.includes('is-enabled') !== on) await toggle.click();
+  await expect(settingRow(page, name).locator('.checkbox-container')).toHaveClass(on ? /is-enabled/ : /^(?!.*is-enabled)/);
+  await closeSettings(page);
+}
+
+test.describe('random note and unique notes', () => {
+  test('both are off until switched on; then a random note opens and unique notes get names of their own', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    const { iso, day } = today(testInfo);
+    const stamp = `${day.replace(/-/g, '')}0930`;
+    const next = `${day.replace(/-/g, '')}0931`;
+    await page.clock.setFixedTime(new Date(iso));
+    await boot(page);
+    const corePlugins = await readFile(request, '.obsidian/core-plugins.json');
+    try {
+      expect(await runCommand(page, 'random-note')).toBe(false);
+      expect(await runCommand(page, 'zk-prefixer')).toBe(false);
+      await toggleCorePlugin(page, testInfo, 'Random note', true);
+      await toggleCorePlugin(page, testInfo, 'Unique note creator', true);
+
+      await page.evaluate(() => (window as any).app.workspace.openLinkText('Welcome', '', false));
+      await expect.poll(() => activePath(page)).toBe('Welcome.md');
+      await ribbon(page, testInfo, 'Open random note');
+      await expect.poll(() => activePath(page)).not.toBe('Welcome.md');
+      expect(await activePath(page)).toMatch(/\.md$/);
+
+      // The template's title is the generated name; a name that is taken moves on by a minute.
+      await openSettingsTab(page, testInfo, 'Unique note creator');
+      await expect(settingRow(page, 'Unique prefix format').locator('.setting-item-format-sample b')).toHaveText(stamp);
+      await settingRow(page, 'Template file location').locator('input').fill('Templates/Daily');
+      await closeSettings(page);
+      await expectConfig(request, 'zk-prefixer', { template: 'Templates/Daily' });
+      await ribbon(page, testInfo, 'Create new unique note');
+      await expect.poll(() => activePath(page)).toBe(`${stamp}.md`);
+      await expect.poll(() => readFile(request, `${stamp}.md`)).toContain(`from the template "${stamp}".`);
+      await ribbon(page, testInfo, 'Create new unique note');
+      await expect.poll(() => activePath(page)).toBe(`${next}.md`);
+
+      await toggleCorePlugin(page, testInfo, 'Random note', false);
+      await toggleCorePlugin(page, testInfo, 'Unique note creator', false);
+      expect(await runCommand(page, 'random-note')).toBe(false);
+      expect(problems).toEqual([]);
+    } finally {
+      for (const file of [`${stamp}.md`, `${next}.md`]) await removeFile(request, file);
+      await restoreConfig(request, 'zk-prefixer', null);
+      if (corePlugins !== null) await putFile(request, '.obsidian/core-plugins.json', corePlugins);
+    }
+  });
+});
+
 // The public bundles of the acceptance plugins live outside the repository; found by walking up
 // from the working directory (a worktree sits two levels below the main checkout).
 async function findBundles(): Promise<string | null> {

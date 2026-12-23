@@ -15,7 +15,6 @@ export class TemplatePicker extends FuzzySuggestModal<O.TFile> {
     this.onChoose = onChoose;
     this.emptyStateText = t('picker.empty');
     this.setPlaceholder(t('picker.placeholder'));
-    this.inputEl.setAttribute('aria-label', t('picker.placeholder'));
     this.setInstructions([
       { command: '↑↓', purpose: t('picker.navigate') },
       { command: '↵', purpose: t('picker.insert') },
