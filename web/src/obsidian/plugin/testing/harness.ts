@@ -27,7 +27,8 @@ export interface TestAppOptions {
 }
 
 export interface TestApp {
-  app: App & Record<string, any>;
+  /** Untyped on purpose: tests poke at internals the seam types deliberately hide. */
+  app: any;
   adapter: MemoryAdapter;
   vault: FakeVault;
   workspace: FakeWorkspace;
@@ -65,7 +66,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       onProgress: (phase) => options.progress?.push(phase),
     },
     parts,
-  ) as App & Record<string, any>;
+  ) as any;
   (window as any).app = app;
   const adapter = app.vault.adapter as unknown as MemoryAdapter;
   for (const [path, data] of Object.entries(options.files ?? {})) adapter.seed(path, data);

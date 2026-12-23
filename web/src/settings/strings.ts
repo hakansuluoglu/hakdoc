@@ -233,6 +233,7 @@ const STRINGS = {
   'browser.no-version': 'No version of this plugin is compatible with this app.',
   'browser.restricted': 'Turn off Restricted mode to install community plugins.',
   'browser.theme.use': 'Use',
+  'browser.theme.update': 'Update',
   'browser.theme.in-use': 'In use',
   'browser.theme.install-use': 'Install and use',
   'browser.theme.modes.dark': 'Dark',
