@@ -19,6 +19,8 @@ export class InlineParseBackend implements ParseBackend {
   readonly kind = 'inline';
   /** Longest stretch of parsing without a yield, in milliseconds. */
   longestSlice = 0;
+  /** How often parsing gave the main thread back. */
+  yields = 0;
 
   async parse(texts: string[]): Promise<ParseResult[]> {
     const slicer = new Slicer();
@@ -29,6 +31,7 @@ export class InlineParseBackend implements ParseBackend {
     }
     slicer.stop();
     if (slicer.longest > this.longestSlice) this.longestSlice = slicer.longest;
+    this.yields += slicer.yields;
     return out;
   }
 
@@ -61,6 +64,8 @@ interface Slot {
   job: Job | null;
 }
 
+/** A worker nobody has used for this long is let go; the next note starts a new one. */
+const IDLE_TIMEOUT_MS = 60_000;
 /** Base allowance for one batch plus a share per megabyte, before the worker counts as hung. */
 const JOB_TIMEOUT_MS = 20_000;
 const JOB_TIMEOUT_PER_MB_MS = 20_000;
@@ -85,12 +90,14 @@ export class WorkerParseBackend implements ParseBackend {
   private readonly queue: Job[] = [];
   private nextId = 1;
   private limit: number;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly factory: WorkerFactory,
     size: number,
     /** Time allowance of one batch, before the share per megabyte is added. */
     private readonly timeoutMs: number = JOB_TIMEOUT_MS,
+    private readonly idleMs: number = IDLE_TIMEOUT_MS,
   ) {
     this.limit = Math.max(1, size);
   }
@@ -98,6 +105,8 @@ export class WorkerParseBackend implements ParseBackend {
   parse(texts: string[]): Promise<ParseResult[]> {
     if (this.broken) return Promise.reject(this.broken);
     if (texts.length === 0) return Promise.resolve([]);
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
     return new Promise((resolve, reject) => {
       this.queue.push({ id: this.nextId++, texts, resolve, reject, timer: null });
       this.pump();
@@ -175,6 +184,15 @@ export class WorkerParseBackend implements ParseBackend {
       slot.worker.terminate();
       this.slots.splice(this.slots.indexOf(slot), 1);
     }
+    // An idle parser holds a few megabytes: keep it while notes are being edited, not for ever.
+    if (this.queue.length === 0 && this.slots.every((other) => other.job === null)) {
+      if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+      this.idleTimer = setTimeout(() => {
+        this.idleTimer = null;
+        if (this.queue.length > 0 || this.slots.some((other) => other.job !== null)) return;
+        for (const idle of this.slots.splice(0)) idle.worker.terminate();
+      }, this.idleMs);
+    }
   }
 
   private onTimeout(slot: Slot): void {
@@ -189,6 +207,8 @@ export class WorkerParseBackend implements ParseBackend {
 
   private fail(error: Error): void {
     if (!this.broken) this.broken = error;
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
     for (const slot of this.slots.splice(0)) {
       if (slot.job?.timer) clearTimeout(slot.job.timer);
       slot.job?.reject(error);

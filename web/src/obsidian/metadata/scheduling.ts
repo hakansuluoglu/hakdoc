@@ -46,21 +46,25 @@ export class Slicer {
   longest = 0;
   yields = 0;
   private started = now();
+  private running = true;
 
   constructor(private readonly budget: number = SLICE_MS) {}
 
   /** Whether the current slice is used up. */
   due(): boolean {
-    return now() - this.started >= this.budget;
+    return this.running && now() - this.started >= this.budget;
   }
 
   /** Marks the start of a new stretch of work, after something else was awaited. */
   restart(): void {
     this.started = now();
+    this.running = true;
   }
 
   /** Ends the current stretch without yielding (before awaiting something else). */
   stop(): void {
+    if (!this.running) return;
+    this.running = false;
     const ran = now() - this.started;
     if (ran > this.longest) this.longest = ran;
   }
@@ -74,6 +78,6 @@ export class Slicer {
     this.stop();
     this.yields += 1;
     await yieldToMain();
-    this.started = now();
+    this.restart();
   }
 }

@@ -90,6 +90,18 @@ describe('parse backends', () => {
     backend.dispose();
   });
 
+  it('lets an idle worker go and starts a new one for the next note', async () => {
+    const backend = new WorkerParseBackend(() => new FakeWorker(), 1, 1000, 20);
+    await backend.parse(['a']);
+    await backend.parse(['b']);
+    expect([FakeWorker.started, FakeWorker.terminated]).toEqual([1, 0]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect([FakeWorker.started, FakeWorker.terminated]).toEqual([1, 1]);
+    expect(((await backend.parse(['# again']))[0] as ParsedNote).hash).toHaveLength(64);
+    expect(FakeWorker.started).toBe(2);
+    backend.dispose();
+  });
+
   it('reports a note the parser throws on without losing the batch', () => {
     // Not a string: the parser throws; the neighbouring note is unaffected.
     const results = [parseNote(undefined as unknown as string), parseNote('ok')];

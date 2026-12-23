@@ -166,11 +166,11 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
   /** How notes are parsed. Assign before `initialize()` to override the worker (tests do). */
   parseBackend: ParseBackend | null;
   /**
-   * Figures of the first pass, for the hand-off report and tests: wall time, how many notes came
-   * from the persisted cache, how many were parsed, and the longest stretch of main-thread work
-   * between two yields.
+   * Figures of the first pass, for tests and diagnosis: wall time, how many notes came from the
+   * persisted cache, how many were parsed, the longest stretch of main-thread work between two
+   * yields, and how often the pass yielded.
    */
-  firstPassStats: { ms: number; cached: number; parsed: number; longestSliceMs: number; backend: string } | null;
+  firstPassStats: { ms: number; cached: number; parsed: number; longestSliceMs: number; yields: number; backend: string } | null;
 
   private store: CacheStore | null;
   private started: boolean;
@@ -527,12 +527,13 @@ export class MetadataCache extends Events implements O.MetadataCache, I.Metadata
     this.applySlicer = new Slicer();
 
     const backend = this.parseBackend;
-    const inline = backend instanceof InlineParseBackend ? backend.longestSlice : 0;
+    const inline = backend instanceof InlineParseBackend ? backend : null;
     this.firstPassStats = {
       ms: now() - startedAt,
       cached,
       parsed: Math.max(0, this.indexProgress.done - cached),
-      longestSliceMs: Math.max(slicer.longest, inline),
+      longestSliceMs: Math.max(slicer.longest, inline?.longestSlice ?? 0),
+      yields: slicer.yields + (inline?.yields ?? 0),
       backend: backend?.kind ?? 'none',
     };
     // One worker is enough from here on.

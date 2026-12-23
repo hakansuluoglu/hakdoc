@@ -16,8 +16,12 @@ const METADATA_STORE = 'metadata';
 const SCHEMA_REVISION = 1;
 export const CACHE_DB_VERSION = SCHEMA_REVISION * 1000 + PARSER_REVISION;
 
-/** Records per read request; bounds the time one result takes to deserialise on the main thread. */
-const READ_PAGE = 200;
+/**
+ * Records per read request. A result is deserialised on the main thread in one piece, so the page
+ * size bounds that time: file records are three small fields, metadata records a few kilobytes.
+ */
+const FILE_READ_PAGE = 500;
+const METADATA_READ_PAGE = 40;
 /** Operations per write transaction. */
 const WRITE_PAGE = 100;
 /** How long queued writes may wait before they are flushed. */
@@ -129,8 +133,8 @@ export class CacheStore {
   async load(slicer: Slicer = new Slicer()): Promise<PersistedCache> {
     const out: PersistedCache = { files: new Map(), metadata: new Map() };
     try {
-      await this.readStore(FILE_STORE, out.files as Map<string, unknown>, slicer);
-      await this.readStore(METADATA_STORE, out.metadata as Map<string, unknown>, slicer);
+      await this.readStore(FILE_STORE, FILE_READ_PAGE, out.files as Map<string, unknown>, slicer);
+      await this.readStore(METADATA_STORE, METADATA_READ_PAGE, out.metadata as Map<string, unknown>, slicer);
     } catch (error) {
       console.warn('[metadata] could not read the persisted cache; rebuilding it', error);
       out.files.clear();
@@ -139,7 +143,7 @@ export class CacheStore {
     return out;
   }
 
-  private async readStore(name: string, into: Map<string, unknown>, slicer: Slicer): Promise<void> {
+  private async readStore(name: string, page: number, into: Map<string, unknown>, slicer: Slicer): Promise<void> {
     let after: string | undefined;
     for (;;) {
       slicer.stop();
@@ -147,12 +151,12 @@ export class CacheStore {
       const range = after === undefined ? undefined : IDBKeyRange.lowerBound(after, true);
       // Both requests run in the same transaction, so they see the same records.
       const [keys, values] = await Promise.all([
-        request(store.getAllKeys(range, READ_PAGE)),
-        request(store.getAll(range, READ_PAGE)),
+        request(store.getAllKeys(range, page)),
+        request(store.getAll(range, page)),
       ]);
       slicer.restart();
       for (let i = 0; i < keys.length; i++) into.set(keys[i] as string, values[i]);
-      if (keys.length < READ_PAGE) return;
+      if (keys.length < page) return;
       after = keys[keys.length - 1] as string;
       await slicer.yield();
     }
