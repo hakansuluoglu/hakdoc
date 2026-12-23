@@ -202,8 +202,23 @@ export class PreviewSearch<S extends SearchableSection = SearchableSection> {
     if (hadFocus) this.host.scrollEl.focus({ preventScroll: true });
   }
 
-  /** Searches for the field's text. `keep`: stay on the current hit when it still exists. */
-  search(keep: boolean): void {
+  /**
+   * The view rendered its content again (the note changed here or on another device): the hits
+   * are looked up afresh, because the old ones point into blocks that were replaced. Nothing is
+   * scrolled or revealed; the reader did not ask to go anywhere.
+   */
+  refresh(): void {
+    if (!this.isOpen) return;
+    if (this.searched === '' && this.hits.length === 0) return;
+    this.retried = null;
+    this.search(true, false);
+  }
+
+  /**
+   * Searches for the field's text. `keep`: stay on the current hit when it still exists.
+   * `reveal`: bring the current hit into view.
+   */
+  search(keep: boolean, reveal: boolean = true): void {
     const query = this.inputEl.value;
     this.searched = query;
     const needle = foldText(query);
@@ -223,14 +238,14 @@ export class PreviewSearch<S extends SearchableSection = SearchableSection> {
     const previous = keep ? this.current : -1;
     this.current = this.hits.length === 0 ? -1 : previous >= 0 && previous < this.hits.length ? previous : this.firstInView();
     this.render();
-    if (this.current !== -1) this.show(this.current);
+    if (this.current !== -1 && reveal) this.show(this.current);
     else this.paint();
     // Blocks still being rendered are searched once they are there; once per query, so a block
     // that stays empty cannot keep this going.
     if (needle !== '' && this.retried !== query && this.sections.some((section) => section.el.childNodes.length === 0)) {
       this.retried = query;
       void this.host.whenRendered().then(() => {
-        if (this.isOpen && this.inputEl.value === query) this.search(true);
+        if (this.isOpen && this.inputEl.value === query) this.search(true, reveal);
       });
     }
   }

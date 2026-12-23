@@ -107,6 +107,36 @@ describe('PreviewSearch', () => {
     expect(document.activeElement).toBe(host.scrollEl);
   });
 
+  it('looks the hits up afresh when the content was rendered again, without stepping or revealing', () => {
+    const { search, sections, revealed } = setup(['<p>alpha beta alpha</p>', '<p>gamma alpha</p>']);
+    search.open();
+    type(search, 'alpha');
+    search.step(1);
+    expect(search.state).toEqual({ count: 3, current: 1 });
+    const before = revealed.length;
+    // The note changed on another device: one block went, the other has a single hit left.
+    sections.pop();
+    (sections[0] as Section).el.innerHTML = '<p>alpha only once now</p>';
+    search.refresh();
+    expect(search.state).toEqual({ count: 1, current: 0 });
+    expect(search.containerEl.querySelector('.document-search-count')?.textContent).toBe('1 of 1');
+    expect(revealed.length).toBe(before);
+    // Nothing left to find: the count says so instead of pointing at hits that are gone.
+    (sections[0] as Section).el.innerHTML = '<p>nothing</p>';
+    search.refresh();
+    expect(search.state).toEqual({ count: 0, current: -1 });
+    expect(search.containerEl.classList.contains('mod-no-match')).toBe(true);
+  });
+
+  it('does nothing on refresh while closed', () => {
+    const { search } = setup(['<p>alpha</p>']);
+    search.open();
+    type(search, 'alpha');
+    search.close();
+    search.refresh();
+    expect(search.state.count).toBe(0);
+  });
+
   it('searches again with the remembered text when reopened', () => {
     const { search } = setup(['<p>alpha</p>']);
     search.open();

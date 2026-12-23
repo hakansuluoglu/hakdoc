@@ -465,6 +465,24 @@ describe('unresolved links', () => {
   });
 });
 
+describe('find in the reading view', () => {
+  it('keeps its count true when the note is rendered again while the bar is open', async () => {
+    const h = tracked(harness());
+    await h.set('alpha beta alpha\n\ngamma alpha');
+    h.view.showSearch();
+    const input = h.view.containerEl.querySelector('.document-search-input input') as HTMLInputElement;
+    const count = (): string => h.view.containerEl.querySelector('.document-search-count')?.textContent ?? '';
+    input.value = 'alpha';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(count()).toBe('1 of 3');
+    // The same note, changed elsewhere: the view is given the new text without being cleared.
+    await h.set('alpha only once now');
+    await Promise.resolve();
+    expect(count()).toBe('1 of 1');
+    expect(h.view.containerEl.querySelector('.document-search-container')).not.toBeNull();
+  });
+});
+
 describe('interaction', () => {
   it('ticking a task edits the source through the owner', async () => {
     const h = tracked(harness());

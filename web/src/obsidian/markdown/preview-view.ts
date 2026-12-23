@@ -156,6 +156,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private refreshUnresolved: O.Debouncer<[], void>;
   /** The find bar, built the first time it is asked for. */
   private search: PreviewSearch<PreviewSection> | null = null;
+  private searchRefreshQueued = false;
 
   constructor(owner: I.MarkdownPreviewOwner) {
     const containerEl = createDiv({ cls: 'markdown-reading-view' });
@@ -289,6 +290,19 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     // `set` calls in a row are parsed once.
     this.stale = true;
     this.queueRender();
+    this.refreshSearch();
+  }
+
+  /** An open find bar counts again once the new content is rendered: its hits pointed into the old one. */
+  private refreshSearch(): void {
+    const search = this.search;
+    // One recount per render, however many times the text was set before it.
+    if (!search?.opened || this.searchRefreshQueued) return;
+    this.searchRefreshQueued = true;
+    void this.whenRendered().then(() => {
+      this.searchRefreshQueued = false;
+      search.refresh();
+    });
   }
 
   clear(): void {
@@ -323,6 +337,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     }
     this.stale = true;
     this.queueRender();
+    this.refreshSearch();
   }
 
   show(): void {
