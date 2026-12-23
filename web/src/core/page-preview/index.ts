@@ -2,7 +2,7 @@
 // reading view, the editor, the side panes and plugins), and the same preview as a sheet for a
 // long press where there is no hover.
 import type * as O from 'obsidian';
-import { HoverPopover, Keymap, Modal, Platform, Plugin, PluginSettingTab, PopoverState, Setting } from '@obsidian';
+import { ButtonComponent, HoverPopover, Keymap, Modal, Platform, Plugin, PluginSettingTab, PopoverState, Setting } from '@obsidian';
 import { asInternal, type HoverLinkEvent, type InternalPluginDefinition } from '@obsidian/internal';
 import { onLongPress } from '../backlink/kit/long-press';
 import { PreviewContent } from './content';
@@ -62,12 +62,11 @@ class PreviewSheet extends Modal {
     this.content = content;
     content.load();
     this.titleEl.setText(content.title);
-    new Setting(this.modalEl.createDiv({ cls: 'modal-button-container' })).addButton((button) =>
-      button
-        .setButtonText(STRINGS.openButton)
-        .setCta()
-        .onClick(() => content.open(null)),
-    );
+    // The button sits in the dialog's own button row, as in every other dialog, not in a settings row.
+    new ButtonComponent(this.modalEl.createDiv({ cls: 'modal-button-container' }))
+      .setButtonText(STRINGS.openButton)
+      .setCta()
+      .onClick(() => content.open(null));
     void content.ready.then(() => this.titleEl.setText(content.title));
   }
 

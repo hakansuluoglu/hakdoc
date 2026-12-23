@@ -9,6 +9,23 @@
   overflow: hidden;
 }
 
+/* A highlight broken over two lines keeps its rounded ends on both. */
+:is(.backlink-pane, .outgoing-link-pane) .search-result-file-matched-text {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/*
+ * File properties: in the narrow pane the empty entry field of a list would wrap to a line of its
+ * own under the pills, a blank band after every list. Until it has the focus it takes what is left
+ * of the last line, and wraps only when not even a small target would be left there.
+ */
+.workspace-leaf-content[data-type='file-properties'] .multi-select-container:not(:focus-within) > .multi-select-input:empty {
+  flex-basis: 0;
+  min-width: var(--size-4-6);
+  padding-inline: 0;
+}
+
 /* On the phone the navigation pill floats over the drawer: the last rows must scroll clear of it. */
 .is-phone .workspace-drawer :is(.tag-container, .backlink-pane, .outgoing-link-pane),
 .is-phone .workspace-drawer .workspace-leaf-content:is([data-type='outline'], [data-type='all-properties'], [data-type='file-properties']) > .view-content {

@@ -2,7 +2,7 @@
 // with its type and the number of notes that have it. A property can be given another type and be
 // renamed in every note at once.
 import type * as O from 'obsidian';
-import { ItemView, Keymap, Menu, Modal, Notice, Setting, TFile, debounce } from '@obsidian';
+import { ButtonComponent, ItemView, Keymap, Menu, Modal, Notice, Setting, TFile, debounce } from '@obsidian';
 import { asInternal, type PropertyTypeWidget, type VaultPropertyInfo } from '@obsidian/internal';
 import { editNoteText } from '../backlink/kit/active-note';
 import { NavHeader } from '../backlink/kit/nav-header';
@@ -86,9 +86,10 @@ class RenameModal extends Modal {
           text.inputEl.select();
         }, 0);
       });
-    new Setting(this.contentEl.createDiv({ cls: 'modal-button-container' }))
-      .addButton((button) => button.setButtonText(STRINGS.renameConfirm).setCta().onClick(submit))
-      .addButton((button) => button.setButtonText(STRINGS.cancel).onClick(() => this.close()));
+    // The buttons sit in the dialog's own button row, as in every other dialog, not in a settings row.
+    const buttons = this.modalEl.createDiv({ cls: 'modal-button-container' });
+    new ButtonComponent(buttons).setButtonText(STRINGS.renameConfirm).setCta().onClick(submit);
+    new ButtonComponent(buttons).setButtonText(STRINGS.cancel).onClick(() => this.close());
   }
 
   onClose(): void {
