@@ -50,3 +50,46 @@ test('the app boots on the fixture vault and reaches layout-ready', async ({ pag
   expect(state).toBe('ready');
   expect(problems).toEqual([]);
 });
+
+test('a note opens in the editor, typing is saved, and the reading view renders it', async ({ page, request }, testInfo) => {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.stack ?? error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(`error: ${message.text()}`);
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 20_000 });
+
+  const note = `Boot ${testInfo.project.name}.md`;
+  await page.evaluate(async (path) => {
+    const app = (window as any).app;
+    await app.vault.create(path, '# Heading\n\nA [[Welcome]] link and **bold**.\n');
+    await app.workspace.openLinkText(path, '', false);
+  }, note);
+
+  const content = page.locator('.workspace-leaf.mod-active .cm-content');
+  await expect(content).toBeVisible({ timeout: 10_000 });
+  await expect(content).toContainText('Heading');
+  await content.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('typed by the test');
+  await page.screenshot({ path: testInfo.outputPath('editor.png') });
+
+  // Saved to the server without any explicit action.
+  await expect
+    .poll(async () => (await request.get(`/api/fs/file?path=${encodeURIComponent(note)}`)).text(), { timeout: 10_000 })
+    .toContain('typed by the test');
+
+  await page.evaluate(async () => {
+    const app = (window as any).app;
+    const leaf = app.workspace.activeLeaf;
+    const state = leaf.getViewState();
+    await leaf.setViewState({ ...state, state: { ...state.state, mode: 'preview' } });
+  });
+  const preview = page.locator('.workspace-leaf.mod-active .markdown-preview-view');
+  await expect(preview.locator('h1')).toHaveText('Heading');
+  await expect(preview.locator('a.internal-link')).toHaveText('Welcome');
+  await expect(preview.locator('strong')).toHaveText('bold');
+  await page.screenshot({ path: testInfo.outputPath('reading.png') });
+  expect(problems).toEqual([]);
+});
