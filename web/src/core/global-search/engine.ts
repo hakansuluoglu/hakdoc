@@ -281,14 +281,18 @@ export class SearchRun {
     if (literals.length === 0) return () => unknown;
     const index = new Map(literals.map((literal, at) => [literal, at]));
     let masks: Map<string, number>;
+    let skipped: Set<string>;
     try {
       const answer = await asInternal(this.app).api.searchTerms(literals);
       masks = new Map(answer.files);
+      skipped = new Set(answer.skipped);
     } catch {
       this.degraded = true;
       return () => unknown;
     }
     return (path) => {
+      // The index left this note out (too large, unreadable): its absence from `files` says nothing.
+      if (skipped.has(path)) return unknown;
       const mask = masks.get(path) ?? 0;
       return (folded) => {
         const at = index.get(folded);

@@ -47,11 +47,14 @@ function findAll(node: QueryNode & { type: 'text' | 'regex' }, hay: Haystack, st
   if (node.type === 'text') {
     const needle = sensitive ? node.text : node.folded;
     if (needle === '') return false;
-    const source = sensitive ? hay.raw : hay.folded;
-    let at = source.indexOf(needle, start);
-    while (at !== -1 && at + needle.length <= end) {
+    const whole = sensitive ? hay.raw : hay.folded;
+    // Only the segment is searched: an indexOf over the whole text would run on to the next hit
+    // anywhere after it, once per line of a `line:` query.
+    const source = start === 0 && end === whole.length ? whole : whole.slice(start, end);
+    let at = source.indexOf(needle);
+    while (at !== -1) {
       found = true;
-      if (out.length < MAX_RANGES) out.push([at, at + needle.length]);
+      if (out.length < MAX_RANGES) out.push([start + at, start + at + needle.length]);
       at = source.indexOf(needle, at + needle.length);
     }
     return found;

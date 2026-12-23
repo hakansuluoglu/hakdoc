@@ -100,12 +100,19 @@ export const MAX_LOOKUP_TERMS = 30;
 /** Without change events (a watcher that is not running) the index is checked against the disk this often. */
 const RESYNC_AFTER_MS = 60_000;
 const READ_PARALLEL = 16;
+/** Characters compared (text length times terms) between two turns of the event loop: a few milliseconds of scanning. */
+const SCAN_SLICE = 2 * 1024 * 1024;
 
 export interface TermLookup {
   /** One entry per indexed file that contains at least one term: its path and a bit per term (bit i = `terms[i]`). */
   files: Array<[path: string, mask: number]>;
   /** Number of files the index covers. */
   indexed: number;
+  /**
+   * Notes and canvases the index does not cover (over the size limit, or unreadable): nothing is
+   * known about their content, so the client has to read them rather than rule them out.
+   */
+  skipped: string[];
 }
 
 interface IndexEntry {
@@ -123,6 +130,8 @@ interface IndexEntry {
 export class SearchIndex {
   private readonly vault: VaultFs;
   private readonly entries = new Map<string, IndexEntry>();
+  /** Notes that exist but are not in `entries`: too large or unreadable. Never in both. */
+  private readonly skipped = new Set<string>();
   /** Paths to check against the disk before the next answer. */
   private readonly dirty = new Set<string>();
   private needsWalk = true;
@@ -155,6 +164,7 @@ export class SearchIndex {
     if (change.event === 'delete') {
       const prefix = `${path}/`;
       for (const key of this.entries.keys()) if (key.startsWith(prefix)) this.entries.delete(key);
+      for (const key of this.skipped) if (key.startsWith(prefix)) this.skipped.delete(key);
     } else if (change.stat?.type === 'folder' || change.stat === undefined) {
       this.needsWalk = true;
     }
@@ -176,16 +186,27 @@ export class SearchIndex {
   async lookup(terms: string[]): Promise<TermLookup> {
     await this.sync();
     const needles = terms.slice(0, MAX_LOOKUP_TERMS).map((term) => foldText(term));
+    // Taken before the scan lets other requests in: a note their changes move between the index
+    // and the skipped list must still be in one of the two answers.
+    const entries = [...this.entries];
+    const skipped = [...this.skipped];
     const files: Array<[string, number]> = [];
-    for (const [path, entry] of this.entries) {
+    let work = 0;
+    for (const [path, entry] of entries) {
       let mask = 0;
       for (let i = 0; i < needles.length; i++) {
         const needle = needles[i] as string;
         if (needle !== '' && entry.folded.includes(needle)) mask |= 1 << i;
       }
       if (mask !== 0) files.push([path, mask]);
+      work += entry.folded.length * needles.length;
+      if (work >= SCAN_SLICE) {
+        work = 0;
+        // A large vault scanned in one go would hold back every other request: saves, reads, the websocket.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
     }
-    return { files, indexed: this.entries.size };
+    return { files, indexed: entries.length, skipped };
   }
 
   private sync(): Promise<void> {
@@ -216,15 +237,23 @@ export class SearchIndex {
     // Only what was indexed before the listing can be "gone": a note that arrives while the
     // listing runs is added by its own change event and must not be dropped again.
     const before = new Set(this.entries.keys());
+    const skippedBefore = new Set(this.skipped);
     const seen = new Set<string>();
+    const tooLarge = new Set<string>();
     const stale: string[] = [];
     for (const entry of await this.vault.tree()) {
-      if (entry.type !== 'file' || !INDEXED_EXTENSIONS.has(extensionOf(entry.path)) || entry.size > MAX_FILE_BYTES) continue;
+      if (entry.type !== 'file' || !INDEXED_EXTENSIONS.has(extensionOf(entry.path))) continue;
+      if (entry.size > MAX_FILE_BYTES) {
+        tooLarge.add(entry.path);
+        continue;
+      }
       seen.add(entry.path);
       const known = this.entries.get(entry.path);
       if (!known || known.mtime !== entry.mtime || known.size !== entry.size) stale.push(entry.path);
     }
     for (const key of before) if (!seen.has(key)) this.entries.delete(key);
+    for (const key of skippedBefore) if (!seen.has(key) && !tooLarge.has(key)) this.skipped.delete(key);
+    for (const key of tooLarge) this.skipped.add(key);
     await this.load(stale);
     this.lastWalk = Date.now();
   }
@@ -235,21 +264,29 @@ export class SearchIndex {
     await this.load(paths);
   }
 
-  /** Reads the given files into the index; a file that is gone, too large or unreadable leaves it. */
+  /** Reads the given files into the index; a file that is gone leaves it, one too large or unreadable is listed as skipped. */
   private async load(paths: string[]): Promise<void> {
     for (let at = 0; at < paths.length; at += READ_PARALLEL) {
       await Promise.all(
         paths.slice(at, at + READ_PARALLEL).map(async (path) => {
           try {
             const stat = await this.vault.stat(path);
-            if (!stat || stat.type !== 'file' || stat.size > MAX_FILE_BYTES) {
+            if (!stat || stat.type !== 'file') {
               this.entries.delete(path);
+              this.skipped.delete(path);
+              return;
+            }
+            if (stat.size > MAX_FILE_BYTES) {
+              this.entries.delete(path);
+              this.skipped.add(path);
               return;
             }
             const text = (await this.vault.read(path)).toString('utf8');
             this.entries.set(path, { mtime: stat.mtime, size: stat.size, folded: foldText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) });
+            this.skipped.delete(path);
           } catch {
             this.entries.delete(path);
+            this.skipped.add(path);
           }
         }),
       );
