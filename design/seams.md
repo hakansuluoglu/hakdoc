@@ -109,6 +109,19 @@ and nothing else.
 | `app.metadataCache.getFileInfo()` | metadata/ | core plugins (backlinks, search, graph) | VF §4 | no |
 | `app.metadataCache.fileCache` | metadata/ | core plugins (backlinks, search, graph); plugins: Tasks | PS §4.5 | no |
 | `app.metadataCache.getTags()` | metadata/ | core plugins (backlinks, search, graph); plugins: Copilot | PS §4.5 | no |
+| `app.metadataCache.app` | metadata/ | metadata/ | ours | no |
+| `app.metadataCache.vault` | metadata/ | metadata/ | ours | no |
+| `app.metadataCache.metadataCache` | metadata/ | core plugins (backlinks, search, graph) | MD §6.5, VF §4 | no |
+| `app.metadataCache.initialized` | metadata/ | plugin/ (boot, splash), core plugins | ARCH decisions after the foundation stage, 3 | no |
+| `app.metadataCache.inProgressTaskCount` | metadata/ | core plugins (search, graph) | ours | no |
+| `app.metadataCache.indexProgress` | metadata/ | plugin/ (splash) | ARCH decisions after the foundation stage, 3 | no |
+| `app.metadataCache.isCacheClean()` | metadata/ | core plugins (search, graph) | ours | no |
+| `app.metadataCache.onCleanCache()` | metadata/ | core plugins (search, graph) | ours | no |
+| `app.metadataCache.getCachedFiles()` | metadata/ | core plugins (search, graph) | ours | no |
+| `app.metadataCache.getLinkSuggestions()` | metadata/ | editor/ (link suggest), core plugins (switcher) | ours | no |
+| `app.metadataCache.getFrontmatterPropertyValuesForKey()` | metadata/ | metadata/ (property widgets), editor/ (properties) | ours | no |
+| `app.metadataCache.getAllPropertyInfos()` | metadata/ | metadata/ (`metadataTypeManager.properties`), core plugins (properties) | PL §6.8 | no |
+| `app.metadataCache.getFrontmatterTags()` | metadata/ | plugins: Copilot (optional call) | plugins: call site | no |
 | `app.metadataTypeManager.on` | metadata/ | editor/ (properties), settings | PL §6.8 | no |
 | `app.metadataTypeManager.app` | metadata/ | editor/ (properties), settings | PL §6.8 | no |
 | `app.metadataTypeManager.properties` | metadata/ | editor/ (properties), settings | PL §6.8 | no |
@@ -903,6 +916,7 @@ the host; the host's own signal is `css-change`.
 | `resolve` | `(file: TFile)` | metadata/ | yes |
 | `resolved` | `()` | metadata/, whenever the resolution queue drains | yes |
 | `finished` | `()` | metadata/, end of initialisation | **no** (name only, MD §6.5) |
+| `index-progress` | `(progress: IndexProgress)` | metadata/, during the first pass: at most about ten per second, plus one per phase change | **no** (ours; the splash listens) |
 
 ### 4.4 Other `Events` objects
 
@@ -969,11 +983,15 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
    observed call has a different shape or does not exist: `adapter.prime(files)`,
    `vault.loadConfig()`, `vault.populate(entries)` (observed: `vault.load()` scans the disk itself),
    `workspace.markLayoutReady()`, `secretStorage.load()`.
-5. **`metadataCache.initialize()` does not wait for the index.** PL §4.1 observed `resolved` before
-   the layout loads; ARCH start-up 7-8 says the index continues in the background and `resolved`
-   comes when it ends. The contract follows ARCH: `initialize()` resolves once cached entries are
-   readable. A plugin that reads `resolvedLinks` inside `onLayoutReady` without waiting for
-   `resolved` may see a partial map on a cold cache.
+5. **`metadataCache.initialize()` waits for the first full pass** (replaced by ARCH "Decisions after
+   the foundation stage", item 3; the earlier text said it resolved as soon as cached entries were
+   readable). It resolves once every note has an entry (adopted from the persisted cache or freshly
+   parsed), links are resolved, the first `resolved` has fired and `initialized` is `true`: the
+   observed order of PL §4.1, `resolved` before the layout loads. A warm start reads the persisted
+   cache and is fast; a cold start fetches and parses in batches off the main thread and reports
+   `metadataCache.indexProgress` (`{ phase, done, total, cached }`) through the event
+   `index-progress`, for the splash. It never rejects: a note that could not be read is retried in
+   the background and gets its `changed` / `resolve` / `resolved` then.
 6. **`loadLayout` and `markLayoutReady` are two calls.** The observed app does both inside
    `loadLayout`. Splitting them matches ARCH phases 7 and 8 and lets `App` (and tests) act between
    them.

@@ -20,6 +20,20 @@ export interface MetadataCacheEventMap {
   resolved: [];
   /** Internal end-of-initialisation marker, observed by name only [MD §6.5]. */
   finished: [];
+  /** Ours: the first pass moved on; at most about ten per second, plus one per phase change [ARCH decisions after the foundation stage, 3]. */
+  'index-progress': [progress: IndexProgress];
+}
+
+/** State of the first indexing pass, for the splash screen. Ours [ARCH decisions after the foundation stage, 3]. */
+export interface IndexProgress {
+  /** `idle` before `initialize()`, `cache` while the persisted cache is read, `index` while notes are fetched and parsed, `links` while links are resolved, `done` afterwards [ARCH decisions after the foundation stage, 3]. */
+  phase: 'idle' | 'cache' | 'index' | 'links' | 'done';
+  /** Markdown files that have an entry so far, adopted from the persisted cache or freshly parsed [ARCH decisions after the foundation stage, 3]. */
+  done: number;
+  /** Markdown files in the vault when the pass started [ARCH decisions after the foundation stage, 3]. */
+  total: number;
+  /** How many of `done` came from the persisted cache [ARCH decisions after the foundation stage, 3]. */
+  cached: number;
 }
 
 /** One record of the `file` store: what the cache knows about a path [VF §4]. */
@@ -28,14 +42,30 @@ export interface FileCacheEntry {
   mtime: number;
   /** Size in bytes; with `mtime` it decides whether the entry is reused [VF §4]. */
   size: number;
-  /** Lower-case hex SHA-256 of the content; key of the shared metadata record [VF §4]. */
+  /** Lower-case hex SHA-256 of the content; key of the shared metadata record. `''` for a file that is not Markdown: attachments are never downloaded just to hash them [VF §4]. */
   hash: string;
 }
 
 /** Result of `getBacklinksForFile`; Copilot iterates `data` as `[sourcePath, …]` entries and also takes its keys [PS §4.5]. */
 export interface BacklinkResult {
   /** Source path → the references in that file which point at the target. Only the key side is observed [PS §4.5]. */
-  data: Map<string, O.ReferenceCache[]>;
+  data: Map<string, O.Reference[]>;
+}
+
+/** One entry of `getLinkSuggestions()`. Shape ours; no plugin of the acceptance set reads it [seams.md §1 metadata/]. */
+export interface LinkSuggestion {
+  /** The file the suggestion stands for; `null` for a link target that does not exist yet [seams.md §1 metadata/]. */
+  file: O.TFile | null;
+  /** Vault path of `file`, or the unresolved link path as written [seams.md §1 metadata/]. */
+  path: string;
+  /** Set when the entry stands for one of the file's `aliases` [seams.md §1 metadata/]. */
+  alias?: string;
+}
+
+/** Entry of `getAllPropertyInfos()`: a property as seen across the vault. Shape ours beyond `{name, widget}` [PL §6.8]. */
+export interface VaultPropertyInfo extends PropertyInfo {
+  /** Number of notes whose frontmatter has the key [seams.md §1 metadata/]. */
+  occurrences: number;
 }
 
 /** `app.metadataCache` beyond the public typings. */
@@ -55,15 +85,47 @@ export interface MetadataCacheInternal extends O.MetadataCache {
   fileCache: Record<string, FileCacheEntry>;
   /** Tag (with `#`) → count over the vault; observed as a name probe in Copilot, shape not verified [PS §4.5]. */
   getTags(): Record<string, number>;
+
+  // The members below are named in no spec and reached by no acceptance plugin. Each has the plain
+  // meaning of its name; signatures and shapes are ours.
+  /** Back-reference [seams.md §1 metadata/]. */
+  app: AppInternal;
+  /** `app.vault` [seams.md §1 metadata/]. */
+  vault: O.Vault;
+  /** Content hash → metadata; identical contents share one object [MD §6.5, VF §4]. */
+  metadataCache: Record<string, O.CachedMetadata>;
+  /** `true` once the first full pass has ended: every note has an entry, links are resolved, the first `resolved` has fired [ARCH decisions after the foundation stage, 3]. */
+  initialized: boolean;
+  /** Notes waiting to be read and parsed, or being parsed; `0` when the cache is current [seams.md §1 metadata/]. */
+  inProgressTaskCount: number;
+  /** State of the first pass, for the splash; event `index-progress` reports changes [ARCH decisions after the foundation stage, 3]. */
+  indexProgress: IndexProgress;
+  /** `true` when nothing is waiting to be parsed or resolved [seams.md §1 metadata/]. */
+  isCacheClean(): boolean;
+  /** Runs `callback` once the cache is clean: at once when it already is, otherwise right after the next `resolved` [seams.md §1 metadata/]. */
+  onCleanCache(callback: () => void): void;
+  /** Paths of every file that has a record, all extensions [seams.md §1 metadata/]. */
+  getCachedFiles(): string[];
+  /** Every file, every alias of a note, and every unresolved link target, for link completion [seams.md §1 metadata/]. */
+  getLinkSuggestions(): LinkSuggestion[];
+  /** Distinct text values the property has across the vault (list items counted singly), for value completion [seams.md §1 metadata/]. */
+  getFrontmatterPropertyValuesForKey(key: string): string[];
+  /** Lower-cased property key → name as first written, inferred or assigned widget, number of notes [PL §6.8]. */
+  getAllPropertyInfos(): Record<string, VaultPropertyInfo>;
+  /** Like `getTags()` for frontmatter tags only; Copilot calls it when present [plugins: Copilot]. */
+  getFrontmatterTags(): Record<string, number>;
 }
 
 /** Boot-phase calls `App` makes on the metadata cache. */
 export interface MetadataCacheBoot {
   /**
    * Phase 7, after `vault.populate`. Opens the IndexedDB cache, adopts every entry whose mtime and
-   * size still match, and starts indexing the rest in the background; resolves once cached entries
-   * are readable through `getFileCache`. `changed`/`resolve` follow per file and the first `resolved`
-   * fires when the first full pass ends, which may be after layout-ready [ARCH start-up 7-8, PL §4.1 step 9].
+   * size still match, fetches and parses the rest in batches off the main thread (`changed` per
+   * parsed note), resolves the links of every note (`resolve` per note) and fires the first
+   * `resolved`. Resolves after that, with `initialized === true`: the first full pass ends before
+   * the layout loads. It never rejects; a note that could not be read is retried in the background.
+   * Progress is in `indexProgress` / event `index-progress`
+   * [ARCH decisions after the foundation stage, 3; PL §4.1 step 9].
    */
   initialize(): Promise<void>;
 }
@@ -109,10 +171,42 @@ export interface PropertyTypeWidget {
   name(): string;
   /** Whether a value fits this widget [PL §6.8]. */
   validate(value: unknown): boolean;
-  /** Renders an editor for one value; the context argument is observed by arity only [PL §6.8]. */
-  render(containerEl: HTMLElement, value: unknown, ctx: unknown): unknown;
-  /** Present on some widgets only [PL §6.8]. */
+  /**
+   * Renders an editor for one value into `containerEl`, which the caller creates as
+   * `div.metadata-property-value[data-property-type]`. The context is observed by arity only; its
+   * shape here is ours, and the built-in widgets tolerate a missing or partial one [PL §6.8, DC §5.3].
+   */
+  render(containerEl: HTMLElement, value: unknown, ctx: PropertyRenderContext): PropertyWidgetComponent | void;
+  /** Present on some widgets only: keys that always get this widget and cannot be given another [PL §6.8]. */
   reservedKeys?: string[];
+}
+
+/** Third argument of a property widget's `render`. Shape ours: the spec has the arity only [PL §6.8]. */
+export interface PropertyRenderContext {
+  /** The app: link navigation and value suggestions go through it [PL §6.8]. */
+  app?: O.App;
+  /** The property key being edited [PL §6.8]. */
+  key?: string;
+  /** Path of the note the property belongs to; `''` when there is none [PL §6.8]. */
+  sourcePath?: string;
+  /** Called with the new value each time the user commits a change (blur, Enter, a pill added or removed, a toggle) [PL §6.8]. */
+  onChange?(value: unknown): void;
+  /** Called when the widget gives focus back (Escape, or Enter in a one-line editor) [PL §6.8]. */
+  blur?(): void;
+  // The caller may carry more on the same object (its own editor, for instance); widgets ignore it.
+  [extra: string]: unknown;
+}
+
+/** What a built-in property widget's `render` returns. Shape ours [PL §6.8]. */
+export interface PropertyWidgetComponent {
+  /** The widget id that rendered it [PL §6.8]. */
+  type: string;
+  /** The value container that was passed to `render` [DC §5.3]. */
+  containerEl: HTMLElement;
+  /** Moves keyboard focus into the editor; `end` puts the caret behind the text [PL §6.8]. */
+  focus(mode?: 'start' | 'end' | 'both'): void;
+  /** Shows another value without calling `onChange` (the note changed underneath) [PL §6.8]. */
+  setValue(value: unknown): void;
 }
 
 /** `app.metadataTypeManager` [PL §6.8]. LOAD PATH (Tasks calls `getAllProperties` and `setType` during start-up, inside a try/catch). */
