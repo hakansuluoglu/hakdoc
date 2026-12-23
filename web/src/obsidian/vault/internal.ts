@@ -16,6 +16,54 @@ export interface AdapterError extends Error {
   code: string;
 }
 
+/**
+ * What `vault.modify`, `modifyBinary`, `process` and `append` reject with when the server holds a
+ * version other than the one the caller's content was based on. Nothing was written and `file.stat`
+ * already shows the server's state, so "keep mine" is writing again (with the new `file.stat.mtime`
+ * as base) and "take theirs" is `vault.read(file)`. Recognise it by `code === 'ECONFLICT'`
+ * [ARCH data flow].
+ */
+export interface VaultConflict extends AdapterError {
+  /** Always `'ECONFLICT'` [ARCH data flow]. */
+  code: string;
+  /** Vault path of the file [ARCH data flow]. */
+  path?: string;
+  /** The server's state of the file now; `null` when it was deleted there [ARCH data flow]. */
+  stat: { type: 'file' | 'folder'; ctime: number; mtime: number; size: number } | null;
+  /** The modification time the refused write was based on [ARCH data flow]. */
+  baseMtime: number;
+}
+
+/**
+ * Write options of the vault: the public ones plus the precondition. `ifMtime` is the modification
+ * time of the version the caller's content is based on (the `file.stat.mtime` it saw when it read
+ * the text). Left out, the vault uses the time it knows at the moment of the call, which only
+ * protects against changes it has not heard of yet: a caller that holds text across a remote
+ * `modify` event (an editor with unsaved changes) must pass it [ARCH data flow].
+ */
+export interface VaultWriteOptions extends O.DataWriteOptions {
+  /** Refuse with a {@link VaultConflict} unless the file's modification time on the server is this [ARCH data flow]. */
+  ifMtime?: number;
+}
+
+/** Payload of the vault event `hakdoc:sync` [ARCH data flow]. */
+export interface VaultSyncState {
+  /** Whether the server answered the last request or the event socket is open [ARCH data flow]. */
+  online: boolean;
+  /** Writes waiting in the offline queue [ARCH data flow]. */
+  pending: number;
+  /** Queued writes the server refused for good; they stay stored until retried or discarded [ARCH data flow]. */
+  failed: number;
+}
+
+/** Payload of the vault event `hakdoc:conflict` [ARCH data flow]. */
+export interface VaultConflictInfo {
+  /** The file whose queued edit could not be applied; it now shows the server's version [ARCH data flow]. */
+  path: string;
+  /** Where the queued edit was saved instead, next to the file [ARCH data flow]. */
+  conflictPath: string;
+}
+
 /** UTF-8 text of config files fetched before the App exists, keyed by vault path; `null` = file missing [ARCH start-up 2]. */
 export type PrefetchedFiles = Awaited<ReturnType<ServerApi['readMany']>>;
 
@@ -35,6 +83,28 @@ export interface HttpAdapter extends O.DataAdapter {
   basePath: string;
   /** Templater reads `adapter.fs.uri` next to `basePath` on the mobile profile; only `uri` is observed [PS §2]. */
   fs: { uri: string };
+  /** HakDoc's own: what waits in the offline write queue, in sending order; for a "pending changes" list [seams.md vault contract]. */
+  queuedWrites(): QueuedWriteInfo[];
+  /** HakDoc's own: puts a write the server refused for good back in line and sends the queue [seams.md vault contract]. */
+  retryFailed(path: string): Promise<void>;
+  /** HakDoc's own: throws a queued write away, content included; only on an explicit user decision [seams.md vault contract]. */
+  discardQueued(path: string): Promise<void>;
+}
+
+/** One entry of the offline write queue as shown to the user [seams.md vault contract]. */
+export interface QueuedWriteInfo {
+  /** Vault path the content is for [seams.md vault contract]. */
+  path: string;
+  /** `pending`: will be sent; `failed`: the server refused it for good and it waits for a decision [seams.md vault contract]. */
+  state: 'pending' | 'failed';
+  /** When the path entered the queue, epoch ms [seams.md vault contract]. */
+  queuedAt: number;
+  /** When the queued content was written, epoch ms [seams.md vault contract]. */
+  mtime: number;
+  /** Size of the queued content in bytes [seams.md vault contract]. */
+  size: number;
+  /** For `failed`: the server's code and message [seams.md vault contract]. */
+  error?: { code: string; message: string };
 }
 
 /** Boot-phase calls `App` makes on the adapter. */
@@ -218,6 +288,19 @@ export interface VaultEventMap {
    * listen to it for `data.json` / `<core id>.json` [PL §4.7, §6.1, §6.4].
    */
   raw: [path: string];
+  /**
+   * HakDoc's own: the connection state or the number of queued writes changed. The shell shows it;
+   * `vault.isOnline` and `vault.pendingWrites` hold the same values [ARCH data flow].
+   */
+  'hakdoc:sync': [state: VaultSyncState];
+  /**
+   * HakDoc's own: an edit made offline was based on a version that another device replaced
+   * meanwhile. The edit was saved as a new file next to the note and the note shows the server's
+   * version; fired after both tree changes [ARCH data flow].
+   */
+  'hakdoc:conflict': [info: VaultConflictInfo];
+  /** HakDoc's own: the server refused a queued write for a reason retrying will not cure (`code` is the server's) [ARCH data flow]. */
+  'hakdoc:write-failed': [info: { path: string; code: string; message: string }];
   /** Observed by name only [PL §6.10]. */
   closed: [];
   /** Observed by name only [PL §6.10]. */
@@ -237,6 +320,18 @@ export interface VaultInternal extends O.Vault {
   config: VaultConfig;
   /** Path → file or folder for everything in the tree [PL §6.10]. */
   fileMap: Record<string, O.TAbstractFile>;
+  /** HakDoc's own: `false` while the server does not answer; changes are announced by `hakdoc:sync` [ARCH data flow]. */
+  isOnline: boolean;
+  /** HakDoc's own: number of writes waiting in the offline queue; changes are announced by `hakdoc:sync` [ARCH data flow]. */
+  pendingWrites: number;
+  /** HakDoc's own: queued writes the server refused for good; they keep their content until `adapter.retryFailed` or `discardQueued` [seams.md vault contract]. */
+  failedWrites: number;
+  /** HakDoc's own: conflict copies made since this page loaded, oldest first; `hakdoc:conflict` announces each as it happens [seams.md vault contract]. */
+  recentConflicts: VaultConflictInfo[];
+  /** Public `modify` with the precondition option; rejects with a {@link VaultConflict} [ARCH data flow]. */
+  modify(file: O.TFile, data: string, options?: VaultWriteOptions): Promise<void>;
+  /** Public `modifyBinary` with the precondition option; rejects with a {@link VaultConflict} [ARCH data flow]. */
+  modifyBinary(file: O.TFile, data: ArrayBuffer, options?: VaultWriteOptions): Promise<void>;
 
   /** `config[key]`, else the built-in default, else `undefined`; arrays and objects as deep copies. Must read through `this.config` (Kanban's proxy) [PL §6.10, ED §3.6]. */
   getConfig<K extends keyof VaultConfig & string>(key: K): VaultConfig[K];
@@ -280,22 +375,25 @@ export interface VaultInternal extends O.Vault {
 /** Boot-phase calls `App` makes on the vault, in phase order. */
 export interface VaultBoot {
   /**
-   * Phase 3. Reads `appearance.json` then `app.json` into `config` (app.json wins), migrates
-   * `editorFontFamily`, materialises `showRibbon`, schedules a save [PL §6.10]. Fires no event.
+   * Phase 3. Restores the offline write queue of an earlier page, then reads `appearance.json` and
+   * `app.json` into `config` (app.json wins), migrates `editorFontFamily`, materialises `showRibbon`
+   * and schedules a save when that changed anything [PL §6.10]. Fires no event.
    */
   loadConfig(): Promise<void>;
   /**
    * Phase 6. Builds the tree from the prefetched entries (parents before children) and fires `create`
    * synchronously for every folder and file, in entry order [PL §4.1 step 8]. Before this call
-   * `getFiles()` is `[]` and `getRoot()` is an empty root; change events that arrived since
-   * construction are applied right after.
+   * `getFiles()` is `[]` and `getRoot()` is an empty root. Paths that change events mentioned since
+   * construction are looked up on the server right after (asynchronously), and files that exist only
+   * in the offline write queue are added.
    */
   populate(entries: TreeEntry[]): void;
 }
 
 /**
- * `new Vault(app, adapter, name)`. May read `app.api` and `app.events` only. It subscribes to
- * `app.events` here: `raw` fires from this moment on, tree changes are queued until `populate`.
+ * `new Vault(app, adapter, name)`. May read `app.api`, `app.events` and `app.appId` only (the id names
+ * the per-device config-dir override in localStorage). It subscribes to `app.events` here: `raw`
+ * fires from this moment on, tree changes are queued until `populate`.
  */
 export type VaultConstructor = new (app: AppInternal, adapter: HttpAdapter, name: string) => VaultInternal & VaultBoot;
 
