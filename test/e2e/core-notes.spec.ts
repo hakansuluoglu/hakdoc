@@ -264,6 +264,87 @@ test.describe('daily notes', () => {
   });
 });
 
+async function openNote(page: Page, vaultPath: string): Promise<void> {
+  await page.evaluate((target) => (window as any).app.workspace.openLinkText(target, '', false, { state: { mode: 'source' } }), vaultPath);
+  await expect.poll(() => activePath(page)).toBe(vaultPath);
+  await expect(page.locator('.workspace-leaf.mod-active .cm-content')).toBeVisible();
+}
+
+/** Puts the caret at the end of the active note, as a click below the last line does. */
+async function caretToEnd(page: Page): Promise<void> {
+  await page.locator('.workspace-leaf.mod-active .cm-content').click();
+  await page.evaluate(() => {
+    const editor = (window as any).app.workspace.activeEditor.editor;
+    editor.setCursor(editor.lastLine(), editor.getLine(editor.lastLine()).length);
+  });
+}
+
+test.describe('templates', () => {
+  test('a template is picked from the folder and inserted with its variables, its properties merged into the note', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    const project = testInfo.project.name;
+    const note = `Template target ${project}.md`;
+    const template = `Templates/Meeting ${project}.md`;
+    await putFile(request, template, '---\ntags:\n  - meeting\ntype: note\n---\n## Agenda for {{title}}\n\nHeld on {{date}} at {{time}} ({{date:dddd}}).\n');
+    await putFile(request, note, '---\ntags:\n  - mine\n---\nIntro line\n');
+    await page.clock.setFixedTime(new Date(today(testInfo).iso));
+    await boot(page);
+    try {
+      // Without a template folder the command explains what is missing instead of doing nothing.
+      await openNote(page, note);
+      await ribbon(page, testInfo, 'Insert template');
+      await expect(page.locator('.notice', { hasText: 'No template folder is set.' })).toBeVisible();
+
+      await openSettingsTab(page, testInfo, 'Templates');
+      const folder = settingRow(page, 'Template folder location').locator('input');
+      await folder.fill('Templates');
+      await page.keyboard.press('Escape');
+      const dateFormat = settingRow(page, 'Date format').locator('input');
+      await dateFormat.fill('DD.MM.YYYY');
+      const expectedDate = today(testInfo).day.split('-').reverse().join('.');
+      await expect(settingRow(page, 'Date format').locator('.setting-item-format-sample b')).toHaveText(expectedDate);
+      await page.screenshot({ path: testInfo.outputPath('templates-settings.png') });
+      await closeSettings(page);
+      await expectConfig(request, 'templates', { folder: 'Templates', dateFormat: 'DD.MM.YYYY' });
+
+      await caretToEnd(page);
+      await ribbon(page, testInfo, 'Insert template');
+      const prompt = page.locator('.modal-container .prompt');
+      // Every note of the folder is offered by its name (the other project's template may be among them).
+      await expect(prompt.locator('.suggestion-item', { hasText: /^Daily$/ })).toBeVisible();
+      await expect(prompt.locator('.suggestion-item', { hasText: `Meeting ${project}` })).toBeVisible();
+      await prompt.locator('input').fill(`meet ${project}`);
+      await expect(prompt.locator('.suggestion-item')).toHaveCount(1);
+      await page.screenshot({ path: testInfo.outputPath('templates-picker.png') });
+      if (isPhone(testInfo)) await prompt.locator('.suggestion-item').tap();
+      else await page.keyboard.press('Enter');
+      await expect(page.locator('.modal-container')).toHaveCount(0);
+
+      const weekday = isPhone(testInfo) ? 'Tuesday' : 'Wednesday';
+      const merged = `---\ntags:\n  - mine\n  - meeting\ntype: note\n---\nIntro line\n## Agenda for Template target ${project}\n\nHeld on ${expectedDate} at 09:30 (${weekday}).\n`;
+      await expect.poll(() => readFile(request, note)).toBe(merged);
+      await expect(page.locator('.workspace-leaf.mod-active .metadata-container')).toContainText('meeting');
+      await page.screenshot({ path: testInfo.outputPath('templates-inserted.png') });
+
+      // The insertion is one step: a single undo takes the body and the merged properties back out.
+      await runCommand(page, 'editor:undo');
+      await expect.poll(() => readFile(request, note)).toBe('---\ntags:\n  - mine\n---\nIntro line\n');
+
+      // The date and time commands use the configured formats.
+      await caretToEnd(page);
+      expect(await runCommand(page, 'insert-current-date')).toBe(true);
+      await page.keyboard.type(' ');
+      await runCommand(page, 'insert-current-time');
+      await expect.poll(() => readFile(request, note)).toBe(`---\ntags:\n  - mine\n---\nIntro line\n${expectedDate} 09:30`);
+      expect(problems).toEqual([]);
+    } finally {
+      await removeFile(request, note);
+      await removeFile(request, template);
+      await restoreConfig(request, 'templates', null);
+    }
+  });
+});
+
 // The public bundles of the acceptance plugins live outside the repository; found by walking up
 // from the working directory (a worktree sits two levels below the main checkout).
 async function findBundles(): Promise<string | null> {
