@@ -1,6 +1,8 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import { VaultError, type VaultErrorCode } from '../vault/paths.ts';
-import type { VaultFs, WriteOptions } from '../vault/vault-fs.ts';
+import { toStat, type VaultFs, type WriteOptions } from '../vault/vault-fs.ts';
 import type { VaultWatcher } from '../vault/watcher.ts';
 import { searchVault } from '../vault/search.ts';
 import { clientIdOf } from './security.ts';
@@ -18,6 +20,12 @@ const STATUS: Record<VaultErrorCode, number> = {
 };
 
 const MAX_FILE_BYTES = '512mb';
+/**
+ * A file up to this size is answered from one open handle: its bytes and the size and times that
+ * describe them then belong to the same version of the file. Larger files and range requests are
+ * streamed.
+ */
+const WHOLE_READ_MAX_BYTES = 16 * 1024 * 1024;
 
 type Handler = (req: Request, res: Response) => Promise<void>;
 
@@ -90,13 +98,52 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
       throw missing;
     }
     if (stat.type !== 'file') throw new VaultError('EISDIR', `is a folder: ${vaultPath}`);
-    res.setHeader('X-Hakdoc-Mtime', String(stat.mtime));
-    res.setHeader('X-Hakdoc-Ctime', String(stat.ctime));
-    res.setHeader('X-Hakdoc-Size', String(stat.size));
     res.setHeader('Cache-Control', 'no-cache');
     // Vault files are data, never pages: stop the browser from running them as documents.
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'");
+    if (!req.headers.range && stat.size <= WHOLE_READ_MAX_BYTES) {
+      // Stat-then-stream can pair the size of one version with the bytes of the next when a write
+      // (an atomic replace) lands in between: the reader then got the first bytes of the new file,
+      // cut at the old length. Reading through one handle cannot mix versions.
+      let handle: fs.FileHandle;
+      try {
+        handle = await fs.open(absolute, 'r');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        const missing = new VaultError('ENOENT', `no such file: ${vaultPath}`);
+        if (answerQuietlyMissing(req, res, missing)) return;
+        throw missing;
+      }
+      let current;
+      let data: Buffer;
+      try {
+        current = toStat(await handle.stat());
+        data = await handle.readFile();
+      } finally {
+        await handle.close();
+      }
+      res.setHeader('X-Hakdoc-Mtime', String(current.mtime));
+      res.setHeader('X-Hakdoc-Ctime', String(current.ctime));
+      res.setHeader('X-Hakdoc-Size', String(data.length));
+      res.setHeader('ETag', `W/"${data.length.toString(16)}-${current.mtime.toString(16)}"`);
+      res.setHeader('Last-Modified', new Date(current.mtime).toUTCString());
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.type(path.extname(absolute) || 'application/octet-stream');
+      // The validator is exact (size and time of the bytes just read), so a match needs no body.
+      const etag = res.getHeader('ETag');
+      const known = String(req.headers['if-none-match'] ?? '').split(',').map((value) => value.trim());
+      if (known.includes(String(etag)) || known.includes('*')) {
+        res.status(304).end();
+        return;
+      }
+      res.setHeader('Content-Length', String(data.length));
+      res.end(data);
+      return;
+    }
+    res.setHeader('X-Hakdoc-Mtime', String(stat.mtime));
+    res.setHeader('X-Hakdoc-Ctime', String(stat.ctime));
+    res.setHeader('X-Hakdoc-Size', String(stat.size));
     await new Promise<void>((resolve, reject) => {
       res.sendFile(absolute, { dotfiles: 'allow' }, (error) => (error ? reject(error) : resolve()));
     });
