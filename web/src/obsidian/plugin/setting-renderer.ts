@@ -83,30 +83,36 @@ function renderControl(host: DefinitionHost, setting: O.Setting, def: O.SettingD
     setting.setErrorMessage(message || null);
     return !message;
   };
-  const commit = async (value: unknown): Promise<void> => {
-    if (!(await validate(value))) return;
-    await binding.onChange(value);
-    host.refreshDomState();
+  const apply = (value: unknown): void => {
+    const result = binding.onChange(value);
+    // Predicates of other rows may depend on the value just stored.
+    if (result instanceof Promise) result.then(() => host.refreshDomState(), (error: unknown) => console.error(error));
+    else host.refreshDomState();
+  };
+  // Without a validator the change is stored synchronously, like a hand-written onChange would.
+  const commit = (value: unknown): void => {
+    if (!control.validate) apply(value);
+    else void validate(value).then((valid) => (valid ? apply(value) : undefined));
   };
   // The stored value may already be invalid; it is reported, never replaced.
   if (control.validate && initial !== undefined && initial !== null) void validate(initial);
 
   switch (control.type) {
     case 'toggle':
-      setting.addToggle((toggle) => toggle.setValue(!!initial).onChange((value) => void commit(value)));
+      setting.addToggle((toggle) => toggle.setValue(!!initial).onChange((value) => commit(value)));
       break;
     case 'dropdown':
       setting.addDropdown((dropdown) => {
         dropdown.addOptions(control.options);
         if (initial !== undefined && initial !== null) dropdown.setValue(String(initial));
-        dropdown.onChange((value) => void commit(value));
+        dropdown.onChange((value) => commit(value));
       });
       break;
     case 'textarea':
       setting.addTextArea((area) => {
         if (control.placeholder) area.setPlaceholder(control.placeholder);
         if (control.rows) area.inputEl.rows = control.rows;
-        area.setValue(initial === undefined || initial === null ? '' : String(initial)).onChange((value) => void commit(value));
+        area.setValue(initial === undefined || initial === null ? '' : String(initial)).onChange((value) => commit(value));
       });
       break;
     case 'number':
@@ -120,7 +126,7 @@ function renderControl(host: DefinitionHost, setting: O.Setting, def: O.SettingD
         text.setValue(initial === undefined || initial === null ? '' : String(initial)).onChange((value) => {
           if (value.trim() === '') return;
           const number = Number(value);
-          if (!Number.isNaN(number)) void commit(number);
+          if (!Number.isNaN(number)) commit(number);
         });
       });
       break;
@@ -128,13 +134,13 @@ function renderControl(host: DefinitionHost, setting: O.Setting, def: O.SettingD
       setting.addSlider((slider) => {
         slider.setLimits(control.min, control.max, control.step);
         if (typeof initial === 'number') slider.setValue(initial);
-        slider.setDynamicTooltip().onChange((value) => void commit(value));
+        slider.setDynamicTooltip().onChange((value) => commit(value));
       });
       break;
     case 'color':
       setting.addColorPicker((color) => {
         if (typeof initial === 'string' && initial) color.setValue(initial);
-        color.onChange((value) => void commit(value));
+        color.onChange((value) => commit(value));
       });
       break;
     case 'text':
@@ -147,7 +153,7 @@ function renderControl(host: DefinitionHost, setting: O.Setting, def: O.SettingD
       setting.addText((text) => {
         const placeholder = (control as { placeholder?: string }).placeholder;
         if (placeholder) text.setPlaceholder(placeholder);
-        text.setValue(initial === undefined || initial === null ? '' : String(initial)).onChange((value) => void commit(value));
+        text.setValue(initial === undefined || initial === null ? '' : String(initial)).onChange((value) => commit(value));
       });
   }
 }

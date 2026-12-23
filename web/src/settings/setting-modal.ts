@@ -72,8 +72,8 @@ export class SettingModal extends Modal implements I.SettingModal {
   searchResultsEl: HTMLElement;
   /** Flattened tab names and declared setting names; rebuilt on demand after `refreshSearch`. */
   searchIndex: SearchEntry[] | null;
-  /** Guards `refreshCurrentPage` against a tab whose `display()` calls `update()`. */
-  refreshing: boolean;
+  /** Set while the open tab renders; guards against a tab whose `display()` calls `update()`. */
+  rendering: boolean;
 
   constructor(app: I.AppInternal) {
     super(app);
@@ -83,7 +83,7 @@ export class SettingModal extends Modal implements I.SettingModal {
     this.settingTabs = [];
     this.pluginTabs = [];
     this.searchIndex = null;
-    this.refreshing = false;
+    this.rendering = false;
 
     this.modalEl.addClass('mod-settings', 'mod-sidebar-layout');
     this.titleEl.empty();
@@ -219,7 +219,9 @@ export class SettingModal extends Modal implements I.SettingModal {
 
   private renderActiveTab(): void {
     const tab = this.activeTab as Tab | null;
-    if (!tab) return;
+    // A tab whose `display()` calls `update()` asks for a re-render of itself; once is enough.
+    if (!tab || this.rendering) return;
+    this.rendering = true;
     try {
       // A classic plugin tab has no definitions, so this ends in its own `display()`.
       if (typeof tab.renderTab === 'function') tab.renderTab();
@@ -228,6 +230,8 @@ export class SettingModal extends Modal implements I.SettingModal {
       // A plugin's broken tab must not take the whole settings screen with it.
       console.error(error);
       tab.containerEl.createDiv({ cls: 'setting-tab-error mod-warning', text: t('settings.tab-error', { reason: error instanceof Error ? error.message : String(error) }) });
+    } finally {
+      this.rendering = false;
     }
   }
 
@@ -333,13 +337,7 @@ export class SettingModal extends Modal implements I.SettingModal {
   }
 
   refreshCurrentPage(tab: O.SettingTab): void {
-    if (!this.isOpen || this.activeTab !== tab || this.refreshing) return;
-    this.refreshing = true;
-    try {
-      this.renderActiveTab();
-    } finally {
-      this.refreshing = false;
-    }
+    if (this.isOpen && this.activeTab === tab) this.renderActiveTab();
   }
 
   private buildSearchIndex(): SearchEntry[] {
