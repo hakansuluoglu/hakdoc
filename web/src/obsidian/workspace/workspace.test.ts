@@ -383,6 +383,43 @@ describe('opening', () => {
     expect(workspace.activeLeaf?.id).toBe('1111111111111112');
   });
 
+  it('a view set active in a closed sidebar opens the sidebar only when the user asked for it', async () => {
+    const fake = await boot();
+    const { workspace } = fake;
+    const activation = { isActive: false };
+    Object.defineProperty(window.navigator, 'userActivation', { value: activation, configurable: true });
+    try {
+      // Start-up code of a plugin: the pane is created and active, the sidebar stays closed.
+      const quiet = workspace.getRightLeaf(false) as WorkspaceLeaf;
+      await quiet.setViewState({ type: 'pane', active: true });
+      expect(workspace.rightSplit.collapsed).toBe(true);
+      quiet.detach();
+      // The same call from a click (a ribbon button): the pane comes into view.
+      activation.isActive = true;
+      const shown = workspace.getRightLeaf(false) as WorkspaceLeaf;
+      await shown.setViewState({ type: 'pane', active: true });
+      expect(workspace.rightSplit.collapsed).toBe(false);
+      expect(workspace.activeLeaf).toBe(shown);
+      // Not asked to be active: nothing moves, click or not.
+      workspace.rightSplit.collapse();
+      const background = workspace.getRightLeaf(false) as WorkspaceLeaf;
+      await background.setViewState({ type: 'pane' });
+      expect(workspace.rightSplit.collapsed).toBe(true);
+    } finally {
+      delete (window.navigator as unknown as { userActivation?: unknown }).userActivation;
+    }
+  });
+
+  it('the workspace element does not stay scrolled', async () => {
+    const fake = await boot();
+    const el = fake.workspace.containerEl;
+    el.scrollLeft = 258;
+    el.scrollTop = 40;
+    el.dispatchEvent(new Event('scroll'));
+    expect(el.scrollLeft).toBe(0);
+    expect(el.scrollTop).toBe(0);
+  });
+
   it('ensureSideLeaf creates once, then reuses', async () => {
     const fake = await boot();
     const { workspace } = fake;
