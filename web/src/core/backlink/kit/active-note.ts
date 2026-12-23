@@ -2,6 +2,7 @@
 // typed (the metadata cache only learns about an edit after the debounced save).
 import type * as O from 'obsidian';
 import { MarkdownView, TFile, debounce } from '@obsidian';
+import { fileLoadUnderWay, type FileView } from '@obsidian/workspace/views';
 
 /** The leaf of the main area that shows `file`: the most recently used one when there are several. */
 export function findMarkdownLeaf(app: O.App, file: O.TFile): O.WorkspaceLeaf | null {
@@ -27,7 +28,12 @@ export function findMarkdownView(app: O.App, file: O.TFile): MarkdownView | null
 /** The note's text as the user sees it: the open editor's when there is one, else the stored file. */
 export async function readLiveText(app: O.App, file: O.TFile): Promise<string> {
   const view = findMarkdownView(app, file);
-  if (view) return view.getViewData();
+  if (view) {
+    // A view that was just given the note has its name but not yet its text: a pane that starts
+    // at that moment would read an empty note and never be told otherwise.
+    await fileLoadUnderWay(view as unknown as FileView);
+    if (view.file === file) return view.getViewData();
+  }
   return app.vault.cachedRead(file);
 }
 
@@ -127,7 +133,7 @@ export class NoteFollower {
         if (file !== this.file) return;
         // An open editor is ahead of what was just indexed.
         const view = findMarkdownView(app, file);
-        this.pendingText = view ? view.getViewData() : data;
+        this.pendingText = view && !fileLoadUnderWay(view as unknown as FileView) ? view.getViewData() : data;
         this.flushText();
       }),
     );

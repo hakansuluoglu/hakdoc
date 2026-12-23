@@ -227,6 +227,20 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
 
   /** Not in the typings. Swaps the file: unload hook for the old one, load hook for the new one. */
   async loadFile(file: O.TFile): Promise<void> {
+    const load = this.swapFile(file);
+    const ended = load.then(
+      () => {},
+      () => {},
+    );
+    fileLoads.set(this, ended);
+    try {
+      await load;
+    } finally {
+      if (fileLoads.get(this) === ended) fileLoads.delete(this);
+    }
+  }
+
+  private async swapFile(file: O.TFile): Promise<void> {
     nextTurn(this);
     const old = this.file;
     if (old) {
@@ -375,6 +389,18 @@ const storedText = new WeakMap<TextFileView, string>();
 // Counts the switches of each view to another file, so that a write that settles later can tell
 // that the view has moved on since.
 const turns = new WeakMap<FileView, number>();
+
+/** The file load each view has under way: from the moment the view is given a file until it holds its content. */
+const fileLoads = new WeakMap<FileView, Promise<void>>();
+
+/**
+ * The load a view has under way, or `null`. Between being given a file and having read it, a view
+ * already answers with the new file but still holds no text (or the previous note's): whoever
+ * reads a view's content for a file waits for this first. The promise never rejects.
+ */
+export function fileLoadUnderWay(view: FileView): Promise<void> | null {
+  return fileLoads.get(view) ?? null;
+}
 
 function turnOf(view: FileView): number {
   return turns.get(view) ?? 0;

@@ -7,7 +7,7 @@ import { EmptyView } from './empty-view';
 import { WorkspaceLeaf } from './leaf';
 import { bootLayout, createFakeApp, NoteView, registerNoteView, sleep, type FakeApp } from './testing';
 import { FakeMenu } from './testing-ui';
-import { ItemView } from './views';
+import { fileLoadUnderWay, ItemView, type FileView } from './views';
 
 vi.mock('../ui/menu', async () => {
   const ui = await import('./testing-ui');
@@ -471,6 +471,33 @@ describe('TextFileView', () => {
     // Nothing changed since: no second write.
     await view.save();
     expect(fake.writes).toEqual(['Welcome.md']);
+  });
+
+  it('tells that a file is still being read: the view names the new file before it holds its text', async () => {
+    const fake = await boot();
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView;
+    expect(fileLoadUnderWay(view as unknown as FileView)).toBeNull();
+    // The next file's text arrives late, as over a slow connection.
+    let release: () => void = () => {};
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    fake.app.vault.read = async (file: O.TFile) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return read(file);
+    };
+    const opening = leaf.openFile(fake.file('Notes/Other.md'));
+    await sleep(0);
+    // This is the moment a side pane must not read the view: new name, old text.
+    expect(view.file?.path).toBe('Notes/Other.md');
+    expect(view.text).not.toBe('other');
+    const load = fileLoadUnderWay(view as unknown as FileView);
+    expect(load).not.toBeNull();
+    release();
+    await load;
+    expect(view.text).toBe('other');
+    await opening;
+    expect(fileLoadUnderWay(view as unknown as FileView)).toBeNull();
   });
 
   it('writes pending changes when the file is unloaded and loads the next one', async () => {
