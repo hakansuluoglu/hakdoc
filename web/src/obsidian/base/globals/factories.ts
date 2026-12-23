@@ -22,6 +22,10 @@ export function createFactories(win: Realm): Factories {
   function attach(el: Element, info: Info): void {
     const parent = info.parent as Node | undefined;
     if (!parent) return;
+    // A document cannot take a second element child, so appending to it can only throw. Plugins
+    // call `el.ownerDocument.createDiv()` to get a detached element and place it themselves
+    // (Tasks measures the keyboard allowance of its task editor this way).
+    if (parent.nodeType === 9) return;
     if (info.prepend) parent.insertBefore(el, parent.firstChild);
     else parent.appendChild(el);
   }
