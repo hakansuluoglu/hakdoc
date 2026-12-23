@@ -314,8 +314,17 @@ class PdfEmbed extends Component {
     setIcon(open, 'lucide-external-link');
     this.viewerEl = host.createDiv({ cls: 'pdf-container' });
     this.viewerEl.setAttribute('tabindex', '0');
+    // The viewer scrolls its pages inside a fixed height; these three are what makes it one,
+    // whatever the stylesheet adds. Pages are positioned relative to it.
+    this.viewerEl.style.overflow = 'auto';
+    this.viewerEl.style.position = 'relative';
     const { height } = parsePdfSubpath(subpath);
-    if (height !== null) host.style.height = `${height + PDF_TOOLBAR_HEIGHT}px`;
+    if (height !== null) this.setHeight(height);
+  }
+
+  private setHeight(height: number): void {
+    this.viewerEl.style.height = `${height}px`;
+    this.context.containerEl.style.height = `${height + PDF_TOOLBAR_HEIGHT}px`;
   }
 
   async onload(): Promise<void> {
@@ -333,9 +342,7 @@ class PdfEmbed extends Component {
       const base = first.getViewport({ scale: 1 });
       const ratio = base.height / base.width;
       const width = this.viewerEl.clientWidth || host.clientWidth || 600;
-      if (height === null) {
-        host.style.height = `${Math.min(width * ratio, PDF_DEFAULT_MAX_HEIGHT) + PDF_TOOLBAR_HEIGHT}px`;
-      }
+      if (height === null) this.setHeight(Math.min(width * ratio, PDF_DEFAULT_MAX_HEIGHT));
 
       const pages: HTMLElement[] = [];
       for (let number = 1; number <= loaded.numPages; number++) {
@@ -344,8 +351,6 @@ class PdfEmbed extends Component {
         pageEl.style.aspectRatio = `${base.width} / ${base.height}`;
         pages.push(pageEl);
       }
-      this.setLabel(startPage, loaded.numPages);
-
       const draw = (pageEl: HTMLElement): void => {
         if (pageEl.dataset.drawn) return;
         pageEl.dataset.drawn = 'true';
@@ -355,9 +360,7 @@ class PdfEmbed extends Component {
         this.observer = new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
-              if (!entry.isIntersecting) continue;
-              draw(entry.target as HTMLElement);
-              this.setLabel(Number((entry.target as HTMLElement).dataset.pageNumber), loaded.numPages);
+              if (entry.isIntersecting) draw(entry.target as HTMLElement);
             }
           },
           { root: this.viewerEl, rootMargin: '200px 0px' },
@@ -366,8 +369,16 @@ class PdfEmbed extends Component {
       } else {
         for (const pageEl of pages.slice(0, 3)) draw(pageEl);
       }
+      // The label names the page at the top of the viewer.
+      const updateLabel = (): void => {
+        const top = this.viewerEl.scrollTop;
+        const current = pages.findIndex((pageEl) => pageEl.offsetTop + pageEl.offsetHeight > top + 1);
+        this.setLabel(current === -1 ? loaded.numPages : current + 1, loaded.numPages);
+      };
+      this.registerDomEvent(this.viewerEl, 'scroll', updateLabel, { passive: true });
       const target = pages[Math.min(startPage, loaded.numPages) - 1];
       if (target && startPage > 1) this.viewerEl.scrollTop = target.offsetTop;
+      updateLabel();
     } catch (error) {
       console.error(error);
       this.viewerEl.setText(t('embed.pdf.failed'));
