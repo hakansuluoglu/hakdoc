@@ -1,0 +1,72 @@
+/*
+ * Density and form factor.
+ *
+ * HakDoc reports the mobile profile on every device (design/architecture.md, principle 7): a Mac is
+ * `body.is-mobile.is-tablet`. Giving `.is-mobile` finger-sized chrome would therefore put iPad
+ * metrics on a laptop. So density follows the pointer instead of the profile class:
+ *
+ *   - `body`                         dense, for mouse and trackpad
+ *   - `.is-phone`                    touch, always (a phone-sized window is a phone layout)
+ *   - `.is-tablet`, coarse pointer   touch (iPad)
+ *
+ * Only `--hd-touch` and the values that are not lengths switch here; every length that grows for
+ * fingers is written once as `calc(dense + delta * var(--hd-touch))` next to its group.
+ */
+
+.is-phone {
+  --hd-touch: 1;
+  --cursor: pointer;
+  --scrollbar-width: 0px;
+  --scrollbar-height: 0px;
+}
+
+@media (pointer: coarse) {
+  .is-tablet {
+    --hd-touch: 1;
+    --cursor: pointer;
+    --scrollbar-width: 0px;
+    --scrollbar-height: 0px;
+  }
+}
+
+/* A tablet keeps the status strip only where a pointer can reach it comfortably. */
+.is-tablet {
+  --mobile-sidebar-radius: var(--radius-l);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Phone layout: one pane, floating header groups over the note, navigation pill at the bottom.
+ * --------------------------------------------------------------------------------------------- */
+
+.is-phone {
+  --file-margins-x: 20px;
+  --file-margins-y: 12px;
+  --file-header-justify: center;
+
+  --view-header-height: 44px;
+  --view-header-position: fixed;
+  --view-header-top-offset: calc(var(--safe-area-inset-top) + var(--size-4-1));
+  --view-top-spacing: calc(var(--view-header-height) + var(--view-header-top-offset) + var(--size-4-2));
+  --view-top-spacing-markdown: calc(var(--view-header-height) + var(--view-header-top-offset) + var(--size-4-2));
+  --view-bottom-spacing: calc(var(--navbar-height) + var(--navbar-bottom-offset) + var(--size-4-4));
+  --view-top-fade-opacity: 1;
+  --view-bottom-fade-opacity: 1;
+  --view-top-fade-mask: linear-gradient(to bottom, #000 calc(var(--view-top-spacing) * 0.55), transparent);
+  --view-bottom-fade-mask: linear-gradient(to top, #000 calc(var(--view-bottom-spacing) * 0.45), transparent);
+
+  --mobile-sidebar-width: clamp(var(--mobile-sidebar-min-width), 84vw, var(--mobile-sidebar-max-width));
+  --mobile-sidebar-radius: 0px;
+
+  --metadata-label-width: 7.5em;
+  --metadata-property-box-shadow: none;
+
+  --modal-border-width: 0px;
+  --modal-community-sidebar-width: 100%;
+  --prompt-border-width: 0px;
+  --popover-width: calc(100vw - var(--size-4-8));
+
+  --bases-embed-border-width: 1px 0;
+  --bases-embed-border-radius: 0px;
+  --bases-embed-width: calc(100% + var(--file-margins-x) * 2);
+  --bases-embed-transform: translateX(calc(var(--file-margins-x) * -1));
+}

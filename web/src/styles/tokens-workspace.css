@@ -1,0 +1,196 @@
+/*
+ * Workspace chrome tokens: title bar, ribbon, tabs, sidebars, navigation trees, view header,
+ * status bar, mobile chrome. Dense pointer values here; touch values in tokens-touch.css.
+ */
+
+body {
+  /* Frame */
+  --frame-ribbon-left: 0px;
+  --frame-ribbon-right: 0px;
+  --frame-left-space: 0px;
+  --frame-right-space: 0px;
+  --traffic-lights-offset-x: 0px;
+  --traffic-lights-offset-y: 0px;
+  --autoscroll-padding: 48px;
+  --workspace-background-translucent: color-mix(in srgb, var(--background-secondary) 80%, transparent);
+  --system-status-background: var(--background-primary);
+  --keyboard-background: var(--background-secondary);
+
+  --titlebar-background: var(--background-secondary);
+  --titlebar-background-focused: var(--background-secondary-alt);
+  --titlebar-border-width: 0px;
+  --titlebar-border-color: var(--background-modifier-border);
+  --titlebar-text-color: var(--text-muted);
+  --titlebar-text-color-focused: var(--text-normal);
+  --titlebar-text-weight: var(--font-semibold);
+  --titlebar-height: 0px;
+
+  /* Ribbon */
+  --ribbon-background: var(--background-secondary-alt);
+  --ribbon-background-collapsed: var(--background-secondary);
+  --ribbon-width: calc(44px + 12px * var(--hd-touch));
+  --ribbon-padding: var(--size-4-2) var(--size-4-1) var(--size-4-3);
+
+  /* Drag */
+  --drag-ghost-background: var(--color-base-100);
+  --drag-ghost-text-color: var(--color-base-00);
+  --drag-item-background: var(--hd-surface-raised);
+  --drag-item-shadow: var(--shadow-edges), var(--shadow-l);
+
+  /* Tabs */
+  --tab-background: transparent;
+  --tab-background-hover: var(--background-modifier-hover);
+  --tab-background-active: var(--background-primary);
+  --tab-inner-background: transparent;
+  --tab-inner-background-hover: var(--background-modifier-hover);
+  --tab-inner-background-active: transparent;
+  --tab-inner-border-color: transparent;
+  --tab-inner-border-color-hover: transparent;
+  --tab-inner-border-color-active: transparent;
+  --tab-inner-border-width: 0px;
+  --tab-text-color: var(--text-faint);
+  --tab-text-color-active: var(--text-muted);
+  --tab-text-color-focused: var(--text-muted);
+  --tab-text-color-focused-active: var(--text-muted);
+  --tab-text-color-focused-highlighted: var(--text-accent);
+  --tab-text-color-focused-active-current: var(--text-normal);
+  --tab-font-size: var(--font-ui-small);
+  --tab-font-weight: var(--font-normal);
+  --tab-container-background: var(--background-secondary);
+  --tab-container-padding-start: var(--size-4-2);
+  --tab-container-padding-end: var(--size-4-2);
+  --tab-divider-color: var(--background-modifier-border-hover);
+  --tab-outline-color: var(--divider-color);
+  --tab-outline-color-hover: var(--background-modifier-border-hover);
+  --tab-outline-width: 1px;
+  --tab-curve: 7px;
+  --tab-radius: var(--radius-m);
+  --tab-radius-active: 8px 8px 0 0;
+  --tab-corner-shape: round;
+  --tab-width: 190px;
+  --tab-max-width: 300px;
+
+  --tab-stacked-pane-width: 44rem;
+  --tab-stacked-header-width: var(--header-height);
+  --tab-stacked-font-size: var(--font-ui-small);
+  --tab-stacked-font-weight: var(--font-medium);
+  --tab-stacked-text-align: start;
+  --tab-stacked-text-transform: rotate(0deg);
+  --tab-stacked-text-writing-mode: vertical-lr;
+  --tab-stacked-shadow: -10px 0 18px -12px var(--background-modifier-box-shadow);
+
+  --tab-switcher-background: var(--background-secondary-alt);
+  --tab-switcher-menubar-background: linear-gradient(to top, var(--tab-switcher-background) 55%, transparent);
+  --tab-switcher-preview-radius: var(--radius-xl);
+  --tab-switcher-preview-corner-shape: round;
+  --tab-switcher-preview-background-shadow: var(--shadow-edges);
+  --tab-switcher-preview-shadow: var(--shadow-edges), var(--shadow-s);
+  --tab-switcher-preview-shadow-active: 0 0 0 2px var(--interactive-accent), var(--shadow-s);
+
+  /* Sidebars */
+  --sidebar-markdown-font-size: calc(var(--font-text-size) * 0.9);
+  --sidebar-left-toggle-inner-width: 2px;
+  --sidebar-right-toggle-inner-width: 2px;
+  --sidebar-left-toggle-inner-width-open: 6px;
+  --sidebar-right-toggle-inner-width-open: 6px;
+  --sidebar-tab-text-display: none;
+  --sidebar-tab-container-background: var(--background-secondary);
+
+  --mobile-sidebar-width: 300px;
+  --mobile-sidebar-width-pinned: 300px;
+  --mobile-sidebar-min-width: 220px;
+  --mobile-sidebar-max-width: 440px;
+  --mobile-sidebar-radius: var(--radius-l);
+  --mobile-sidebar-background: var(--background-secondary);
+
+  --vault-profile-display: flex;
+  --vault-profile-actions-display: flex;
+  --vault-profile-order: 99;
+  --vault-profile-font-size: var(--font-ui-small);
+  --vault-profile-font-weight: var(--font-medium);
+  --vault-profile-radius: var(--radius-m);
+  --vault-profile-color: var(--text-normal);
+  --vault-profile-color-hover: var(--vault-profile-color);
+
+  /* Navigation trees */
+  --nav-item-size: var(--font-ui-small);
+  --nav-item-color: var(--text-muted);
+  --nav-item-color-hover: var(--text-normal);
+  --nav-item-color-active: var(--text-normal);
+  --nav-item-color-selected: var(--text-normal);
+  --nav-item-color-highlighted: var(--text-accent);
+  --nav-item-background-hover: var(--background-modifier-hover);
+  --nav-item-background-active: rgba(var(--mono-rgb-100), 0.09);
+  --nav-item-background-selected: hsla(var(--interactive-accent-hsl), 0.16);
+  --nav-item-padding: calc(4px + 6px * var(--hd-touch)) calc(8px + 4px * var(--hd-touch)) calc(4px + 6px * var(--hd-touch)) calc(24px + 4px * var(--hd-touch));
+  --nav-item-parent-padding: var(--nav-item-padding);
+  --nav-item-children-padding-start: var(--size-4-2);
+  --nav-item-children-margin-start: var(--size-4-3);
+  --nav-item-margin-bottom: 1px;
+  --nav-item-weight: inherit;
+  --nav-item-weight-hover: inherit;
+  --nav-item-weight-active: var(--font-medium);
+  --nav-item-white-space: nowrap;
+  --nav-item-radius: calc(var(--radius-m) + 3px * var(--hd-touch));
+  --nav-indentation-guide-width: 1px;
+  --nav-indentation-guide-color: var(--indentation-guide-color);
+  --nav-collapse-icon-color: var(--collapse-icon-color);
+  --nav-collapse-icon-color-collapsed: var(--text-faint);
+  --nav-heading-weight: var(--font-medium);
+  --nav-heading-weight-hover: var(--font-medium);
+  --nav-tag-background: transparent;
+  --nav-tag-color: var(--text-faint);
+  --nav-tag-color-hover: var(--text-muted);
+  --nav-tag-color-active: var(--text-muted);
+  --nav-tag-weight: var(--font-semibold);
+  --nav-tag-radius: var(--radius-s);
+
+  /* Search */
+  --search-clear-button-color: var(--text-muted);
+  --search-clear-button-size: calc(13px + 3px * var(--hd-touch));
+  --search-icon-color: var(--text-faint);
+  --search-icon-size: calc(15px + 3px * var(--hd-touch));
+  --search-result-background: var(--background-primary);
+  --search-input-radius: var(--input-radius);
+  --search-input-corner-shape: round;
+
+  /* View header and view spacing */
+  --view-header-height: calc(40px + 12px * var(--hd-touch));
+  --view-header-action-radius: var(--clickable-icon-radius);
+  --view-header-position: relative;
+  --view-header-top-offset: 0px;
+  --view-top-spacing: 0px;
+  --view-top-spacing-markdown: 0px;
+  --view-bottom-spacing: 0px;
+  --view-top-fade-opacity: 0;
+  --view-bottom-fade-opacity: 0;
+  --view-top-fade-mask: none;
+  --view-bottom-fade-mask: none;
+
+  --file-header-font: var(--font-interface);
+  --file-header-font-size: var(--font-ui-small);
+  --file-header-font-weight: var(--font-normal);
+  --file-header-justify: center;
+  --file-header-border: 0px solid transparent;
+  --file-header-background: var(--background-primary);
+  --file-header-background-focused: var(--background-primary);
+
+  /* Status bar */
+  --status-bar-background: var(--background-secondary);
+  --status-bar-border-color: var(--divider-color);
+  --status-bar-border-width: 1px 0 0 1px;
+  --status-bar-font-size: var(--font-ui-smaller);
+  --status-bar-text-color: var(--text-muted);
+  --status-bar-position: fixed;
+  --status-bar-radius: var(--radius-l) 0 0 0;
+
+  /* Phone navigation and editing toolbar */
+  --navbar-position: fixed;
+  --navbar-height: 52px;
+  --navbar-width: calc(100% - var(--size-4-8));
+  --navbar-max-width: 320px;
+  --navbar-radius: 26px;
+  --navbar-bottom-offset: max(var(--size-4-3), var(--safe-area-inset-bottom));
+  --mobile-toolbar-height: calc(44px + 4px * var(--hd-touch));
+  --toolbar-option-width: calc(44px + 4px * var(--hd-touch));
+}
