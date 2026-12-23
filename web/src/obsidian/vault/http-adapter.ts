@@ -100,6 +100,7 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
   private retryTimer: ReturnType<typeof setTimeout> | null;
   private retryAttempts: number;
   private disposed: boolean;
+  private queueOpened: boolean;
 
   constructor(api: ServerApi) {
     this.api = api;
@@ -115,6 +116,7 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     this.retryTimer = null;
     this.retryAttempts = 0;
     this.disposed = false;
+    this.queueOpened = false;
     this.queue.onChange(() => this.emit({ type: 'queue' }));
   }
 
@@ -134,6 +136,9 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
    * default the queue lives in the IndexedDB database `name`.
    */
   async openQueue(name: string, store?: QueueStore | null): Promise<void> {
+    // Once per adapter: a second call must not swap the store under queued entries.
+    if (this.queueOpened) return;
+    this.queueOpened = true;
     await this.queue.attach(store === undefined ? await openIdbQueueStore(name) : store);
     if (this.queue.pendingCount > 0) void this.flush();
   }
