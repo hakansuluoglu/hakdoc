@@ -328,8 +328,14 @@ export class AllPropertiesView extends ItemView {
     // The type the property was given moves to its new name.
     const assigned = app.metadataTypeManager.getAssignedWidget(info.name);
     if (assigned && renamed > 0) {
-      void app.metadataTypeManager.setType(name, assigned);
-      if (skipped === 0 && failed === 0) void app.metadataTypeManager.unsetType(info.name);
+      if (name.toLowerCase() === wanted) {
+        // One assignment serves every case of a name: only the case it is stored under changes.
+        void app.metadataTypeManager.unsetType(info.name);
+        void app.metadataTypeManager.setType(name, assigned);
+      } else {
+        void app.metadataTypeManager.setType(name, assigned);
+        if (skipped === 0 && failed === 0) void app.metadataTypeManager.unsetType(info.name);
+      }
     }
     const parts = [STRINGS.renameDone(renamed)];
     if (skipped > 0) parts.push(STRINGS.renameSkipped(skipped, name));

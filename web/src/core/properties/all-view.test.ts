@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@obsidian/ui/notice', () => import('@obsidian/plugin/testing/fake-ui'));
 
+import { MetadataTypeManager } from '@obsidian/metadata/metadata-type-manager';
 import { Notice } from '@obsidian/plugin/testing/fake-ui';
 import { createPaneApp, fakeLeaf } from '../backlink/kit/testing';
 import { AllPropertiesView } from './all-view';
@@ -46,5 +47,39 @@ describe('renaming a property in the all properties pane', () => {
     // Only the closed note is written to disk; the open one is edited in its editor.
     expect(rig.vault.writes).toEqual(['Closed.md']);
     expect(Notice.messages).toEqual(['Renamed the property in 2 notes. 1 note could not be changed.']);
+  });
+});
+
+describe('the type of a renamed property', () => {
+  async function renameWithTypes(notes: Record<string, string>, from: string, to: string): Promise<{ rig: ReturnType<typeof createPaneApp>; types: MetadataTypeManager; written: () => Record<string, string> }> {
+    const rig = createPaneApp(notes);
+    const writes: Array<{ types: Record<string, string> }> = [];
+    (rig.vault as any).writeConfigJson = async (_name: string, data: { types: Record<string, string> }) => {
+      writes.push(data);
+    };
+    const types = new MetadataTypeManager(rig.app);
+    rig.app.metadataTypeManager = types;
+    types.setType(from, 'date');
+    await types.save();
+    await (new AllPropertiesView(fakeLeaf(rig.app)) as any).rename({ name: from, widget: 'date', occurrences: Object.keys(notes).length }, to);
+    await types.save();
+    return { rig, types, written: () => writes[writes.length - 1]!.types };
+  }
+
+  it('stays with the property when only the case of its name changes', async () => {
+    const { rig, types, written } = await renameWithTypes({ 'A.md': '---\ndue: 2024-01-05 # d\n---\n', 'B.md': "---\ndue: '2024-02-01'\n---\n" }, 'due', 'Due');
+    expect(rig.vault.texts.get('A.md')).toBe('---\nDue: 2024-01-05 # d\n---\n');
+    expect(rig.vault.texts.get('B.md')).toBe("---\nDue: '2024-02-01'\n---\n");
+    expect(types.getAssignedWidget('Due')).toBe('date');
+    expect(written().Due).toBe('date');
+    expect(written()).not.toHaveProperty('due');
+  });
+
+  it('moves to the new name', async () => {
+    const { types, written } = await renameWithTypes({ 'A.md': '---\ndue: 2024-01-05\n---\n' }, 'due', 'deadline');
+    expect(types.getAssignedWidget('deadline')).toBe('date');
+    expect(types.getAssignedWidget('due')).toBeNull();
+    expect(written().deadline).toBe('date');
+    expect(written()).not.toHaveProperty('due');
   });
 });
