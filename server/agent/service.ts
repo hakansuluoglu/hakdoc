@@ -200,14 +200,15 @@ export class AgentService {
   /** Stops running turns, ends open streams and waits for the logs to reach the disk. */
   async close(): Promise<void> {
     this.closing = true;
-    for (const closer of [...this.closers]) closer();
-    this.closers.clear();
     const running = this.store.runningSessions();
     for (const session of running) session.running?.abort.abort();
     await Promise.race([
       Promise.all(running.map((session) => session.running?.done.catch(() => undefined))),
       new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
     ]);
+    // Streams are ended after the turns, so connected clients still receive each turn's last event.
+    for (const closer of [...this.closers]) closer();
+    this.closers.clear();
     this.store.close();
     this.index.stop();
     await this.store.flush();

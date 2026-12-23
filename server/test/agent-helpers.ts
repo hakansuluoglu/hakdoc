@@ -36,6 +36,10 @@ export type ScriptStep =
       outputTokens?: number;
       /** The response does not complete until this resolves (or the request is aborted). */
       hold?: Promise<void>;
+      /** Pause in the middle of the text block (after about half of it) until this resolves. */
+      pauseInText?: Promise<void>;
+      /** Called when the pause in the text block begins. */
+      onPause?: () => void;
       /** Fail after streaming the blocks, as a dropped connection would. */
       failAfterBlocks?: BackendErrorKind;
     }
@@ -80,19 +84,26 @@ export class ScriptedBackend implements ModelBackend {
 
     const content: unknown[] = [];
     let index = 0;
-    const streamText = (kind: 'text' | 'thinking', text: string): void => {
+    const streamText = async (kind: 'text' | 'thinking', text: string, pause?: Promise<void>): Promise<void> => {
       onEvent({ type: 'block_start', index, kind });
       // In pieces, the way the API delivers it.
-      for (let at = 0; at < text.length; at += 7) onEvent({ type: 'delta', index, text: text.slice(at, at + 7) });
+      const half = Math.floor(text.length / 14) * 7;
+      for (let at = 0; at < text.length; at += 7) {
+        if (pause && at === half) {
+          step.onPause?.();
+          await abortable(signal, pause);
+        }
+        onEvent({ type: 'delta', index, text: text.slice(at, at + 7) });
+      }
       onEvent({ type: 'block_stop', index });
       index++;
     };
     if (step.thinking !== undefined) {
-      streamText('thinking', step.thinking);
+      await streamText('thinking', step.thinking);
       content.push({ type: 'thinking', thinking: step.thinking, signature: `sig-${++this.counter}` });
     }
     if (step.text !== undefined) {
-      streamText('text', step.text);
+      await streamText('text', step.text, step.pauseInText);
       content.push({ type: 'text', text: step.text });
     }
     for (const call of step.tools ?? []) {
@@ -133,12 +144,20 @@ export interface AgentTestServer extends TestServer {
   /** Start a turn; resolves with its id once the server accepted it. */
   turn(sessionId: string, text: string, extra?: Record<string, unknown>): Promise<{ turnId: string; seq: number }>;
   /** Read the session's event stream until `until` matches (or the stream ends). */
-  events(sessionId: string, options?: { after?: number; lastEventId?: number; until?: (event: AgentEvent, all: AgentEvent[]) => boolean }): Promise<AgentEvent[]>;
+  events(sessionId: string, options?: StreamOptions): Promise<AgentEvent[]>;
+  /** As `events`, for a reader that must be connected before something happens: `ready` says when it is. */
+  stream(sessionId: string, options?: StreamOptions): { ready: Promise<void>; done: Promise<AgentEvent[]> };
   /** The stream up to and including the turn's `turn.finished`. */
   finished(sessionId: string, turnId: string, after?: number): Promise<AgentEvent[]>;
   write(vaultPath: string, content: string): Promise<void>;
   read(vaultPath: string): Promise<string>;
   exists(vaultPath: string): Promise<boolean>;
+}
+
+export interface StreamOptions {
+  after?: number;
+  lastEventId?: number;
+  until?: (event: AgentEvent, all: AgentEvent[]) => boolean;
 }
 
 export interface AgentTestOptions {
@@ -184,13 +203,15 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
   });
   const agent = (method: string, route: string, body?: unknown): Promise<ApiResponse> => t.call(method, `/api/agent${route}`, body);
 
-  const events: AgentTestServer['events'] = async (sessionId, { after = 0, lastEventId, until } = {}) => {
+  const read = async (sessionId: string, { after = 0, lastEventId, until }: StreamOptions, connected: () => void): Promise<AgentEvent[]> => {
     const abort = new AbortController();
     const response = await fetch(`${t.base}/api/agent/sessions/${sessionId}/events?after=${after}`, {
       signal: abort.signal,
       headers: lastEventId === undefined ? {} : { 'last-event-id': String(lastEventId) },
     });
     if (!response.ok || !response.body) throw new Error(`event stream failed: ${response.status}`);
+    // The server subscribes in the same step in which it sends the headers.
+    connected();
     const all: AgentEvent[] = [];
     try {
       for await (const record of sseRecords(response.body)) {
@@ -210,6 +231,14 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     }
     return all;
   };
+  const events: AgentTestServer['events'] = (sessionId, options = {}) => read(sessionId, options, () => undefined);
+  const stream: AgentTestServer['stream'] = (sessionId, options = {}) => {
+    let connected!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      connected = resolve;
+    });
+    return { ready, done: read(sessionId, options, connected) };
+  };
 
   return {
     ...t,
@@ -217,6 +246,7 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     dataDir,
     agent,
     events,
+    stream,
     async stop() {
       // The test client (undici) opens a spare connection after an aborted stream and keeps it for
       // seconds; without this every test would wait for it in `server.close`.
