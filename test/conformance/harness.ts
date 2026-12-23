@@ -80,9 +80,16 @@ export interface ScenarioOptions {
   snippets?: Record<string, string>;
   /** Console errors that are expected in this scenario; each one is explained in the report. */
   allowConsole?: RegExp[];
+  /** Uncaught page errors that are expected in this scenario; each one is explained in the report. */
+  allowPageErrors?: RegExp[];
 }
 
-export type CheckStatus = 'pass' | 'fail' | 'blocked';
+/**
+ * `known`: the check ran and failed in a way the report already explains (a defect that is not
+ * fixed here). It is shown as a failure, with the first error, and does not fail the run; when it
+ * starts passing it is recorded as a pass.
+ */
+export type CheckStatus = 'pass' | 'fail' | 'blocked' | 'known';
 
 export interface CheckResult {
   name: string;
@@ -100,6 +107,8 @@ export interface OutsideRequest {
 }
 
 export interface ScenarioResult {
+  /** Identifies the run that wrote this file (set by tools/conformance/run.mjs), so the report can tell a fresh result from an old one. */
+  run: string | null;
   scenario: string;
   project: string;
   plugins: Array<{ id: string; version: string }>;
@@ -253,6 +262,7 @@ export class Scenario {
     this.testInfo = testInfo;
     this.local = new URL(origin).host;
     this.result = {
+      run: process.env.HAKDOC_CONFORMANCE_RUN ?? null,
       scenario: options.name,
       project: testInfo.project.name,
       plugins: installed,
@@ -282,7 +292,14 @@ export class Scenario {
       if (!result.outside.some((known) => known.host === entry.host && known.via === entry.via && known.path === entry.path && known.method === entry.method)) result.outside.push(entry);
     };
 
-    page.on('pageerror', (error) => result.pageErrors.push((error.stack ?? error.message).split('\n').slice(0, 10).join(' | ').slice(0, 1500)));
+    page.on('pageerror', (error) => {
+      const text = (error.stack ?? error.message).split('\n').slice(0, 10).join(' | ').slice(0, 1500);
+      if (this.options.allowPageErrors?.some((pattern) => pattern.test(text))) {
+        if (!result.allowedConsoleErrors.includes(text)) result.allowedConsoleErrors.push(text);
+        return;
+      }
+      result.pageErrors.push(text);
+    });
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
       const text = message.text().slice(0, 600);
@@ -402,6 +419,22 @@ export class Scenario {
     } catch (error) {
       this.result.checks.push({ name, status: 'fail', detail: firstLine(error) });
       await this.shot(`FAILED ${name}`).catch(() => {});
+      return false;
+    }
+  }
+
+  /**
+   * Runs a check that is known to fail for the stated reason. The failure is recorded with its first
+   * error and the reason; the scenario goes on and the run does not fail because of it.
+   */
+  async known(name: string, reason: string, body: () => Promise<void>): Promise<boolean> {
+    try {
+      await body();
+      this.result.checks.push({ name, status: 'pass', detail: `expected to fail (${reason}) but passed` });
+      return true;
+    } catch (error) {
+      this.result.checks.push({ name, status: 'known', detail: `${firstLine(error)} — ${reason}` });
+      await this.shot(`KNOWN ${name}`).catch(() => {});
       return false;
     }
   }
@@ -532,6 +565,8 @@ export const test = base.extend<Fixtures>({
     await use(async (options) => {
       if (scenario) throw new Error('one scenario per test');
       const reason = missingBundles(options.plugins, options.theme);
+      // The list reporter shows a skipped test without its reason.
+      if (reason !== null) console.warn(`[conformance] ${options.name} (${testInfo.project.name}) skipped: ${reason}`);
       testInfo.skip(reason !== null, reason ?? '');
       const { vaultDir, installed } = await prepareVault(options);
       server = await startServer(port, vaultDir);

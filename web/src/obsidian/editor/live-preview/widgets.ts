@@ -151,8 +151,14 @@ export class CheckboxWidget extends WidgetType {
     input.addEventListener('click', (evt) => {
       // A plugin may take the click over: Tasks listens on the editor element, rewrites the line
       // itself (done date, next recurrence) and calls `preventDefault`. Its listener runs after
-      // this one, so the host decides only once the event has passed every listener.
-      window.setTimeout(() => {
+      // this one, so the host decides at the very end of the event's way up, on the window. The
+      // timer covers a listener in between that stops the propagation.
+      const win = input.ownerDocument.defaultView ?? window;
+      let settled = false;
+      const settle = (): void => {
+        if (settled) return;
+        settled = true;
+        win.removeEventListener('click', atEnd);
         if (evt.defaultPrevented || !label.isConnected) return;
         const pos = view.posAtDOM(label);
         const line = view.state.doc.lineAt(pos);
@@ -164,7 +170,12 @@ export class CheckboxWidget extends WidgetType {
         }
         const at = line.from + m[1]!.length;
         view.dispatch({ changes: { from: at, to: at + 1, insert: m[2] == ' ' ? 'x' : ' ' }, userEvent: 'input.task' });
-      }, 0);
+      };
+      const atEnd = (reached: Event): void => {
+        if (reached === evt) settle();
+      };
+      win.addEventListener('click', atEnd);
+      win.setTimeout(settle, 0);
     });
     return label;
   }

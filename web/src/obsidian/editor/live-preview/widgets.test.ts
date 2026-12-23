@@ -18,11 +18,13 @@ describe('CheckboxWidget', () => {
     document.body.replaceChildren();
   });
 
-  it('toggles the status character when nobody else handles the click', () => {
+  it('toggles the status character when nobody else handles the click, before the click is over', () => {
     const doc = 'intro\n- [ ] water the plants';
     const { view, dispatch, dom } = fakeView(doc, doc.indexOf('[ ]'));
     const label = dom.appendChild(new CheckboxWidget(' ').toDOM(view));
     label.querySelector('input')!.click();
+    // No timer has run yet: the change is made while the event is still being delivered.
+    expect(dispatch).toHaveBeenCalledTimes(1);
     vi.runAllTimers();
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(dispatch.mock.calls[0]![0]).toMatchObject({ changes: { from: doc.indexOf('[ ]') + 1, to: doc.indexOf('[ ]') + 2, insert: 'x' } });
@@ -48,12 +50,22 @@ describe('CheckboxWidget', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('does nothing when the widget was replaced before the click settled', () => {
+  it('still toggles when a listener further up stops the event without handling it', () => {
     const doc = '- [ ] water the plants';
     const { view, dispatch, dom } = fakeView(doc, 2);
     const label = dom.appendChild(new CheckboxWidget(' ').toDOM(view));
+    dom.addEventListener('click', (evt) => evt.stopPropagation());
     label.querySelector('input')!.click();
-    label.remove();
+    expect(dispatch).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when the widget was replaced before the click settled', () => {
+    const { view, dispatch, dom } = fakeView('- [ ] water the plants', 2);
+    const label = dom.appendChild(new CheckboxWidget(' ').toDOM(view));
+    dom.addEventListener('click', () => label.remove());
+    label.querySelector('input')!.click();
     vi.runAllTimers();
     expect(dispatch).not.toHaveBeenCalled();
   });

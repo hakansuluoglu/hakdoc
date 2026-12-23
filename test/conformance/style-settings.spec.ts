@@ -13,6 +13,9 @@ test('Style Settings lists the settings a snippet declares and applies changes t
     plugins: ['style-settings'],
     snippets: { 'reading-room': snippet },
     notes: { 'Room.md': '# The reading room\n\nQuiet, please. The long table by the window is free in the mornings.\n' },
+    // The error of the known failure below, thrown by the plugin at start-up.
+    allowPageErrors: [/view\.setSettings is not a function/],
+    allowConsole: [/view\.setSettings is not a function/],
   });
   const { page } = s;
   // The note stays open in its own tab while the settings are changed in another one.
@@ -96,13 +99,24 @@ test('Style Settings lists the settings a snippet declares and applies changes t
     expect(await headingStyle()).toMatchObject({ size: '44px', rule: 'dashed', spacing: '4px' });
   });
 
-  await s.check('the changes are stored in the plugin data and are applied again after a reload', async () => {
+  await s.check('the changes are stored in the plugin data', async () => {
     await expect
       .poll(async () => ((await s.exists('.obsidian/plugins/obsidian-style-settings/data.json')) ? JSON.parse(await s.read('.obsidian/plugins/obsidian-style-settings/data.json')) : {}), { timeout: 10_000 })
       .toMatchObject({ 'reading-room@@rr-spaced': true, 'reading-room@@rr-title-size': 44, 'reading-room@@rr-rule': 'dashed' });
-    // The plugin's own tab is closed first, as a user would after changing the settings. (Left open
-    // in the background it comes back as a deferred view, which this plugin version does not expect:
-    // see the report.)
+  });
+
+  await s.known(
+    'the changes are applied again after a reload while the Style Settings tab is still open behind the note',
+    'the restored background tab is a deferred view, and Style Settings 1.0.9 calls view.setSettings on it before it applies the saved settings',
+    async () => {
+      // The note is in front, the plugin's tab behind it; the layout is saved a moment later.
+      await page.waitForTimeout(2500);
+      await s.reload();
+      await expect(page.locator('body')).toHaveClass(/(^|\s)rr-spaced(\s|$)/, { timeout: 5000 });
+    },
+  );
+
+  await s.check('the changes are applied again after a reload once the Style Settings tab is closed', async () => {
     await page.evaluate(() => (window as any).app.workspace.detachLeavesOfType('style-settings'));
     await page.waitForTimeout(2500);
     await s.reload();

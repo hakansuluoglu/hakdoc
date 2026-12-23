@@ -31,9 +31,9 @@ Short version, from the tables at the end. "Both" means the desktop and the phon
 | Tasks 8.7.0 | A query lists tasks of several notes; ticking a task in the query, in its note (reading view and live preview) or with the command writes the done date; a recurring task gets its next occurrence; the filter box, the edit dialog and the editor suggestions work. Both. | On a Mac the plugin's mobile layout applies (see "Mobile profile on a Mac"). |
 | Kanban 2.0.51 | A board note opens as a board; a card is added and moved (menu on both, drag on the desktop profile) and the Markdown file follows in the plugin's format; "Open as Markdown" and back; the board survives a reload; a new board can be created. Both. | Touch drag was not synthesised on the phone profile. Tags on cards open the search of the `global-search` core plugin, which another unit builds. On a Mac, Enter in a card adds a line and Submit is a button (the plugin's mobile behaviour). |
 | Calendar 1.5.10 | The month view sits in the right sidebar, marks today and the days that have a note; a day with a note opens it; a day without one asks and creates it; month navigation. Both. | Folder, date format and template of the daily note, and weekly notes, come from the `daily-notes` core plugin (another unit); without it Calendar falls back to the vault root and `YYYY-MM-DD`, which is what was checked. |
-| Style Settings 1.0.9 | Lists the settings a snippet declares; a class toggle, a number, a choice and a colour change restyle the page at once, are saved and are applied again after a reload; the same list is in the settings dialog; reset works. Both. | Left open in a background tab, its own view comes back deferred after a reload and this plugin version then throws before applying anything (see "Plugin defects seen"). |
+| Style Settings 1.0.9 | Lists the settings a snippet declares; a class toggle, a number, a choice and a colour change restyle the page at once and are saved; they are applied again after a reload when the plugin's tab has been closed; the same list is in the settings dialog; reset works. Both. | **Fails:** when the plugin's own tab ("Show style settings view") is still open behind another tab at a reload, the saved settings are not applied until that tab is shown or closed. Both profiles. See "Open failure" below. Settings changed through the settings dialog are not affected. |
 | Copilot 4.2.0 | Starts without its failure notice; the ribbon button opens the chat in the right sidebar; the input takes text; the note in context is shown; the settings tab renders; the toggle command closes and reopens the chat. Both. | No model is called (none is configured and nothing may leave the machine). Agent mode is out of scope by decision. |
-| Voice 1.18.1 | Registers its 16 commands and its settings tab; shows its first-run dialog, its two ribbon buttons, its status-bar control (desktop profile) and its player pane with named controls; a speed change is saved. Both. | Reading aloud needs a provider account. The secondary button row of the player is wider than a 300 px sidebar and is clipped at its end (see "What remains"). |
+| Voice 1.18.1 | Registers its 16 commands and its settings tab; shows its first-run dialog, its two ribbon buttons, its status-bar control (desktop profile) and its player pane with named controls; a speed change is saved. Both. | Reading aloud needs a provider account. The second row of buttons in the player needs a pane at least 357 px wide and loses its last one or two buttons at the default widths (see "What remains"). |
 | Minimal 9.1.4 | Selected as the theme, it restyles the shell, the reading view and the editor in dark and in light (computed colours, heading sizes, link style, the 40rem column); Style Settings lists its three sections and drives a variable option and a class option. Both. | The floating chrome of the phone layout (header buttons, bottom bar) keeps the host's own tint under a theme (see "What remains"). |
 | All together | With all eight enabled and Minimal selected each plugin still does its main thing next to the others, and comes back after a reload. Both. | – |
 
@@ -44,7 +44,7 @@ Listed in the order they were found.
 
 | Area | Defect | Fix | Found with |
 |---|---|---|---|
-| `web/src/obsidian/editor/live-preview/widgets.ts` | Ticking a task checkbox in live preview changed nothing when Tasks was enabled: the checkbox's own listener toggled the line at once, then Tasks' listener on the editor element toggled it back. | The host toggles only after the click has passed every listener and only if none of them called `preventDefault` (Tasks does, after writing the done date itself). | Tasks |
+| `web/src/obsidian/editor/live-preview/widgets.ts` | Ticking a task checkbox in live preview changed nothing when Tasks was enabled: the checkbox's own listener toggled the line at once, then Tasks' listener on the editor element toggled it back. | The host toggles at the end of the click's way up (on the window, still inside the click) and only if no listener called `preventDefault` (Tasks does, after writing the done date itself). | Tasks |
 | `web/src/obsidian/base/globals/factories.ts` | `document.createDiv()` threw `HierarchyRequestError` (a document cannot take a second element). Tasks calls `el.ownerDocument.createDiv()` to get a detached element when its task editor opens. | A document as the receiver of `createEl` / `createDiv` / `createSvg` yields a detached element. | Tasks |
 | `web/src/obsidian/ui/modal.ts` | A `SuggestModal` that is opened a second time still held the previous query, so Templater's template picker came up filtered by the last search. | A prompt that is opened again starts empty; a query the plugin set while it was closed is kept, and the query stays readable in `onChooseSuggestion`. | Templater |
 | `web/src/obsidian/workspace/leaf.ts` | The first click on Copilot's ribbon button showed nothing: the plugin opens its pane with `getRightLeaf(false).setViewState({ type, active: true })` and the right sidebar stayed closed. | A view set active while the user is interacting (click, tap, key) opens its closed sidebar; the same call from start-up code leaves the sidebar alone. | Copilot |
@@ -92,14 +92,30 @@ and each one is what the same plugin does in the reference mobile app:
 - **Calendar**: no "Today" button in the month header; a tap on the month title does the same.
 - **Templater**, **Copilot**: desktop-only features are hidden by the plugins themselves.
 
+### Open failure: Style Settings with its tab left open
+
+Recorded in the Style Settings table as "fails (known)" on both profiles.
+
+- What a user sees: change something in the Style Settings tab, switch to a note without closing
+  that tab, reload. The classes and variables of the saved settings are missing (the snippet's or
+  theme's defaults show) until the Style Settings tab is brought to the front or closed. On a phone
+  every tab but the current one is in the background, so this is the normal case there.
+- First error: `TypeError: t.view.setSettings is not a function` from the plugin, once in its
+  `onLayoutReady` callback and once in `parseCSS`.
+- Cause: a tab that is restored in the background is a deferred placeholder until it is shown
+  (`leaf.view` is not the plugin's view yet). Style Settings 1.0.9 calls `leaf.view.setSettings(…)`
+  on every leaf of its type without checking, and it does so *before* it applies the saved classes
+  and variables, so the throw skips the applying.
+- Whose defect: not determined. The host defers background tabs because the reference does
+  (plugin-loader §4.4, "only visible leaves are built"), and the plugin's code has no guard, which
+  suggests the same failure in the reference; that was not verified against a running reference.
+- Not fixed here because the remedy changes a host rule: load restored background leaves at once
+  when their view type was registered by a community plugin (they are few and light), and keep
+  deferring notes and core panes. That makes the host more forgiving than the reference for every
+  plugin that calls into `leaf.view` unguarded. It is a decision for the lead (see the hand-off).
+
 ### Plugin defects seen (not the host's)
 
-- **Style Settings 1.0.9** calls `leaf.view.setSettings(…)` on every leaf of its view type without
-  checking for a deferred view. When its own tab is restored in the background after a reload, that
-  throws inside `parseCSS` before the classes and variables are applied, so the user's style
-  settings are not applied until the tab is shown or closed. The reference app defers background
-  tabs in the same way, so the same code path exists there (not verified live). The scenario closes
-  the tab before reloading, as a user would.
 - **Kanban 2.0.51** reads `--mobile-navbar-height`, which neither it nor the host contract defines,
   for the bottom padding of a board on mobile. Harmless here because the shell now keeps plugin
   views above the bottom bar.
@@ -118,10 +134,13 @@ and each one is what the same plugin does in the reference mobile app:
   Minimal does not set; the phone's header buttons and bottom bar keep the host's tint over
   Minimal's neutral greys. Deriving it from `--background-primary` / `--background-secondary` would
   make themes recolour it.
-- **Voice player in a 300 px sidebar.** The plugin's secondary row of buttons needs about 330 px and
-  does not wrap; its last buttons are clipped at the default sidebar width (desktop) and in the
-  phone drawer. Widening the sidebar shows them. Whether the reference lays this row out differently
-  was not determined.
+- **Voice player in a narrow pane.** The second row of the player (save, folder, repeat, speed, four
+  toggles) is a non-wrapping flex row whose fixed parts add up to 329 px by the plugin's own
+  stylesheet (measured: the host's `button` rule adds nothing, paddings are 0); with the pane's own
+  14 px padding it needs a pane of 357 px. The right sidebar is 300 px by default and the phone
+  drawer 330 px, so the last two toggles (desktop) or the last one (phone) are cut off. Widening the
+  sidebar shows them; on a 393 px phone the drawer would have to be wider than the screen minus
+  36 px.
 - **Properties in the reading view.** A note without properties shows an empty "Properties" block
   with "Add property" in the reading view (visible in most screenshots). Not a plugin matter.
 - **Tab titles** in the tab strip are cut after a few letters although there is room ("Shel…",
