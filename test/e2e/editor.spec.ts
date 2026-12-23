@@ -820,3 +820,93 @@ test.describe('MarkdownView', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('ordinary typing paths', () => {
+  async function openView(page: Page, config: Record<string, unknown>, files: Record<string, string>, file: string): Promise<void> {
+    await page.evaluate(([c, f, p]) => h.openView(c, f, p), [config, files, file] as const);
+  }
+
+  test('Enter and the arrow keys work again once a suggestion popup found nothing', async ({ page }) => {
+    const errors = await open(page);
+    await openView(page, {}, { 'Garden.md': 'one\ntwo', 'Seeds.md': '' }, 'Garden.md');
+    await focusEnd(page);
+    // No tag starts with zzz: the tag suggester claims the position but shows nothing.
+    await page.keyboard.type(' #zzz');
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.querySelectorAll('.suggestion-container').length)).toBe(0);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('next');
+    expect(await page.evaluate(() => h.doc())).toBe('one\ntwo #zzz\nnext');
+    // The same after a link query without a match: ArrowUp moves the caret.
+    await page.keyboard.type(' [[Nope');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('ArrowUp');
+    expect(await page.evaluate(() => h.editor.getCursor().line)).toBe(1);
+    await page.keyboard.press('ArrowDown');
+    expect(await page.evaluate(() => h.editor.getCursor().line)).toBe(2);
+    // While a popup is open the editor leaves these keys to it.
+    await page.keyboard.press('End');
+    await page.keyboard.type(' [[See');
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('.suggestion-container .suggestion-item').length)).toBe(1);
+    const before = await page.evaluate(() => h.doc());
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => h.doc())).toBe(before);
+    expect(errors).toEqual([]);
+  });
+
+  test('the caret never enters frontmatter that is hidden behind the properties block', async ({ page }) => {
+    const errors = await open(page);
+    const note = '---\ntitle: Garden\n---\nFirst line\nSecond line';
+    await openView(page, {}, { 'Garden.md': note }, 'Garden.md');
+    // Focus without placing the caret, as a tap on the tab would: typing lands in the body.
+    await page.evaluate(() => h.cm.focus());
+    await page.keyboard.type('A');
+    expect(await page.evaluate(() => h.doc())).toBe('---\ntitle: Garden\n---\nAFirst line\nSecond line');
+    // Moving up from the first body line, to the document start, or deleting backwards stays out of it.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.type('B');
+    await page.keyboard.press(process.platform == 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+    await page.keyboard.type('C');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('D');
+    const doc = await page.evaluate(() => h.doc());
+    expect(doc.startsWith('---\ntitle: Garden\n---\n')).toBe(true);
+    expect(doc.split('\n').slice(3)).toEqual([expect.stringMatching(/^[A-D]+First line$/), 'Second line']);
+    expect(doc.split('\n')[3]).toContain('D');
+    // Select all + typing replaces the body, not the properties.
+    await page.keyboard.press(process.platform == 'darwin' ? 'Meta+a' : 'Control+a');
+    await page.keyboard.type('new body');
+    expect(await page.evaluate(() => h.doc())).toBe('---\ntitle: Garden\n---\nnew body');
+    expect(await page.evaluate(() => Object.keys(h.view.metadataEditor.properties))).toEqual(['title']);
+    // A note that is only frontmatter: typing starts the body on its own line.
+    await openView(page, {}, { 'Only.md': '---\na: 1\n---' }, 'Only.md');
+    await page.evaluate(() => h.cm.focus());
+    await page.keyboard.type('body');
+    expect(await page.evaluate(() => h.doc())).toBe('---\na: 1\n---\nbody');
+    // In plain source mode the frontmatter is ordinary text again.
+    await page.evaluate(() => h.view.setState({ ...h.view.getState(), source: true }, { history: false }));
+    await page.keyboard.press(process.platform == 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+    await page.keyboard.type('x');
+    expect(await page.evaluate(() => h.doc())).toBe('x---\na: 1\n---\nbody');
+    // Back in Live Preview the text is no longer frontmatter, so nothing is hidden or guarded.
+    expect(errors).toEqual([]);
+  });
+
+  test('default auto-pairing leaves no stray marker after a bullet, a rule or a lone asterisk', async ({ page }) => {
+    const errors = await open(page);
+    await openView(page, {}, { 'Garden.md': '' }, 'Garden.md');
+    await page.evaluate(() => h.cm.focus());
+    await page.keyboard.type('* item');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('a * b and 2 _ 3');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('**bold** and *em* and _em_ and `code` (x) [y]');
+    // (The second Enter, on the empty item, removes its marker and ends the list.)
+    expect(await page.evaluate(() => h.doc())).toBe('* item\na * b and 2 _ 3\n**bold** and *em* and _em_ and `code` (x) [y]');
+    expect(errors).toEqual([]);
+  });
+});

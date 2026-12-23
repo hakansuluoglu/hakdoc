@@ -92,15 +92,30 @@ export const indentGuides: Extension = ViewPlugin.fromClass(
 
 // --- Bracket closing -------------------------------------------------------------------------------
 
+// A `*` or `_` typed as a list bullet, a rule or a multiplication sign is followed by a space; the
+// closing marker that was paired with it a moment ago would then be left behind.
+const unpairOnSpace = EditorView.inputHandler.of((view, from, to, text) => {
+  if (text != ' ' || from != to || view.composing) return false;
+  const { state } = view;
+  const before = state.sliceDoc(from - 1, from), after = state.sliceDoc(from, from + 1);
+  if ((before != '*' && before != '_') || after != before) return false;
+  // Only directly inside an empty pair: `*|*`, not `**|*` (which closes bold).
+  if (state.sliceDoc(from - 2, from - 1) == before || state.sliceDoc(from + 1, from + 2) == before) return false;
+  view.dispatch({ changes: { from, to: from + 1, insert: ' ' }, selection: { anchor: from + 1 }, userEvent: 'input.type', scrollIntoView: true });
+  return true;
+});
+
 /** Close-brackets support for the enabled bracket groups; empty when both settings are off. */
 export function bracketClosing(pairBrackets: boolean, pairMarkdown: boolean): Extension {
   const brackets: string[] = [];
   if (pairBrackets) brackets.push('(', '[', '{', "'", '"');
   if (pairMarkdown) brackets.push('*', '_', '`', '```');
   if (!brackets.length) return [];
-  return [
+  const extensions: Extension[] = [
     closeBrackets(),
     keymap.of(closeBracketsKeymap),
     EditorState.languageData.of(() => [{ closeBrackets: { brackets } }]),
   ];
+  if (pairMarkdown) extensions.push(unpairOnSpace);
+  return extensions;
 }

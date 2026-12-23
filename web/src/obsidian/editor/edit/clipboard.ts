@@ -3,6 +3,7 @@ import { EditorSelection } from '@codemirror/state';
 import type * as O from 'obsidian';
 import { htmlToMarkdown } from '../../base/html';
 import { anyPhase } from '../../internal';
+import { Notice } from '../../ui/notice';
 import { getEditorConfig } from '../config';
 import { t } from '../strings';
 import type { BaseEditor } from './base-editor';
@@ -20,12 +21,9 @@ export class ClipboardManager {
   }
 
   private notice(message: string): void {
-    // The Notice class belongs to another owner and may not exist in isolation; a failed attachment
-    // must not throw into the event handler.
+    // A notice that cannot be shown must not throw into the event handler.
     try {
-      const Notice = (window as unknown as { Notice?: new (message: string) => unknown }).Notice;
-      if (Notice) new Notice(message);
-      else console.warn(message);
+      new Notice(message);
     } catch {
       console.warn(message);
     }

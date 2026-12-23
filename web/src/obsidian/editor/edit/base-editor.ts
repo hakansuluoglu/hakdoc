@@ -20,6 +20,7 @@ import { baseExtensions } from '../extensions/base';
 import { bracketClosing, smartIndentList } from '../extensions/misc';
 import type { EditorHighlightRange, EditorSuggestManager, FoldInfo, MarkdownEditorOwner } from '../internal';
 import { livePreview } from '../live-preview';
+import { frontmatterBodyStart, frontmatterGuard } from '../live-preview/frontmatter-guard';
 import { editorLivePreviewField, hostFieldInit, setLivePreview } from '../state-fields';
 import { ClipboardManager } from './clipboard';
 import { showEditorMenu } from './context-menu';
@@ -171,7 +172,13 @@ export class BaseEditor extends Component {
         extensions.push((historyField as unknown as StateField<unknown>).init(() => saved.history));
       }
       this.cmInit = true;
-      this.cm.setState(EditorState.create({ doc: data, extensions }));
+      let state = EditorState.create({ doc: data, extensions });
+      // With the frontmatter hidden behind the properties block, the caret starts in the body.
+      if (!this.sourceMode && this.hidesFrontmatter()) {
+        const start = frontmatterBodyStart(state.doc);
+        if (start > 0) state = EditorState.create({ doc: state.doc, extensions, selection: { anchor: start } });
+      }
+      this.cm.setState(state);
       this.updateClasses();
       this.cm.scrollDOM.scrollTop = 0;
       this.onStateCreated();
@@ -215,7 +222,8 @@ export class BaseEditor extends Component {
   }
 
   buildLocalExtensions(): Extension[] {
-    const suggestOpen = (): boolean => !!this.editorSuggest?.currentSuggest;
+    // `currentSuggest` stays set after its popup closed (no match); only an open popup owns the keys.
+    const suggestOpen = (): boolean => !!(this.editorSuggest?.currentSuggest as unknown as { isOpen?: boolean } | null)?.isOpen;
     return [
       ...hostFieldInit(() => this.cm, this.owner as unknown as O.MarkdownFileInfo),
       EditorView.updateListener.of((update) => this.onUpdate(update, update.docChanged)),
@@ -276,7 +284,7 @@ export class BaseEditor extends Component {
     if (Platform.isPhone || activeDocument.body.classList.contains('is-ios')) {
       extensions.push(EditorView.editorAttributes.of({ class: 'mod-min-font-16' }));
     }
-    if (!this.sourceMode) extensions.push(livePreview(this));
+    if (!this.sourceMode) extensions.push(livePreview(this), frontmatterGuard(this));
     extensions.push(bracketClosing(!!this.config('autoPairBrackets'), !!this.config('autoPairMarkdown')));
     extensions.push(search({ top: true }));
     // Plugins register an array and mutate it in place, so the array is re-read on every rebuild.
@@ -291,6 +299,21 @@ export class BaseEditor extends Component {
     const effects: StateEffect<unknown>[] = [this.optionsCompartment.reconfigure(this.getDynamicExtensions()), setLivePreview(!this.sourceMode)];
     this.cm.dispatch({ effects });
     this.updateClasses();
+    this.keepCaretOutOfFrontmatter();
+  }
+
+  /** After Live Preview was switched on: a caret left inside the now hidden frontmatter moves to the body. */
+  protected keepCaretOutOfFrontmatter(): void {
+    if (this.sourceMode || !this.hidesFrontmatter()) return;
+    const start = frontmatterBodyStart(this.cm.state.doc);
+    const { selection } = this.cm.state;
+    if (start < 0 || selection.ranges.every((range) => range.from >= start)) return;
+    this.cm.dispatch({
+      selection: EditorSelection.create(
+        selection.ranges.map((range) => EditorSelection.range(Math.max(range.anchor, start), Math.max(range.head, start))),
+        selection.mainIndex,
+      ),
+    });
   }
 
   /** Flips Source mode / Live Preview. */

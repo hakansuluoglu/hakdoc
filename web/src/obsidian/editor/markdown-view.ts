@@ -14,6 +14,7 @@ import { setIcon } from '../icons/icons';
 import { anyPhase, asInternal } from '../internal';
 import type { MarkdownPreviewViewConstructor, MarkdownPreviewViewInternal } from '../markdown/internal';
 import { MarkdownPreviewView } from '../markdown/preview-view';
+import { Notice } from '../ui/notice';
 import { TextFileView } from '../workspace/views';
 import type { CMEditor } from './cm-editor';
 import { getEditorConfig } from './config';
@@ -606,10 +607,8 @@ export class MarkdownView extends TextFileView implements Pick<O.MarkdownView, k
   }
 
   private notify(message: string): void {
-    const Notice = (window as unknown as { Notice?: new (message: string) => unknown }).Notice;
     try {
-      if (Notice) new Notice(message);
-      else console.warn(message);
+      new Notice(message);
     } catch {
       console.warn(message);
     }
