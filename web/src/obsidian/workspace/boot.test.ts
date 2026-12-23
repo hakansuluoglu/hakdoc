@@ -3,7 +3,13 @@
 // plugin's `onload`, `loadLayout`, `markLayoutReady`.
 import type * as O from 'obsidian';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppConstructors, BuiltinRegistrar } from '../internal';
 import { registerBuiltins } from './builtins';
+import { DragManager } from './drag-manager';
+import { MobileNavbar, MobileQuickActions, MobileTabSwitcher } from './mobile';
+import { StatusBar } from './status-bar';
+import { ViewRegistry } from './view-registry';
+import { Workspace } from './workspace';
 import { WorkspaceMobileDrawer, WorkspaceRoot, WorkspaceSidedock } from './items';
 import { WorkspaceLeaf } from './leaf';
 import { createFakeApp, NoteView, registerNoteView, sleep, type FakeApp } from './testing';
@@ -17,6 +23,19 @@ vi.mock('../ui/notice', async () => {
   const ui = await import('./testing-ui');
   return { Notice: ui.FakeNotice };
 });
+
+// Compile-time: the classes fit the constructor types that `App` and the composition module are
+// written against (web/src/obsidian/internal.ts). A mismatch fails `tsc`, not a test.
+export const composition: Pick<AppConstructors, 'ViewRegistry' | 'DragManager' | 'Workspace' | 'StatusBar' | 'MobileNavbar' | 'MobileTabSwitcher' | 'MobileQuickActions'> = {
+  ViewRegistry,
+  DragManager,
+  Workspace,
+  StatusBar,
+  MobileNavbar,
+  MobileTabSwitcher,
+  MobileQuickActions,
+};
+export const registrar: BuiltinRegistrar = registerBuiltins;
 
 const HEX = /^[0-9a-f]{16}$/;
 

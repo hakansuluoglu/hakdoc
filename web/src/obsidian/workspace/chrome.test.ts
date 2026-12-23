@@ -575,3 +575,21 @@ describe('PdfView', () => {
     }
   });
 });
+
+describe('icons', () => {
+  it('every icon id the folder uses draws something', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const { getIcon } = await import('../icons/icons');
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const ids = new Set<string>();
+    for (const name of fs.readdirSync(here)) {
+      if (!name.endsWith('.ts') || name.endsWith('.test.ts') || name.startsWith('testing')) continue;
+      const text = fs.readFileSync(path.join(here, name), 'utf8');
+      for (const match of text.matchAll(/'(lucide-[a-z0-9-]+|sidebar-left|sidebar-right)'/g)) ids.add(match[1] as string);
+    }
+    expect(ids.size).toBeGreaterThan(20);
+    expect([...ids].filter((id) => getIcon(id) === null)).toEqual([]);
+  });
+});
