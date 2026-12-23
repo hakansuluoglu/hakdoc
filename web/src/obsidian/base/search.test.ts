@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as O from 'obsidian';
-import { prepareFuzzySearch, prepareSimpleSearch, renderMatches, renderResults, sortSearchResults } from './search';
+import { isTextPrepared, prepareFuzzySearch, prepareSimpleSearch, renderMatches, renderResults, sortSearchResults } from './search';
 
 function score(search: (text: string) => O.SearchResult | null, text: string): number {
   const result = search(text);
@@ -96,6 +96,28 @@ describe('prepareFuzzySearch', () => {
       if (first && again) expect(again.matches).not.toBe(first.matches);
     }
     expect(prepareFuzzySearch('gunluk')('Günlük Notlar')?.matches).toEqual([[0, 6]]);
+  });
+
+  it('keeps what it prepared when a vault has more texts than it holds', () => {
+    const search = prepareFuzzySearch('zq');
+    // Names and paths of a large vault: more than the store takes.
+    const texts = Array.from({ length: 30_000 }, (_, index) => `Folder ${index % 40}/Note ${index}`);
+    for (const text of texts) search(text);
+    // Emptying the store whenever it fills would have dropped the first texts by now, and every
+    // keystroke would prepare every text again.
+    expect(isTextPrepared(texts[0] as string)).toBe(true);
+    expect(isTextPrepared(texts[10_000] as string)).toBe(true);
+    for (const text of texts) search(text);
+    expect(isTextPrepared(texts[0] as string)).toBe(true);
+
+    // Texts that stopped being asked for do not stay for ever: another list, many times the
+    // size of the store, and the old ones never again.
+    for (let index = 0; index < 150_000; index++) search(`Elsewhere ${index}`);
+    expect(isTextPrepared(texts[0] as string)).toBe(false);
+    // The room went to the list that is being asked for now.
+    let kept = 0;
+    for (let index = 0; index < 150_000; index++) if (isTextPrepared(`Elsewhere ${index}`)) kept++;
+    expect(kept).toBeGreaterThan(20_000);
   });
 
   it('requires every whitespace-separated word, in any order', () => {
