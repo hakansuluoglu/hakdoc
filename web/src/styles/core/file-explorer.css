@@ -56,10 +56,33 @@
   background-color: transparent;
 }
 
+/* Off screen, but focusable: holds the phone keyboard open while a new file is being created. */
+.file-explorer-keyboard-holder {
+  position: fixed;
+  inset-block-start: 40%;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+  /* Below 16px a phone zooms into a field when it takes the focus. */
+  font-size: 16px;
+}
+
+.is-phone .nav-files-container .tree-item-inner[contenteditable='true'] {
+  font-size: max(1em, 16px);
+}
+
 /* Fingers hold a row for its menu; the browser's own drag of the row would compete with that. */
 @media (pointer: coarse) {
   .nav-files-container .tree-item-self {
     -webkit-user-drag: none;
+  }
+
+  .nav-files-container .tree-item-inner[contenteditable='true'] {
+    font-size: max(1em, 16px);
   }
 }
 

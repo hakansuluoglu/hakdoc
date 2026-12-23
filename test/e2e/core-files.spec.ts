@@ -1,0 +1,593 @@
+// The file explorer and the bookmarks pane in the built app, driven the way a user drives them:
+// mouse and keyboard on the desktop project, touch on the phone project. One server and one vault
+// copy serve both projects, so every test names its files after its project.
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+const isPhone = (testInfo: TestInfo): boolean => testInfo.project.name === 'phone';
+
+/** Console errors, page errors and failed requests of a page; a test ends with `expect(problems).toEqual([])`. */
+function watch(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.stack ?? error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(`error: ${message.text()}`);
+  });
+  return problems;
+}
+
+async function boot(page: Page, testInfo: TestInfo): Promise<void> {
+  await page.goto('/');
+  await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 30_000 });
+  // Every test starts from the same place: links follow renames without asking, nothing unfolded.
+  await page.evaluate(() => {
+    const app = (window as any).app;
+    app.vault.setConfig('alwaysUpdateLinks', true);
+    app.vault.setConfig('promptDelete', true);
+  });
+  if (isPhone(testInfo)) await openDrawer(page);
+  await expect(page.locator('.nav-files-container')).toBeVisible();
+}
+
+/** The phone keeps the file tree in the left drawer. */
+async function openDrawer(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const drawer = (window as any).app.workspace.leftSplit;
+    if (drawer.collapsed) drawer.expand();
+  });
+  await expect(page.locator('.workspace-drawer.mod-left .nav-files-container')).toBeVisible();
+  // The drawer slides in; rows are steady once it has arrived.
+  await page.waitForTimeout(350);
+}
+
+const row = (page: Page, vaultPath: string): Locator => page.locator(`.nav-files-container .tree-item-self[data-path="${vaultPath}"]`);
+
+const rowPaths = (page: Page): Promise<string[]> =>
+  page.evaluate(() => Array.from(document.querySelectorAll('.nav-files-container .tree-item-self'), (el) => el.getAttribute('data-path') ?? ''));
+
+async function unfold(page: Page, folder: string): Promise<void> {
+  if ((await row(page, folder).getAttribute('aria-expanded')) !== 'true') await row(page, folder).click();
+  await expect(row(page, folder)).toHaveAttribute('aria-expanded', 'true');
+}
+
+const activeFile = (page: Page): Promise<string | null> => page.evaluate(() => (window as any).app.workspace.getActiveFile()?.path ?? null);
+
+const exists = (page: Page, vaultPath: string): Promise<boolean> => page.evaluate((p) => !!(window as any).app.vault.getAbstractFileByPath(p), vaultPath);
+
+async function createFile(page: Page, vaultPath: string, text: string = ''): Promise<void> {
+  await page.evaluate(
+    async ([p, data]) => {
+      const vault = (window as any).app.vault;
+      const folder = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+      if (folder && !vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
+      if (!vault.getAbstractFileByPath(p)) await vault.create(p, data);
+    },
+    [vaultPath, text],
+  );
+}
+
+/** Holds a finger on a row until its menu opens, then lifts it. */
+async function longPress(page: Page, target: Locator): Promise<void> {
+  // A finger can only hold what is on screen and not under the navigation bar.
+  await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(100);
+  const box = (await target.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const point = { x: Math.round(box.x + Math.min(80, box.width / 2)), y: Math.round(box.y + box.height / 2) };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await expect(page.locator('.menu')).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // Lifting the finger over the menu that opened under it must not choose anything.
+  await page.waitForTimeout(450);
+  await expect(page.locator('.menu')).toBeVisible();
+  await cdp.detach();
+}
+
+/** Opens the menu of a row: right button on the desktop, a held finger on the phone. */
+async function openRowMenu(page: Page, testInfo: TestInfo, target: Locator): Promise<void> {
+  if (isPhone(testInfo)) await longPress(page, target);
+  else await target.click({ button: 'right' });
+  await expect(page.locator('.menu')).toBeVisible();
+}
+
+const menuItem = (page: Page, title: string | RegExp): Locator => page.locator('.menu .menu-item').filter({ hasText: title });
+
+test.describe('file explorer', () => {
+  test('shows the vault as a tree, folders first, and opens a note from it', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+
+    // The pane is the first tab of the left drawer and has no view header.
+    const pane = page.locator('.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]');
+    await expect(pane).toBeVisible();
+    await expect(pane.locator('.view-header')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).app.workspace.leftSplit.children[0].view.getViewType())).toBe('file-explorer');
+
+    const paths = await rowPaths(page);
+    const folders = paths.filter((p) => !p.includes('.'));
+    expect(folders).toEqual(expect.arrayContaining(['Attachments', 'Daily', 'Projects', 'Reference', 'Templates']));
+    // Folders come before files, each group in name order.
+    expect(paths.indexOf('Templates')).toBeLessThan(paths.indexOf('Markdown Tour.md'));
+    expect(paths.indexOf('Markdown Tour.md')).toBeLessThan(paths.indexOf('Welcome.md'));
+
+    await unfold(page, 'Attachments');
+    await expect(row(page, 'Attachments/pixel.png').locator('.nav-file-tag')).toHaveText('png');
+    await expect(row(page, 'Attachments/pixel.png').locator('.nav-file-title-content')).toHaveText('pixel');
+    // Nested rows span the pane like the rows above them.
+    const top = (await row(page, 'Attachments').boundingBox())!;
+    const nested = (await row(page, 'Attachments/pixel.png').boundingBox())!;
+    expect(Math.abs(nested.x - top.x)).toBeLessThan(1);
+    expect(Math.abs(nested.width - top.width)).toBeLessThan(1);
+
+    await row(page, 'Welcome.md').click();
+    await expect.poll(() => activeFile(page)).toBe('Welcome.md');
+    if (isPhone(testInfo)) {
+      // Choosing a note puts the drawer away.
+      await expect(page.locator('.workspace-drawer.mod-left')).toBeHidden();
+      await openDrawer(page);
+    }
+    await expect(row(page, 'Welcome.md')).toHaveClass(/is-active/);
+    await expect(row(page, 'Markdown Tour.md')).not.toHaveClass(/is-active/);
+
+    // The fold state survives a reload (kept per vault on this device).
+    await page.reload();
+    await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 30_000 });
+    if (isPhone(testInfo)) await openDrawer(page);
+    await expect(row(page, 'Attachments/pixel.png')).toBeVisible();
+    await row(page, 'Attachments').click();
+    await expect(row(page, 'Attachments/pixel.png')).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test('every control is big enough to touch and has a name', async ({ page }, testInfo) => {
+    await boot(page, testInfo);
+    const buttons = page.locator('.workspace-leaf-content[data-type="file-explorer"] .nav-action-button');
+    await expect(buttons).toHaveCount(5);
+    const minimum = isPhone(testInfo) ? 44 : 24;
+    for (const button of await buttons.all()) {
+      expect((await button.getAttribute('aria-label'))?.length).toBeGreaterThan(3);
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(minimum);
+      expect(box.height).toBeGreaterThanOrEqual(minimum);
+    }
+    const height = (await row(page, 'Welcome.md').boundingBox())!.height;
+    expect(height).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 24);
+    await expect(page.locator('.nav-files-container')).toHaveAttribute('role', 'tree');
+    await expect(row(page, 'Welcome.md')).toHaveAttribute('role', 'treeitem');
+  });
+
+  test('creates a note with its name being edited, then opens it', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    const name = `Fresh ${testInfo.project.name}`;
+    await page.locator('.nav-action-button[aria-label="New note"]').click();
+    const editing = page.locator('.nav-files-container .tree-item-self.is-being-renamed');
+    await expect(editing).toBeVisible();
+    const field = editing.locator('.tree-item-inner');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveText(/^Untitled/);
+    // The whole name is selected: typing replaces it.
+    await page.keyboard.type(name);
+    await expect(field).toHaveText(name);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => activeFile(page)).toBe(`${name}.md`);
+    await expect(page.locator('.tree-item-self.is-being-renamed')).toHaveCount(0);
+    expect(await exists(page, `${name}.md`)).toBe(true);
+    if (!isPhone(testInfo)) {
+      // Enter moved on to the note: typing now goes into it.
+      await expect(page.locator('.workspace-leaf.mod-active .cm-content')).toBeFocused();
+      await expect(row(page, `${name}.md`)).toHaveClass(/is-active/);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test('a name that cannot be used keeps what was typed and says why', async ({ page }, testInfo) => {
+    await boot(page, testInfo);
+    const name = `Clash ${testInfo.project.name}`;
+    await createFile(page, `${name}.md`);
+    await expect(row(page, `${name}.md`)).toBeVisible();
+    await openRowMenu(page, testInfo, row(page, `${name}.md`));
+    await menuItem(page, 'Rename').click();
+    const field = page.locator('.tree-item-self.is-being-renamed .tree-item-inner');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('welcome');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.notice').filter({ hasText: 'already' })).toBeVisible();
+    await expect(field).toHaveText('welcome');
+    await expect(field).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('bad/name');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.notice').filter({ hasText: 'cannot contain' })).toBeVisible();
+    await expect(field).toHaveText('bad/name');
+    // Escape gives the old name back and leaves the field.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.tree-item-self.is-being-renamed')).toHaveCount(0);
+    await expect(row(page, `${name}.md`).locator('.tree-item-inner')).toHaveText(name);
+    if (isPhone(testInfo)) await expect(page.locator('.workspace-drawer.mod-left')).toBeVisible();
+  });
+
+  test('renames through the menu and the links to the note follow', async ({ page, request }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    const tag = testInfo.project.name;
+    await createFile(page, `Target ${tag}.md`, 'target\n');
+    await createFile(page, `Source ${tag}.md`, `See [[Target ${tag}]] and [[Target ${tag}|alias]].\n`);
+    // The link index must know the new notes before the rename looks for references.
+    await page.waitForFunction((p) => !!(window as any).app.metadataCache.getCache(p)?.links?.length, `Source ${tag}.md`);
+    await openRowMenu(page, testInfo, row(page, `Target ${tag}.md`));
+    await menuItem(page, 'Rename').click();
+    const field = page.locator('.tree-item-self.is-being-renamed .tree-item-inner');
+    await expect(field).toBeFocused();
+    await page.keyboard.type(`Renamed ${tag}`);
+    await page.keyboard.press('Enter');
+    await expect(row(page, `Renamed ${tag}.md`)).toBeVisible();
+    await expect(row(page, `Target ${tag}.md`)).toHaveCount(0);
+    await expect
+      .poll(async () => (await request.get(`/api/fs/file?path=${encodeURIComponent(`Source ${tag}.md`)}`)).text())
+      .toBe(`See [[Renamed ${tag}]] and [[Renamed ${tag}|alias]].\n`);
+    expect(problems).toEqual([]);
+  });
+
+  test('moves a file with "Move file to…" and deletes it after asking', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    const name = `Mover ${testInfo.project.name}`;
+    await createFile(page, `${name}.md`, 'move me\n');
+    await openRowMenu(page, testInfo, row(page, `${name}.md`));
+    await menuItem(page, 'Move file to').click();
+    const prompt = page.locator('.prompt');
+    await expect(prompt).toBeVisible();
+    await page.keyboard.type('hakd');
+    await expect(prompt.locator('.suggestion-item').first()).toContainText('Projects/HakDoc');
+    await prompt.locator('.suggestion-item').first().click();
+    await expect.poll(() => exists(page, `Projects/HakDoc/${name}.md`)).toBe(true);
+    // The moved file is shown where it went.
+    await expect(row(page, `Projects/HakDoc/${name}.md`)).toBeVisible();
+    await expect(row(page, `Projects/HakDoc/${name}.md`)).toBeInViewport();
+
+    await openRowMenu(page, testInfo, row(page, `Projects/HakDoc/${name}.md`));
+    await menuItem(page, /^Delete$/).click();
+    const dialog = page.locator('.modal-container.mod-confirmation');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(name);
+    await dialog.locator('button', { hasText: 'Cancel' }).click();
+    expect(await exists(page, `Projects/HakDoc/${name}.md`)).toBe(true);
+
+    await openRowMenu(page, testInfo, row(page, `Projects/HakDoc/${name}.md`));
+    await menuItem(page, /^Delete$/).click();
+    await page.locator('.modal-container.mod-confirmation button.mod-warning').click();
+    await expect.poll(() => exists(page, `Projects/HakDoc/${name}.md`)).toBe(false);
+    await expect(row(page, `Projects/HakDoc/${name}.md`)).toHaveCount(0);
+    // Moved to the vault's trash, not destroyed.
+    expect(await page.evaluate((p) => (window as any).app.vault.adapter.exists(p), `.trash/${name}.md`)).toBe(true);
+    await row(page, 'Projects').click();
+    expect(problems).toEqual([]);
+  });
+
+  test('makes a copy, a folder with a name in place, and offers its menus to plugins', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    const tag = testInfo.project.name;
+    await page.evaluate(() => {
+      const app = (window as any).app;
+      (window as any).menuLog = [];
+      app.workspace.on('file-menu', (menu: any, file: any, source: string) => {
+        (window as any).menuLog.push(`${file.path}|${source}`);
+        menu.addItem((item: any) => item.setTitle('Added by a plugin').setSection('action').onClick(() => (window as any).menuLog.push(`clicked:${file.path}`)));
+      });
+    });
+    await openRowMenu(page, testInfo, row(page, 'Welcome.md'));
+    await expect(menuItem(page, 'Added by a plugin')).toBeVisible();
+    await menuItem(page, 'Added by a plugin').click();
+    expect(await page.evaluate(() => (window as any).menuLog)).toEqual(['Welcome.md|file-explorer-context-menu', 'clicked:Welcome.md']);
+
+    await openRowMenu(page, testInfo, row(page, 'Welcome.md'));
+    await menuItem(page, 'Make a copy').click();
+    await expect(row(page, 'Welcome 1.md')).toBeVisible();
+    await page.evaluate(async () => {
+      const app = (window as any).app;
+      await app.vault.delete(app.vault.getAbstractFileByPath('Welcome 1.md'));
+    });
+
+    await page.locator('.nav-action-button[aria-label="New folder"]').click();
+    const field = page.locator('.tree-item-self.is-being-renamed .tree-item-inner');
+    await expect(field).toBeFocused();
+    await page.keyboard.type(`Box ${tag}`);
+    await page.keyboard.press('Enter');
+    await expect(row(page, `Box ${tag}`)).toBeVisible();
+    await expect(row(page, `Box ${tag}`)).toHaveClass(/nav-folder-title/);
+    // A note made from the folder's menu lands inside it.
+    await openRowMenu(page, testInfo, row(page, `Box ${tag}`));
+    await menuItem(page, 'New note').click();
+    await expect(field).toBeFocused();
+    await page.keyboard.type('Inside');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => exists(page, `Box ${tag}/Inside.md`)).toBe(true);
+    await expect.poll(() => activeFile(page)).toBe(`Box ${tag}/Inside.md`);
+    expect(problems).toEqual([]);
+  });
+
+  test('comes back in a layout that was saved without it', async ({ page }, testInfo) => {
+    test.skip(isPhone(testInfo), 'one profile is enough: the layout file is shared');
+    await boot(page, testInfo);
+    await page.evaluate(async () => {
+      const app = (window as any).app;
+      for (const leaf of app.workspace.getLeavesOfType('file-explorer')) leaf.detach();
+      app.workspace.requestSaveLayout.run?.();
+      await app.workspace.saveLayout?.();
+    });
+    await expect
+      .poll(async () => page.evaluate(async () => JSON.stringify(await (window as any).app.vault.readConfigJson('workspace-mobile')).includes('file-explorer')))
+      .toBe(false);
+    await page.reload();
+    await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 30_000 });
+    await expect.poll(() => page.evaluate(() => (window as any).app.workspace.leftSplit.children[0]?.view.getViewType())).toBe('file-explorer');
+    await expect(row(page, 'Welcome.md')).toBeVisible();
+  });
+});
+
+test.describe('file explorer with a mouse and a keyboard', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(isPhone(testInfo), 'desktop input');
+  });
+
+  test('is driven by the keyboard and never loses the focus', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await createFile(page, 'Keys/a.md');
+    await createFile(page, 'Keys/b.md');
+    const tree = page.locator('.nav-files-container');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('file-explorer:open'));
+    await expect(tree).toBeFocused();
+    await page.keyboard.press('Home');
+    const focused = page.locator('.nav-files-container .tree-item-self.has-focus');
+    await expect(focused).toHaveAttribute('data-path', 'Attachments');
+    // Down to the folder made for this test, open it with the arrow, walk into it.
+    for (let i = 0; i < 20 && (await focused.getAttribute('data-path')) !== 'Keys'; i++) await page.keyboard.press('ArrowDown');
+    await expect(focused).toHaveAttribute('data-path', 'Keys');
+    await page.keyboard.press('ArrowRight');
+    await expect(row(page, 'Keys/a.md')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(focused).toHaveAttribute('data-path', 'Keys/a.md');
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect(page.locator('.nav-files-container .tree-item-self.is-selected')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.nav-files-container .tree-item-self.is-selected')).toHaveCount(0);
+    await expect(tree).toBeFocused();
+
+    // F2 renames in the tree (not the tab title), Enter keeps the name and the focus stays in the tree.
+    await page.keyboard.press('F2');
+    const field = page.locator('.tree-item-self.is-being-renamed .tree-item-inner');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('renamed by keys');
+    await page.keyboard.press('Enter');
+    await expect(row(page, 'Keys/renamed by keys.md')).toBeVisible();
+    await expect(tree).toBeFocused();
+    await expect(focused).toHaveAttribute('data-path', 'Keys/renamed by keys.md');
+
+    // Enter opens; the tree keeps showing where the keyboard is when focus returns.
+    await page.keyboard.press('Enter');
+    await expect.poll(() => activeFile(page)).toBe('Keys/renamed by keys.md');
+    await expect(page.locator('.workspace-leaf.mod-active .cm-content')).toBeFocused();
+
+    // Delete asks, and afterwards the keyboard is on a neighbour in the same folder.
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('file-explorer:open'));
+    await expect(tree).toBeFocused();
+    await page.keyboard.press('Delete');
+    await page.locator('.modal-container.mod-confirmation button.mod-warning').click();
+    await expect(row(page, 'Keys/renamed by keys.md')).toHaveCount(0);
+    await expect(focused).toHaveAttribute('data-path', 'Keys/a.md');
+    await page.keyboard.press('ArrowLeft');
+    await expect(focused).toHaveAttribute('data-path', 'Keys');
+    await page.keyboard.press('ArrowLeft');
+    await expect(row(page, 'Keys/a.md')).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test('opens in a new tab with Mod-click and the middle button, to the side with Mod+Alt', async ({ page }, testInfo) => {
+    await boot(page, testInfo);
+    const tabs = (): Promise<string[][]> =>
+      page.evaluate(() => (window as any).app.workspace.getRootTabGroups?.().map((group: any) => group.children.map((leaf: any) => leaf.getDisplayText())) ?? []);
+    await row(page, 'Welcome.md').click();
+    await expect.poll(() => activeFile(page)).toBe('Welcome.md');
+    const before = (await tabs()).flat().length;
+    // Both keys: "Mod" is Cmd or Ctrl depending on the platform the app believes it runs on.
+    await row(page, 'Markdown Tour.md').dispatchEvent('click', { ctrlKey: true, metaKey: true });
+    await expect.poll(async () => (await tabs()).flat().length).toBe(before + 1);
+    await row(page, 'Markdown Tour.md').click({ button: 'middle' });
+    await expect.poll(async () => (await tabs()).flat().length).toBe(before + 2);
+    const groups = (await tabs()).length;
+    await row(page, 'Markdown Tour.md').dispatchEvent('click', { ctrlKey: true, metaKey: true, altKey: true });
+    await expect.poll(async () => (await tabs()).length).toBe(groups + 1);
+    await page.evaluate(() => {
+      const app = (window as any).app;
+      const leaves: any[] = [];
+      app.workspace.iterateRootLeaves((leaf: any) => leaves.push(leaf));
+      leaves.slice(1).forEach((leaf) => leaf.detach());
+    });
+  });
+
+  test('drags files onto folders: the drop lands in the folder that was highlighted', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await createFile(page, 'Drag one.md');
+    await createFile(page, 'Drag two.md');
+    await createFile(page, 'Drag three.md');
+    await createFile(page, 'Shelf/Inner/keep.md');
+    await expect(row(page, 'Drag one.md')).toBeVisible();
+
+    // Onto a folded folder: it is highlighted, and resting on it unfolds it.
+    const source = (await row(page, 'Drag one.md').boundingBox())!;
+    const shelf = (await row(page, 'Shelf').boundingBox())!;
+    await page.mouse.move(source.x + 40, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(source.x + 60, source.y + source.height / 2 + 4, { steps: 3 });
+    await page.mouse.move(shelf.x + 60, shelf.y + shelf.height / 2, { steps: 6 });
+    // The automation sends `dragover` only when the pointer moves; a real pointer keeps sending it.
+    await page.mouse.move(shelf.x + 62, shelf.y + shelf.height / 2, { steps: 2 });
+    await expect(row(page, 'Shelf')).toHaveClass(/is-being-dragged-over/);
+    await expect(page.locator('.drag-ghost')).toBeAttached();
+    await expect(row(page, 'Shelf/Inner')).toBeVisible({ timeout: 3000 });
+    // Further on to the folder inside, which takes the highlight and then the file.
+    const inner = (await row(page, 'Shelf/Inner').boundingBox())!;
+    await page.mouse.move(inner.x + 80, inner.y + inner.height / 2, { steps: 4 });
+    await page.mouse.move(inner.x + 82, inner.y + inner.height / 2, { steps: 2 });
+    await expect(row(page, 'Shelf/Inner')).toHaveClass(/is-being-dragged-over/);
+    await expect(row(page, 'Shelf')).not.toHaveClass(/is-being-dragged-over/);
+    await page.mouse.up();
+    await expect.poll(() => exists(page, 'Shelf/Inner/Drag one.md')).toBe(true);
+    await expect(page.locator('.is-being-dragged-over')).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveClass(/is-grabbing/);
+
+    // A selection made with Alt and Shift travels together; a file row stands for its folder.
+    await unfold(page, 'Shelf/Inner');
+    await row(page, 'Drag two.md').click({ modifiers: ['Alt'] });
+    await row(page, 'Drag three.md').click({ modifiers: ['Shift'] });
+    await expect(page.locator('.nav-files-container .tree-item-self.is-selected')).toHaveCount(2);
+    await row(page, 'Drag two.md').dragTo(row(page, 'Shelf/Inner/keep.md'));
+    await expect.poll(() => exists(page, 'Shelf/Inner/Drag two.md')).toBe(true);
+    await expect.poll(() => exists(page, 'Shelf/Inner/Drag three.md')).toBe(true);
+
+    // Out again, onto the empty space below the rows: the vault itself.
+    const files = (await page.locator('.nav-files-container').boundingBox())!;
+    await row(page, 'Shelf/Inner/Drag one.md').dragTo(page.locator('.nav-files-container'), { targetPosition: { x: files.width / 2, y: files.height - 30 } });
+    await expect.poll(() => exists(page, 'Drag one.md')).toBe(true);
+
+    // A folder cannot be dropped into itself: nothing is highlighted and nothing moves.
+    await row(page, 'Shelf').dragTo(row(page, 'Shelf/Inner'));
+    expect(await exists(page, 'Shelf/Inner/keep.md')).toBe(true);
+    expect(await exists(page, 'Shelf/Inner/Shelf')).toBe(false);
+    expect(problems).toEqual([]);
+  });
+
+  test('uploads files dropped from the desktop into the folder under the pointer', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await createFile(page, 'Inbox/readme.md');
+    await expect(row(page, 'Inbox')).toBeVisible();
+    const dropOn = async (target: Locator, names: string[]): Promise<void> => {
+      const transfer = await page.evaluateHandle((files) => {
+        const data = new DataTransfer();
+        for (const name of files) data.items.add(new File([`content of ${name}`], name, { type: 'text/plain' }));
+        return data;
+      }, names);
+      await target.dispatchEvent('dragover', { dataTransfer: transfer });
+      await expect(target).toHaveClass(/is-being-dragged-over/);
+      await target.dispatchEvent('drop', { dataTransfer: transfer });
+    };
+    await dropOn(row(page, 'Inbox'), ['dropped.md', 'report.pdf']);
+    await expect.poll(() => exists(page, 'Inbox/dropped.md')).toBe(true);
+    await expect.poll(() => exists(page, 'Inbox/report.pdf')).toBe(true);
+    expect(await page.evaluate(async () => (window as any).app.vault.adapter.read('Inbox/dropped.md'))).toBe('content of dropped.md');
+    await expect(page.locator('.notice').filter({ hasText: 'Uploaded 2 files' })).toBeVisible();
+    // The same name again gets a number instead of replacing the first file.
+    await dropOn(row(page, 'Inbox'), ['dropped.md']);
+    await expect.poll(() => exists(page, 'Inbox/dropped 1.md')).toBe(true);
+    await expect(page.locator('.is-being-dragged-over')).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test('stays light and smooth with ten thousand files in one folder', async ({ page, request }, testInfo) => {
+    test.setTimeout(180_000);
+    const problems = watch(page);
+    const { vaultName } = (await (await request.get('/api/health')).json()) as { vaultName: string };
+    const folder = path.join(tmpdir(), vaultName, 'Ten thousand');
+    await mkdir(folder, { recursive: true });
+    try {
+      for (let start = 0; start < 10_000; start += 500) {
+        await Promise.all(Array.from({ length: 500 }, (_, i) => writeFile(path.join(folder, `Note ${String(start + i).padStart(5, '0')}.md`), '')));
+      }
+      // The server notices the new files on its own; the app is opened once it lists them all.
+      await expect
+        .poll(async () => ((await (await request.get('/api/fs/tree')).json()) as { entries: unknown[] }).entries.length, { timeout: 90_000, intervals: [1000] })
+        .toBeGreaterThan(10_000);
+      await boot(page, testInfo);
+      expect(await page.evaluate(() => (window as any).app.vault.getFiles().length)).toBeGreaterThan(10_000);
+
+      const started = Date.now();
+      await row(page, 'Ten thousand').click();
+      await expect(row(page, 'Ten thousand/Note 00000.md')).toBeVisible();
+      expect(Date.now() - started).toBeLessThan(2000);
+      const rendered = (): Promise<number> => page.evaluate(() => document.querySelectorAll('.nav-files-container .tree-item-self').length);
+      expect(await rendered()).toBeLessThan(120);
+
+      // The scrollbar stands for all rows.
+      const metrics = await page.evaluate(() => {
+        const el = document.querySelector('.nav-files-container') as HTMLElement;
+        const rowEl = document.querySelector('.nav-files-container .nav-file-title') as HTMLElement;
+        return { scrollHeight: el.scrollHeight, row: rowEl.getBoundingClientRect().height };
+      });
+      expect(metrics.scrollHeight).toBeGreaterThan(10_000 * metrics.row);
+      expect(metrics.scrollHeight).toBeLessThan(10_020 * metrics.row);
+
+      // Scrolling a long way in animation frames: every frame draws rows, none takes long.
+      const frames = await page.evaluate(async () => {
+        const el = document.querySelector('.nav-files-container') as HTMLElement;
+        const durations: number[] = [];
+        let blank = 0;
+        let last = performance.now();
+        for (let i = 0; i < 120; i++) {
+          el.scrollTop += 700;
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const now = performance.now();
+          durations.push(now - last);
+          last = now;
+          // After the frame, rows cover the viewport.
+          const box = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          if (!hit?.closest('.tree-item-self')) blank++;
+        }
+        durations.sort((a, b) => a - b);
+        return { median: durations[60], worst: durations[durations.length - 1], blank, rows: document.querySelectorAll('.nav-files-container .tree-item-self').length };
+      });
+      expect(frames.blank).toBe(0);
+      expect(frames.rows).toBeLessThan(120);
+      expect(frames.median).toBeLessThan(34);
+      expect(frames.worst).toBeLessThan(250);
+
+      // Rows sit exactly where their index says: no drift after thousands of rows.
+      const place = await page.evaluate(() => {
+        const view = (window as any).app.workspace.getLeavesOfType('file-explorer')[0].view;
+        const el = view.filesEl as HTMLElement;
+        const rowEl = el.querySelector('.nav-file-title') as HTMLElement;
+        const index = view.layout.indexOf(view.app.vault.getAbstractFileByPath(rowEl.getAttribute('data-path')));
+        const tree = (el.firstElementChild as HTMLElement).getBoundingClientRect();
+        return { expected: index * view.rowPx, actual: rowEl.getBoundingClientRect().top - tree.top };
+      });
+      expect(Math.abs(place.actual - place.expected)).toBeLessThan(1);
+
+      // The end of the list is reachable and the last file is the last row.
+      await page.evaluate(() => {
+        const el = document.querySelector('.nav-files-container') as HTMLElement;
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect(row(page, 'Ten thousand/Note 09999.md')).toBeVisible();
+      await expect(row(page, 'Ten thousand/Note 09999.md')).toBeInViewport();
+
+      // Revealing a file in the middle scrolls straight to it.
+      await page.evaluate(() => {
+        const app = (window as any).app;
+        app.internalPlugins.getPluginById('file-explorer').instance.revealInFolder(app.vault.getAbstractFileByPath('Ten thousand/Note 05000.md'));
+      });
+      await expect(row(page, 'Ten thousand/Note 05000.md')).toBeInViewport();
+      await row(page, 'Ten thousand/Note 05000.md').click();
+      await expect.poll(() => activeFile(page)).toBe('Ten thousand/Note 05000.md');
+      await page.evaluate(() => (window as any).app.workspace.getLeaf(false).detach());
+      await page.evaluate(() => {
+        (document.querySelector('.nav-files-container') as HTMLElement).scrollTop = 0;
+      });
+      await row(page, 'Ten thousand').click();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+      await expect
+        .poll(async () => ((await (await request.get('/api/fs/tree')).json()) as { entries: unknown[] }).entries.length, { timeout: 90_000, intervals: [1000] })
+        .toBeLessThan(1000);
+    }
+    expect(problems).toEqual([]);
+  });
+});

@@ -206,6 +206,8 @@ export class FileExplorerView extends View implements DndHost {
       if (evt.button === 1) evt.preventDefault();
     });
     this.registerDomEvent(el, 'contextmenu', (evt) => this.onContextMenu(evt));
+    // Also taps on the header buttons say what kind of pointer is in use.
+    this.registerDomEvent(this.containerEl, 'pointerdown', (evt) => (this.lastPointerType = evt.pointerType || 'mouse'), true);
     this.registerDomEvent(el, 'pointerdown', (evt) => this.onPointerDown(evt));
     this.registerDomEvent(el, 'pointermove', (evt) => this.onPointerMove(evt));
     for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.registerDomEvent(el, type, () => this.cancelLongPress());
@@ -298,7 +300,7 @@ export class FileExplorerView extends View implements DndHost {
     } else {
       for (const file of this.app.vault.getAllLoadedFiles()) if (file instanceof TFolder && file.path !== '/') this.expanded.add(file);
     }
-    this.saveUnfold();
+    this.storeUnfold();
     this.updateHeader();
     this.rebuild();
   }
@@ -340,7 +342,7 @@ export class FileExplorerView extends View implements DndHost {
     } else {
       this.expanded.add(folder);
     }
-    this.saveUnfold();
+    this.storeUnfold();
     this.updateHeader();
     this.rebuild();
   }
@@ -610,7 +612,7 @@ export class FileExplorerView extends View implements DndHost {
       }
     }
     if (changed) {
-      this.saveUnfold();
+      this.storeUnfold();
       this.updateHeader();
     }
     this.focused = file;
@@ -705,7 +707,6 @@ export class FileExplorerView extends View implements DndHost {
   }
 
   private onPointerDown(evt: PointerEvent): void {
-    this.lastPointerType = evt.pointerType || 'mouse';
     this.suppressClick = false;
     if (this.keyboardMode) {
       this.keyboardMode = false;
@@ -720,6 +721,7 @@ export class FileExplorerView extends View implements DndHost {
     const timer = window.setTimeout(() => {
       this.longPress = null;
       this.suppressClick = true;
+      this.swallowReleaseClick();
       this.openMenuFor(item.file, { x, y });
     }, LONG_PRESS_MS);
     this.longPress = { timer, x, y, pointerId };
@@ -729,6 +731,44 @@ export class FileExplorerView extends View implements DndHost {
     const press = this.longPress;
     if (!press || evt.pointerId !== press.pointerId) return;
     if (Math.hypot(evt.clientX - press.x, evt.clientY - press.y) > LONG_PRESS_SLOP_PX) this.cancelLongPress();
+  }
+
+  /**
+   * The menu of a held row opens under the finger that is still down. Lifting the finger must not
+   * count as a tap on whatever menu item happens to be there, so the click that follows the release
+   * is taken out before anything sees it.
+   */
+  private swallowReleaseClick(): void {
+    const doc = this.filesEl.ownerDocument;
+    const swallow = (evt: Event): void => {
+      evt.stopPropagation();
+      evt.preventDefault();
+    };
+    const types = ['click', 'mousedown', 'mouseup'] as const;
+    for (const type of types) doc.addEventListener(type, swallow, true);
+    let stopTimer: number | null = null;
+    const stop = (): void => {
+      for (const type of types) doc.removeEventListener(type, swallow, true);
+      for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const) doc.removeEventListener(type, released, true);
+      if (stopTimer !== null) window.clearTimeout(stopTimer);
+    };
+    // The click comes right after the release, if it comes at all.
+    const released = (): void => {
+      if (stopTimer === null) stopTimer = window.setTimeout(stop, 350);
+    };
+    for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const) doc.addEventListener(type, released, true);
+  }
+
+  /**
+   * Phones show the keyboard only for a focus that happens inside the tap itself. Creating a file
+   * takes a round trip first, so the tap focuses a stand-in field at once and the real name field
+   * takes the focus (and the keyboard that is already up) from it when the row exists.
+   */
+  private holdKeyboard(): () => void {
+    if (this.lastPointerType === 'mouse') return () => {};
+    const input = this.containerEl.createEl('input', { cls: 'file-explorer-keyboard-holder', attr: { type: 'text', 'aria-hidden': 'true', tabindex: '-1', autocapitalize: 'off' } });
+    input.focus({ preventScroll: true });
+    return () => input.remove();
   }
 
   private cancelLongPress(): void {
@@ -979,10 +1019,12 @@ export class FileExplorerView extends View implements DndHost {
   /** A new note next to `near` (or where new notes go), named in place, then opened. */
   async createNote(near: O.TAbstractFile | null): Promise<void> {
     const folder = this.actions.folderFor(near);
+    const release = this.holdKeyboard();
     const file = await this.actions.createNote(folder);
-    if (!file) return;
+    if (!file) return release();
     this.openAfterRename = file;
     this.startRename(file);
+    release();
     // The row could not be shown (the pane is not on screen): open the note right away.
     if (this.rename.item?.file !== file) {
       this.openAfterRename = null;
@@ -993,21 +1035,46 @@ export class FileExplorerView extends View implements DndHost {
   /** A new folder next to `near`, named in place. */
   async createFolder(near: O.TAbstractFile | null): Promise<void> {
     const parent = this.actions.folderFor(near);
+    const release = this.holdKeyboard();
     const folder = await this.actions.createFolder(parent);
     if (folder) this.startRename(folder);
+    release();
   }
 
   async deleteFiles(files: O.TAbstractFile[]): Promise<void> {
-    const index = this.layout.indexOf(files[0]);
+    const fromKeyboard = this.keyboardMode && this.filesEl.ownerDocument.activeElement === this.filesEl;
+    const neighbour = this.neighbourAfterRemoval(files);
     const deleted = await this.actions.delete(files);
     if (!deleted) return;
-    // The keyboard stays where the deleted rows were.
+    // The keyboard stays where the deleted rows were, also when the tab of a deleted note closed
+    // and took the focus with it.
     this.rebuild();
-    const next = this.layout.at(Math.min(index, this.layout.length - 1));
+    const next = neighbour && this.layout.indexOf(neighbour) !== -1 ? neighbour : this.layout.at(0);
     this.focused = next;
     this.anchor = next;
     this.selection.clear();
+    if (fromKeyboard) {
+      this.keyboardMode = true;
+      this.filesEl.focus({ preventScroll: true });
+    }
     this.refreshRows();
+    this.scrollToRow(this.layout.indexOf(next), 'nearest');
+  }
+
+  /**
+   * The row the keyboard goes to once `files` are gone: the next row of the same folder that stays,
+   * else the one before, else the folder itself.
+   */
+  private neighbourAfterRemoval(files: O.TAbstractFile[]): O.TAbstractFile | null {
+    const first = files[0];
+    if (!first) return null;
+    const going = new Set(files);
+    const parent = first.parent;
+    const siblings = (parent && this.layout.folders.get(parent)?.children) || [];
+    const at = siblings.indexOf(first);
+    for (let i = at + 1; i < siblings.length; i++) if (!going.has(siblings[i] as O.TAbstractFile)) return siblings[i] as O.TAbstractFile;
+    for (let i = at - 1; i >= 0; i--) if (!going.has(siblings[i] as O.TAbstractFile)) return siblings[i] as O.TAbstractFile;
+    return parent && parent.path !== '/' ? parent : null;
   }
 
   async duplicate(file: O.TAbstractFile): Promise<void> {
