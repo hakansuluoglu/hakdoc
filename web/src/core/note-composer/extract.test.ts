@@ -16,6 +16,7 @@ vi.mock('./picker', () => ({
 
 import { TFile } from '@obsidian';
 import { Notice } from '@obsidian/plugin/testing/fake-ui';
+import { UNSAFE_NAME_CHARS } from './compose';
 import definition from './index';
 import { t } from './strings';
 
@@ -67,7 +68,8 @@ function fakeEditor(initial: string, selection: [number, number]) {
 const SOURCE_TEXT = 'Intro line\n\nMove this paragraph.\n\nKeep this line.\n';
 const SELECTION: [number, number] = [SOURCE_TEXT.indexOf('Move'), SOURCE_TEXT.indexOf('Move') + 'Move this paragraph.'.length];
 
-function setup(options: { existing?: string } = {}) {
+function setup(options: { existing?: string; text?: string; selection?: [number, number] } = {}) {
+  const sourceText = options.text ?? SOURCE_TEXT;
   const files = new Map<string, TFile>();
   const texts = new Map<string, string>();
   const commands: Record<string, any> = {};
@@ -113,7 +115,7 @@ function setup(options: { existing?: string } = {}) {
   };
   const source = new TFile(app.vault, 'Source.md');
   files.set(source.path, source);
-  texts.set(source.path, SOURCE_TEXT);
+  texts.set(source.path, sourceText);
   if (options.existing !== undefined) {
     const target = new TFile(app.vault, 'Target.md');
     files.set(target.path, target);
@@ -122,7 +124,7 @@ function setup(options: { existing?: string } = {}) {
   const plugin: any = definition.create(app, { id: 'note-composer', name: 'Note composer' } as any);
   plugin.options = {};
   void plugin.onload();
-  const editor = fakeEditor(SOURCE_TEXT, SELECTION);
+  const editor = fakeEditor(sourceText, options.selection ?? SELECTION);
   const view = { file: source as TFile | null, editor };
   /** Runs "Extract current selection..." and answers the picker. */
   const extract = async (choice: unknown): Promise<void> => {
@@ -130,7 +132,11 @@ function setup(options: { existing?: string } = {}) {
     picker.onChoose?.(choice);
     await Promise.resolve();
   };
-  return { app, files, texts, trashed, gate, editor, view, source, extract };
+  /** Runs "Extract this heading..."; the picker stays open for the test to answer. */
+  const extractHeading = (): void => {
+    commands['note-composer:extract-heading'].editorCheckCallback(false, editor, view);
+  };
+  return { app, files, texts, trashed, gate, editor, view, source, extract, extractHeading };
 }
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -204,5 +210,33 @@ describe('extracting while the note changes underneath', () => {
     expect(test.editor.getValue()).toBe(`Typed first. ${SOURCE_TEXT}`);
     expect(test.texts.get('Target.md')).toContain('Move this paragraph.');
     expect(Notice.messages).toEqual([t('notice.changedCopied', { target: 'Target' })]);
+  });
+});
+
+describe('naming the note a heading is extracted to', () => {
+  const HEADING_TEXT = 'Intro\n\n## C# tips | [Draft]\nUse var.\n\n## Next\nKept.\n';
+  const ON_HEADING: [number, number] = [HEADING_TEXT.indexOf('C#'), HEADING_TEXT.indexOf('C#')];
+
+  it('offers the heading without the characters that would break the link left behind', async () => {
+    const test = setup({ text: HEADING_TEXT, selection: ON_HEADING });
+    test.extractHeading();
+    expect(picker.initialQuery).toBe('C tips Draft');
+    picker.onChoose?.({ kind: 'create', name: picker.initialQuery });
+    await settle();
+    expect(test.texts.get('C tips Draft.md')).toBe('Use var.\n');
+    expect(test.editor.getValue()).toBe('Intro\n\n[[C tips Draft]]\n\n## Next\nKept.\n');
+  });
+
+  it('refuses a typed name that a link cannot point at, and changes nothing', async () => {
+    const test = setup({ text: HEADING_TEXT, selection: ON_HEADING });
+    test.extractHeading();
+    for (const name of ['C# tips', 'Q3 | Plan', 'Plans/[Draft]', 'a^b']) {
+      picker.onChoose?.({ kind: 'create', name });
+      await settle();
+    }
+    expect([...test.files.keys()]).toEqual(['Source.md']);
+    expect(test.editor.getValue()).toBe(HEADING_TEXT);
+    expect(test.editor.transaction).not.toHaveBeenCalled();
+    expect(Notice.messages).toEqual(['C# tips', 'Q3 | Plan', 'Plans/[Draft]', 'a^b'].map((name) => t('notice.unsafeName', { name, chars: UNSAFE_NAME_CHARS })));
   });
 });

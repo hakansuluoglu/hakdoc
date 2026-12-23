@@ -9,7 +9,7 @@ import { extractMetadata } from '@shared/markdown/metadata.ts';
 import { applyLinkEdits, planLinkRewrites, rewriteLinksForRename, type RenameContext } from '@shared/markdown/rename.ts';
 import { fileToLinktext, LinkResolver, type LinkFormat } from '@shared/markdown/resolver.ts';
 import { templatePath } from '../templates/variables';
-import { appendContent, applyComposerTemplate, mergeNotes, replacementFor, tidyContent, type ReplacementText } from './compose';
+import { appendContent, applyComposerTemplate, isUnsafeNoteName, mergeNotes, noteNameFromHeading, replacementFor, tidyContent, UNSAFE_NAME_CHARS, type ReplacementText } from './compose';
 import { applyEdits, followEdits, headingSectionAt, isHeadingLine, movedText, type LinkEdit, type MoveContext } from './links';
 import { TargetPicker, type TargetChoice } from './picker';
 import { NoteComposerSettingTab } from './settings';
@@ -240,7 +240,7 @@ export class NoteComposerPlugin extends Plugin {
       exclude: source,
       allowCreate: true,
       placeholder: t('picker.extract.placeholder'),
-      initialQuery: range.heading ?? undefined,
+      initialQuery: range.heading === null ? undefined : noteNameFromHeading(range.heading),
       chooseHint: t('picker.extract'),
       onChoose: (choice) => void this.extract(editor, host, source, range, snapshot, choice),
     }).open();
@@ -259,6 +259,10 @@ export class NoteComposerPlugin extends Plugin {
       let targetPath = existing?.path ?? '';
       if (choice.kind === 'create') {
         const name = choice.name.replace(/\.md$/i, '').trim();
+        if (isUnsafeNoteName(name)) {
+          new Notice(t('notice.unsafeName', { name: choice.name, chars: UNSAFE_NAME_CHARS }));
+          return;
+        }
         const parent = this.app.fileManager.getNewFileParent(source.path);
         targetPath = normalizePath(name.includes('/') ? `${name}.md` : `${parent.isRoot() ? '' : `${parent.path}/`}${name}.md`);
         try {

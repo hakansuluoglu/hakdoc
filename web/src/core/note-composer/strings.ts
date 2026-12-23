@@ -28,6 +28,7 @@ const STRINGS = {
   'notice.changed': 'The note changed in the meantime. Nothing was extracted.',
   'notice.changedCopied': 'The note changed in the meantime, so nothing was removed from it. A copy of the text was left in "{target}".',
   'notice.badName': '"{name}" cannot be used as a note name.',
+  'notice.unsafeName': '"{name}" cannot be used as a note name. Note names cannot contain these characters: {chars}',
   'notice.merged': 'Merged "{source}" into "{target}".',
   'notice.extracted': 'Moved to "{target}".',
   'notice.links.one': ' Updated 1 link.',
