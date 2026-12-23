@@ -29,6 +29,13 @@ test.beforeAll(async () => {
         "export { createFakeApp, createFakeOwner, fakeFile } from './web/src/obsidian/editor/testing/fake-app';",
         "export { editorLivePreviewField, livePreviewState } from './web/src/obsidian/editor/state-fields';",
         "export { MarkdownRenderer, MarkdownPreviewRenderer } from './web/src/obsidian/markdown/renderer';",
+        "export { MarkdownView } from './web/src/obsidian/editor/markdown-view';",
+        "export { createFakeLeaf } from './web/src/obsidian/editor/testing/fake-views';",
+        "export { EditorSuggestManager } from './web/src/obsidian/editor/editor-suggest-manager';",
+        "export { MobileToolbar } from './web/src/obsidian/editor/mobile-toolbar';",
+        "export { FoldManager } from './web/src/obsidian/editor/fold-manager';",
+        "export { registerEditorCommands } from './web/src/obsidian/editor/commands';",
+        "export { Platform } from './web/src/obsidian/base/platform';",
       ].join('\n'),
       resolveDir: root,
       loader: 'ts',
@@ -42,6 +49,26 @@ test.beforeAll(async () => {
     logLevel: 'silent',
     alias: { '@shared': path.join(root, 'shared') },
     define: { 'import.meta.env': '{}' },
+    plugins: [
+      {
+        // The view base classes, the reading view and the suggestion popup belong to other owners and
+        // are throwing skeletons in this branch; the editor is exercised against small stand-ins.
+        name: 'other-owners',
+        setup(pluginBuild) {
+          const editorDir = path.join(root, 'web/src/obsidian/editor');
+          const swap: Array<[RegExp, string]> = [
+            [/\/workspace\/views$/, path.join(editorDir, 'testing/fake-views.ts')],
+            [/\/markdown\/preview-view$/, path.join(editorDir, 'testing/fake-preview.ts')],
+            [/\/ui\/suggest$/, path.join(editorDir, 'suggests/fake-popover.ts')],
+          ];
+          pluginBuild.onResolve({ filter: /(workspace\/views|markdown\/preview-view|ui\/suggest)$/ }, (args) => {
+            if (!args.importer.startsWith(editorDir)) return undefined;
+            const target = swap.find(([re]) => re.test(args.path));
+            return target ? { path: target[1] } : undefined;
+          });
+        },
+      },
+    ],
   });
   const text = (ext: string): string => result.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? '';
   bundle = { js: text('.js'), css: text('.css') };
@@ -53,6 +80,13 @@ html, body { margin: 0; height: 100%; }
 body { font: 16px/1.5 -apple-system, system-ui, sans-serif; }
 #host { position: absolute; inset: 0 0 40px 0; display: flex; flex-direction: column; }
 #host > .markdown-source-view { flex: 1 1 0; min-height: 0; }
+#host > .workspace-leaf-content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.view-content { flex: 1 1 0; min-height: 0; position: relative; }
+.view-content > .markdown-source-view, .view-content > .markdown-reading-view { position: absolute; inset: 0; overflow: auto; }
+.mobile-toolbar { position: fixed; left: 0; right: 0; bottom: 0; height: 40px; display: flex; overflow-x: auto; background: #eee; }
+.mobile-toolbar-options-list { display: flex; }
+.mobile-toolbar-option { min-width: 44px; height: 40px; display: flex; align-items: center; justify-content: center; }
+.suggestion-container { position: fixed; left: 0; top: 0; background: #fff; border: 1px solid #999; }
 .cm-editor { height: 100%; }
 .cm-content { padding: 8px 16px; }
 `;
@@ -72,6 +106,31 @@ window.h = {
     editMode.set(text == null ? '' : text, true);
     h.cm = editMode.cm;
     h.editor = editMode.editor;
+    return true;
+  },
+  // A whole note tab: MarkdownView on a stand-in leaf, with the real suggest manager, toolbar and commands.
+  async openView(config, files, path) {
+    const E = HakDocEditor;
+    const app = (h.app = E.createFakeApp(config || {}));
+    window.app = app;
+    for (const [name, text] of Object.entries(files)) app.vault.files.set(name, text);
+    app.metadataCache.fileToLinktext = (file) => file.path.replace(/\.md$/, '').split('/').pop();
+    app.workspace.editorSuggest = new E.EditorSuggestManager(app);
+    app.mobileToolbar = new E.MobileToolbar(app);
+    app.foldManager = new E.FoldManager(app);
+    app.fileManager.renameFile = async () => {};
+    E.registerEditorCommands(app);
+    const leaf = (h.leaf = E.createFakeLeaf(app));
+    const view = (h.view = new E.MarkdownView(leaf));
+    leaf.view = view;
+    app.workspace.getActiveViewOfType = () => view;
+    const host = document.getElementById('host');
+    host.replaceChildren(view.containerEl);
+    view.load();
+    await view.setState({ file: path }, { history: false });
+    h.editMode = view.editMode;
+    h.cm = view.editMode.cm;
+    h.editor = view.editor;
     return true;
   },
   doc() { return h.cm.state.doc.toString(); },
@@ -615,6 +674,149 @@ test.describe('Live Preview', () => {
       // Hidden syntax changes how lines wrap, so the pixel offset may move a little; the place does not.
       expect(Math.abs(after.top - before.top)).toBeLessThan(150);
     }
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('MarkdownView', () => {
+  const NOTE = ['---', 'title: Garden', 'done: false', '---', '# Plan', '', ...Array.from({ length: 300 }, (_, i) => `Line ${i} of the plan with **bold** text`)].join('\n');
+
+  async function openView(page: Page, config: Record<string, unknown>, files: Record<string, string>, file: string): Promise<void> {
+    await page.evaluate(([c, f, p]) => h.openView(c, f, p), [config, files, file] as const);
+  }
+
+  test('edits the frontmatter through the properties block in Live Preview and as text in source mode', async ({ page }) => {
+    const errors = await open(page);
+    await openView(page, {}, { 'Garden.md': NOTE }, 'Garden.md');
+    const lp = await page.evaluate(() => ({
+      mode: h.view.containerEl.getAttribute('data-mode'),
+      classes: h.editMode.editorEl.className,
+      firstLines: h.shown().slice(0, 2),
+      keys: Array.from(h.view.containerEl.querySelectorAll('.cm-sizer > .metadata-container .metadata-property')).map((el: any) => el.dataset.propertyKey),
+      title: h.view.containerEl.querySelector('.cm-sizer > .inline-title')?.textContent,
+      order: Array.from(h.editMode.sizerEl.children).map((el: any) => el.className.split(' ')[0]),
+    }));
+    expect(lp.mode).toBe('source');
+    expect(lp.classes.split(' ').sort()).toEqual(['cm-s-obsidian', 'is-folding', 'is-live-preview', 'is-readable-line-width', 'markdown-source-view', 'mod-cm6', 'show-properties']);
+    // The frontmatter lines are replaced; the document starts with the heading.
+    expect(lp.firstLines).toEqual(['Plan', '']);
+    expect(lp.keys).toEqual(['title', 'done']);
+    expect(lp.title).toBe('Garden');
+    expect(lp.order).toEqual(['inline-title', 'metadata-container', 'cm-contentContainer', 'embedded-backlinks']);
+    // Editing a property rewrites the frontmatter text.
+    const value = page.locator('.metadata-property[data-property-key="title"] .metadata-input-longtext');
+    await value.click();
+    await page.keyboard.press(process.platform == 'darwin' ? 'Meta+a' : 'Control+a');
+    await page.keyboard.type('Orchard');
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => h.doc().split('\n').slice(0, 4))).toEqual(['---', 'title: Orchard', 'done: false', '---']);
+    // Plain source mode shows the YAML and hides the block.
+    await page.evaluate(() => h.view.setState({ ...h.view.getState(), source: true }, { history: false }));
+    await expect.poll(() => page.evaluate(() => h.shown().slice(0, 2))).toEqual(['---', 'title: Orchard']);
+    expect(await page.evaluate(() => getComputedStyle(h.view.metadataEditor.containerEl).display)).toBe('none');
+    expect(errors).toEqual([]);
+  });
+
+  test('typing is saved when the editor loses focus, and selection and scroll survive the reading view', async ({ page }) => {
+    const errors = await open(page);
+    await openView(page, {}, { 'Garden.md': NOTE }, 'Garden.md');
+    await page.evaluate(() => {
+      h.cm.focus();
+      const from = h.cm.state.doc.line(150).from + 3;
+      h.cm.dispatch({ selection: { anchor: from }, scrollIntoView: true });
+    });
+    await page.keyboard.type('typed ');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.waitForTimeout(200);
+    const before = await page.evaluate(() => ({ selection: h.editor.listSelections(), top: h.cm.scrollDOM.scrollTop, saved: h.app.vault.files.get('Garden.md').includes('typed ') }));
+    expect(before.saved).toBe(false);
+    expect(before.top).toBeGreaterThan(500);
+    // To the reading view and back, the way the header button does it.
+    await page.locator('.view-actions .view-action').first().click();
+    await expect.poll(() => page.evaluate(() => h.view.getMode())).toBe('preview');
+    const preview = await page.evaluate(() => ({
+      saved: h.app.vault.files.get('Garden.md').includes('typed '),
+      mode: h.view.containerEl.getAttribute('data-mode'),
+      editorHidden: h.editMode.editorEl.style.display,
+      text: h.view.previewMode.text.includes('typed '),
+      scroll: h.view.previewMode.scroll,
+      editor: h.view.editor === h.editor,
+    }));
+    expect(preview).toMatchObject({ saved: true, mode: 'preview', editorHidden: 'none', text: true, editor: true });
+    expect(preview.scroll).toBeGreaterThan(100);
+    await page.locator('.view-actions .view-action').first().click();
+    await expect.poll(() => page.evaluate(() => h.view.getMode())).toBe('source');
+    await page.waitForTimeout(200);
+    const after = await page.evaluate(() => ({ selection: h.editor.listSelections(), top: h.cm.scrollDOM.scrollTop }));
+    expect(after.selection).toEqual(before.selection);
+    expect(Math.abs(after.top - before.top)).toBeLessThan(60);
+    // Focus leaving the editor writes the file.
+    await page.evaluate(() => h.cm.focus());
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.type('again ');
+    await page.evaluate(() => h.cm.contentDOM.blur());
+    await expect.poll(() => page.evaluate(() => h.app.vault.files.get('Garden.md').includes('again '))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('typing [[ opens the link suggester and choosing writes the link', async ({ page }) => {
+    const errors = await open(page);
+    await openView(page, {}, { 'Garden.md': 'start ', 'Seeds/Tomato.md': '# Tomato', 'Soil.md': '' }, 'Garden.md');
+    await focusEnd(page);
+    await page.keyboard.type('[[Tom');
+    await expect.poll(() => page.evaluate(() => Array.from(document.querySelectorAll('.suggestion-container .suggestion-item .suggestion-title')).map((el) => el.textContent))).toEqual(['Tomato']);
+    const info = await page.evaluate(() => {
+      const manager = h.app.workspace.editorSuggest;
+      return { builtins: manager.suggests.length, current: manager.currentSuggest === manager.suggests[0], context: manager.currentSuggest.context.query };
+    });
+    expect(info).toEqual({ builtins: 4, current: true, context: 'Tom' });
+    // The popup's own keys belong to the popup class of another owner; choose through the suggester.
+    await page.evaluate(() => {
+      const suggest = h.app.workspace.editorSuggest.currentSuggest;
+      suggest.selectSuggestion(suggest.suggestions.values[0], new MouseEvent('click'));
+    });
+    expect(await page.evaluate(() => h.doc())).toBe('start [[Tomato]]');
+    await page.keyboard.type(' #to');
+    await page.waitForTimeout(120);
+    await page.evaluate(() => h.cm.contentDOM.blur());
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('.suggestion-container').length)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('the formatting toolbar follows editor focus and its buttons keep the keyboard up', async ({ page }) => {
+    const errors = await open(page);
+    await openView(page, {}, { 'Garden.md': 'make this bold' }, 'Garden.md');
+    expect(await page.evaluate(() => !!document.querySelector('.mobile-toolbar'))).toBe(false);
+    await page.evaluate(() => {
+      h.cm.focus();
+      h.cm.dispatch({ selection: { anchor: 5, head: 9 } });
+    });
+    await expect.poll(() => page.evaluate(() => document.body.classList.contains('mod-toolbar-open') && !!document.querySelector('.mobile-toolbar .mobile-toolbar-option'))).toBe(true);
+    const button = page.locator('.mobile-toolbar-option[data-command-id="editor:toggle-bold"]');
+    await expect(button).toHaveAttribute('role', 'button');
+    await expect(button).toHaveAttribute('aria-label', /.+/);
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    // A real pointer press on the button: the editor must keep focus and its selection.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await page.evaluate(() => h.doc())).toBe('make **this** bold');
+    expect(await page.evaluate(() => h.cm.hasFocus)).toBe(true);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => h.cm.contentDOM.blur());
+    await expect.poll(() => page.evaluate(() => !!document.querySelector('.mobile-toolbar'))).toBe(false);
+    expect(await page.evaluate(() => document.body.classList.contains('mod-toolbar-open'))).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('on the phone profile the editable text is at least 16px, so iOS does not zoom on focus', async ({ page }) => {
+    const errors = await open(page);
+    await page.addStyleTag({ content: 'body { font-size: 13px; }' });
+    await openView(page, {}, { 'Garden.md': 'small text' }, 'Garden.md');
+    const info = await page.evaluate(() => ({ phone: HakDocEditor.Platform.isPhone, size: parseFloat(getComputedStyle(h.cm.contentDOM).fontSize) }));
+    if (info.phone) expect(info.size).toBeGreaterThanOrEqual(16);
+    else expect(info.size).toBe(13);
     expect(errors).toEqual([]);
   });
 });
