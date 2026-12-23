@@ -3,6 +3,7 @@
 // hand-written `display()` would.
 import type * as O from 'obsidian';
 import { Setting, SettingGroup } from '../ui/setting';
+import { t } from './strings';
 
 /** What the renderer needs from the tab; `SettingTab` provides it. */
 export interface DefinitionHost {
@@ -263,14 +264,14 @@ export function renderDefinitions(
     for (const configure of item.extraButtons ?? []) group.addExtraButton(configure);
     if (list.type === 'list' && list.addItem) {
       const addItem = list.addItem;
-      group.addExtraButton((button) => button.setIcon('plus').setTooltip(addItem.name).onClick(() => addItem.action(button.extraSettingsEl)));
+      group.addExtraButton((button) => button.setIcon('lucide-plus').setTooltip(addItem.name).onClick(() => addItem.action(button.extraSettingsEl)));
     }
     (item.items ?? []).forEach((child, childIndex) => {
       group.addSetting((setting) => {
         const record = renderDefinition(host, setting, group, child, childIndex, openPage);
         if (list.type === 'list' && list.onDelete) {
           const onDelete = list.onDelete;
-          setting.addExtraButton((button) => button.setIcon('trash-2').setTooltip('Delete').onClick(() => onDelete(childIndex)));
+          setting.addExtraButton((button) => button.setIcon('lucide-trash-2').setTooltip(t('settings.delete')).onClick(() => onDelete(childIndex)));
         }
         children.push(record);
         rendered.push({ ...record, refresh: () => (record.refresh(), applyFilter()) });

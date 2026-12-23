@@ -1,7 +1,9 @@
 import type * as O from 'obsidian';
 import type * as I from '../internal';
 import { asInternal } from '../internal';
+import { setIcon } from '../icons/icons';
 import { renderDefinitions, type RenderedItem } from './setting-renderer';
+import { t } from './strings';
 
 interface PluginWithSettings extends O.Plugin {
   settings?: Record<string, unknown>;
@@ -135,8 +137,8 @@ function showPage(tab: SettingTab, definition: O.SettingDefinitionPage, back: ()
 
 function fillTitlebar(titlebarEl: HTMLElement, title: string, back: () => void): void {
   titlebarEl.empty();
-  const backEl = titlebarEl.createEl('button', { cls: 'clickable-icon setting-page-back-button', attr: { 'aria-label': 'Back', type: 'button' } });
-  backEl.setText('←');
+  const backEl = titlebarEl.createEl('button', { cls: 'clickable-icon setting-page-back-button', attr: { 'aria-label': t('settings.back'), type: 'button' } });
+  setIcon(backEl, 'lucide-arrow-left');
   backEl.addEventListener('click', back);
   titlebarEl.createDiv({ cls: 'setting-page-title', text: title });
 }

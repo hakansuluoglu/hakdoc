@@ -70,6 +70,8 @@ export class PluginManager extends Events implements I.PluginManager, I.PluginMa
   loadErrors: Record<string, string>;
   /** Plugin id -> versions the registry marks as broken; empty until `checkForDeprecations` ran. */
   deprecations: Record<string, string[]>;
+  /** Loads in flight, by id. */
+  loadingPlugins: Map<string, Promise<O.Plugin>>;
 
   constructor(app: I.AppInternal) {
     super();
@@ -85,6 +87,7 @@ export class PluginManager extends Events implements I.PluginManager, I.PluginMa
     this.lastUpdateCheck = Number(app.loadLocalStorage('last-plugin-update-check')) || 0;
     this.loadErrors = {};
     this.deprecations = {};
+    this.loadingPlugins = new Map();
     app.vault.on('raw', (path: string) => this.onRaw(path));
   }
 
@@ -276,6 +279,15 @@ export class PluginManager extends Events implements I.PluginManager, I.PluginMa
     if (existing) return existing;
     const manifest = this.getPluginManifest(id);
     if (!manifest) return null;
+    // Two enables of one plugin in quick succession must not evaluate it twice.
+    const pending = this.loadingPlugins.get(id);
+    if (pending) return pending;
+    const loading = this.loadPluginNow(id, manifest, userInitiated).finally(() => this.loadingPlugins.delete(id));
+    this.loadingPlugins.set(id, loading);
+    return loading;
+  }
+
+  private async loadPluginNow(id: string, manifest: I.PluginManifestInternal, userInitiated: boolean): Promise<O.Plugin> {
 
     // Read and evaluated again on every enable: a disable/enable cycle yields a new class and instance.
     const source = await this.app.vault.adapter.read(`${manifest.dir}/main.js`);

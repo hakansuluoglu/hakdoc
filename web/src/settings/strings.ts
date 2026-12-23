@@ -166,7 +166,6 @@ const STRINGS = {
   'hotkeys.blank': 'Blank',
   'hotkeys.conflict': 'This hotkey conflicts with “{command}”',
   'hotkeys.conflict-filter': 'Show only conflicts',
-  'hotkeys.assigned-filter': 'Show only assigned',
 
   'core.desc': 'Features built into HakDoc. Turn off the ones you do not use.',
   'core.empty': 'This build ships no core plugins yet.',

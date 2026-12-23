@@ -266,9 +266,13 @@ export abstract class Plugin extends Component implements O.Plugin {
    */
   async loadCSS(): Promise<void> {
     if (!this.manifest.dir) return;
+    const path = `${this.manifest.dir}/styles.css`;
     let text: string;
     try {
-      text = await this.app.vault.adapter.read(`${this.manifest.dir}/styles.css`);
+      // Asked first: most plugins ship no stylesheet, and reading a missing file is a failed
+      // request that the browser reports in the console on every start.
+      if (!(await this.app.vault.adapter.exists(path))) return;
+      text = await this.app.vault.adapter.read(path);
     } catch (error) {
       if (!isMissing(error)) console.error(`Failed to read the stylesheet of plugin ${this.manifest.id}`, error);
       return;
