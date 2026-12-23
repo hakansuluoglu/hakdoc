@@ -45,6 +45,7 @@ const STRINGS = {
   'panel.title': 'Sync',
   'panel.queue-title': 'Changes on this device',
   'panel.queue-empty': 'Nothing is waiting to be sent.',
+  'panel.settings-title': 'Settings and workspace layout',
   'panel.pending': 'Waiting to be sent',
   'panel.failed': 'Not saved: {reason}',
   'panel.queued-at': 'Changed {time}',

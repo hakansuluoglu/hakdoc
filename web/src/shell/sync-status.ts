@@ -17,9 +17,11 @@ export type SyncKind = 'saved' | 'saving' | 'unsaved' | 'sending' | 'offline' | 
 
 export interface SyncSnapshot {
   online: boolean;
-  /** Writes waiting in the offline queue. */
+  /** Notes and files waiting in the offline queue. */
   pending: number;
-  /** Queued writes the server refused. */
+  /** Settings and layout files waiting in the queue: sent like the rest, but not counted as the user's changes. */
+  settingsPending: number;
+  /** Queued writes the server refused, of either kind. */
   failed: number;
   /** An open editor holds changes that are not written yet. */
   unsaved: boolean;
@@ -57,11 +59,23 @@ export function describeSync(snapshot: SyncSnapshot): SyncDisplay {
   if (snapshot.unsaved && snapshot.stalled) {
     return { kind: 'unsaved', icon: 'lucide-cloud-exclamation-point', label: t('sync.unsaved'), detail: t('sync.unsaved-detail') };
   }
-  if (snapshot.unsaved) return { kind: 'saving', icon: 'lucide-cloud-upload', label: t('sync.saving'), detail: t('sync.saving-detail') };
+  if (snapshot.unsaved || snapshot.settingsPending > 0) {
+    return { kind: 'saving', icon: 'lucide-cloud-upload', label: t('sync.saving'), detail: t('sync.saving-detail') };
+  }
   return { kind: 'saved', icon: 'lucide-cloud-check', label: t('sync.saved'), detail: t('sync.saved-detail') };
 }
 
 type Listener = (display: SyncDisplay, snapshot: SyncSnapshot) => void;
+
+/** Whether a vault path is a settings or layout file (the config folder, or any dot folder) rather than the user's content. */
+export function isSettingsPath(path: string, configDir: string = '.obsidian'): boolean {
+  return path === configDir || path.startsWith(`${configDir}/`) || path.split('/').some((part) => part.startsWith('.'));
+}
+
+interface QueueEntry {
+  path: string;
+  state: 'pending' | 'failed';
+}
 
 interface DirtyView {
   dirty?: boolean;
@@ -77,11 +91,13 @@ export class SyncStatus {
   private lastEditAt = 0;
   private unsavedSince = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private queue = { pending: 0, settingsPending: 0, failed: 0 };
   private current: SyncSnapshot;
   private shown: SyncDisplay;
 
   constructor(app: AppInternal) {
     this.app = app;
+    this.readQueue();
     this.current = this.read();
     this.shown = describeSync(this.current);
     const vault = app.vault;
@@ -89,8 +105,12 @@ export class SyncStatus {
     const listen = (target: O.Events, name: string, callback: () => void): void => {
       this.refs.push({ target, ref: target.on(name, callback) });
     };
-    listen(vault, 'hakdoc:sync', () => this.refresh());
-    listen(vault, 'hakdoc:write-failed', () => this.refresh());
+    const queueChanged = (): void => {
+      this.readQueue();
+      this.refresh();
+    };
+    listen(vault, 'hakdoc:sync', queueChanged);
+    listen(vault, 'hakdoc:write-failed', queueChanged);
     listen(vault, 'modify', () => this.refresh());
     listen(workspace, 'editor-change', () => {
       this.lastEditAt = Date.now();
@@ -131,6 +151,24 @@ export class SyncStatus {
     return dirty;
   }
 
+  /** Counts the queue by kind. Only when the queue changed: listing it measures every entry. */
+  private readQueue(): void {
+    const vault = this.app.vault;
+    const adapter = vault.adapter as unknown as { queuedWrites?: () => QueueEntry[] };
+    const counts = { pending: 0, settingsPending: 0, failed: 0 };
+    if (typeof adapter?.queuedWrites !== 'function') {
+      counts.pending = vault.pendingWrites ?? 0;
+      counts.failed = vault.failedWrites ?? 0;
+    } else {
+      for (const entry of adapter.queuedWrites()) {
+        if (entry.state === 'failed') counts.failed += 1;
+        else if (isSettingsPath(entry.path, vault.configDir)) counts.settingsPending += 1;
+        else counts.pending += 1;
+      }
+    }
+    this.queue = counts;
+  }
+
   private read(): SyncSnapshot {
     const vault = this.app.vault;
     const now = Date.now();
@@ -141,15 +179,17 @@ export class SyncStatus {
     const quietFor = now - Math.max(this.lastEditAt, this.unsavedSince);
     return {
       online: vault.isOnline !== false,
-      pending: vault.pendingWrites ?? 0,
-      failed: vault.failedWrites ?? 0,
+      pending: this.queue.pending,
+      settingsPending: this.queue.settingsPending,
+      failed: this.queue.failed,
       unsaved,
       stalled: unsaved && quietFor > SAVE_GRACE_MS,
     };
   }
 
-  /** Re-reads the state and notifies when what is shown changed. */
-  refresh(): void {
+  /** Re-reads the state and notifies when what is shown changed. `queue`: also recount the queue (after acting on it). */
+  refresh(queue: boolean = false): void {
+    if (queue) this.readQueue();
     const next = this.read();
     const display = describeSync(next);
     const changed = display.kind !== this.shown.kind || display.label !== this.shown.label;

@@ -30,11 +30,18 @@ body.mod-soft-keyboard .app-container {
   height: calc(100% - var(--keyboard-height));
 }
 
-/* Safari zooms the page when a focused field has text smaller than 16 px. */
+/* Safari zooms the page when a focused field has text smaller than 16 px. Touch density follows
+   the same switch as tokens-touch.css: the phone layout always, a tablet with a coarse pointer. */
+.is-phone input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='button'], [type='submit']),
+.is-phone textarea,
+.is-phone select {
+  font-size: max(16px, 1em);
+}
+
 @media (pointer: coarse) {
-  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='button'], [type='submit']),
-  textarea,
-  select {
+  .is-tablet input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='button'], [type='submit']),
+  .is-tablet textarea,
+  .is-tablet select {
     font-size: max(16px, 1em);
   }
 }
@@ -416,6 +423,14 @@ button.sync-panel-item-name.mod-link {
   gap: var(--size-4-2);
 }
 
+.is-phone .sync-panel-state {
+  flex-wrap: wrap;
+}
+
+.is-phone .sync-panel-check {
+  flex: 1 1 100%;
+}
+
 .is-phone .sync-panel-item {
   flex-wrap: wrap;
 }
@@ -430,12 +445,12 @@ button.sync-panel-item-name.mod-link {
 }
 
 /* Buttons of the panel are fingers-first on touch. */
-@media (pointer: coarse) {
-  .modal.mod-sync button:not(.mod-link) {
-    min-height: var(--touch-size-m);
-  }
+.is-phone .modal.mod-sync button {
+  min-height: var(--touch-size-m);
+}
 
-  .modal.mod-sync button.sync-panel-item-name.mod-link {
+@media (pointer: coarse) {
+  .is-tablet .modal.mod-sync button {
     min-height: var(--touch-size-m);
   }
 }

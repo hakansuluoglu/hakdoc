@@ -11,7 +11,7 @@ import type { QueuedWriteInfo } from '../obsidian/vault/internal';
 import { baseName, openBoth } from './conflicts';
 import { applyUpdate, checkForUpdate, onUpdateState, servedVersion, updateState } from './service-worker';
 import { formatSize, relativeTime, t } from './strings';
-import type { SyncStatus } from './sync-status';
+import { isSettingsPath, type SyncStatus } from './sync-status';
 
 interface QueueAdapter {
   queuedWrites(): QueuedWriteInfo[];
@@ -88,7 +88,7 @@ export class SyncPanel extends Modal {
     text.createDiv({ cls: 'sync-panel-state-label', text: display.label });
     text.createDiv({ cls: 'sync-panel-state-detail', text: display.detail });
     const snapshot = this.status.snapshot;
-    if (!snapshot.online || snapshot.pending > 0) {
+    if (!snapshot.online || snapshot.pending > 0 || snapshot.settingsPending > 0) {
       const button = el.createEl('button', { cls: 'sync-panel-check', text: t(this.checking ? 'panel.checking' : 'panel.check-now'), attr: { type: 'button' } });
       button.disabled = this.checking;
       button.addEventListener('click', () => void this.checkConnection());
@@ -106,7 +106,7 @@ export class SyncPanel extends Modal {
       console.error(error);
     } finally {
       this.checking = false;
-      this.status.refresh();
+      this.status.refresh(true);
       if (this.stateEl.isConnected) this.renderState();
     }
   }
@@ -115,6 +115,9 @@ export class SyncPanel extends Modal {
     const el = this.queueEl;
     el.empty();
     const entries = this.adapter.queuedWrites();
+    const configDir = this.host.vault.configDir;
+    const content = entries.filter((entry) => !isSettingsPath(entry.path, configDir));
+    const settings = entries.filter((entry) => isSettingsPath(entry.path, configDir));
     const header = el.createDiv('sync-panel-section-header');
     header.createEl('h3', { cls: 'sync-panel-heading', text: t('panel.queue-title') });
     const failed = entries.filter((entry) => entry.state === 'failed');
@@ -124,12 +127,19 @@ export class SyncPanel extends Modal {
         void Promise.all(failed.map((entry) => this.adapter.retryFailed(entry.path))).catch((error: unknown) => console.error(error));
       });
     }
-    if (entries.length === 0) {
+    if (content.length === 0) {
       el.createDiv({ cls: 'sync-panel-empty', text: t('panel.queue-empty') });
-      return;
+    } else {
+      const list = el.createEl('ul', { cls: 'sync-panel-list' });
+      for (const entry of content) this.renderEntry(list, entry);
     }
-    const list = el.createEl('ul', { cls: 'sync-panel-list' });
-    for (const entry of entries) this.renderEntry(list, entry);
+    // Settings and the workspace layout travel the same way; they are listed apart so that the
+    // user's own changes are not lost among them.
+    if (settings.length > 0) {
+      el.createEl('h3', { cls: 'sync-panel-heading', text: t('panel.settings-title') });
+      const list = el.createEl('ul', { cls: 'sync-panel-list mod-settings' });
+      for (const entry of settings) this.renderEntry(list, entry);
+    }
   }
 
   private renderEntry(list: HTMLElement, entry: QueuedWriteInfo): void {
@@ -187,7 +197,7 @@ export class SyncPanel extends Modal {
     } catch (error) {
       console.error(error);
     }
-    this.status.refresh();
+    this.status.refresh(true);
     if (this.queueEl.isConnected) this.renderQueue();
   }
 
