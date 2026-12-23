@@ -98,8 +98,12 @@ export abstract class GraphViewBase extends ItemView {
   private frame = 0;
   /** Whether the layout is still moving; e2e and the hand-off read it. */
   layoutActive = false;
+  /** Whether the layout was started once: until then even an empty model is laid out. */
+  private built = false;
+  /** A rebuild came while the view was hidden; it runs when the view is shown again. */
+  private stale = false;
 
-  private readonly requestRebuild = debounce(() => this.rebuild(), 250, true);
+  private readonly requestRebuild = debounce(() => this.rebuildWhenShown(), 250, true);
   private readonly requestSaveScale = debounce(() => this.persistScale(), 800, true);
 
   constructor(leaf: O.WorkspaceLeaf, host: GraphHost) {
@@ -181,16 +185,49 @@ export abstract class GraphViewBase extends ItemView {
     return { files, resolvedLinks: cache.resolvedLinks, unresolvedLinks: cache.unresolvedLinks };
   }
 
+  /** A hidden view (a background tab, a closed sidebar) has nothing to lay out until it is shown. */
+  private rebuildWhenShown(): void {
+    if (this.width === 0 || this.height === 0) this.stale = true;
+    else this.rebuild();
+  }
+
+  /** Whether `model` has the drawn nodes in the same order, joined by the same links. */
+  private sameShape(model: GraphModel): boolean {
+    const { nodes, links } = model;
+    if (nodes.length !== this.model.nodes.length || links.length !== this.model.links.length) return false;
+    if (nodes.some((node, index) => node.id !== (this.model.nodes[index] as GraphModel['nodes'][number]).id)) return false;
+    const n = nodes.length;
+    const pairs = new Set(this.model.links.map(([from, to]) => from * n + to));
+    return links.every(([from, to]) => pairs.has(from * n + to));
+  }
+
   /** Rebuilds the model from the vault and restarts the layout; nodes that stay keep their place. */
   rebuild(): void {
     if (!this.engine) return;
+    this.stale = false;
     const scope = this.graphScope();
+    const model = scope === undefined ? { nodes: [], links: [] } : buildGraph(this.source(), this.options, scope);
+    // Every save of a note announces `resolved`; most change no node and no link. Then the picture
+    // only takes the new tags, and the layout, the hover and a drag in progress are left alone.
+    if (this.built && this.sameShape(model)) {
+      this.model = model;
+      this.updateGroupColors();
+      this.requestRender();
+      return;
+    }
+    this.built = true;
     const previous = new Map<string, [number, number]>();
     this.model.nodes.forEach((node, index) => {
       if (index < this.x.length) previous.set(node.id, [this.x[index] as number, this.y[index] as number]);
     });
-    this.model = scope === undefined ? { nodes: [], links: [] } : buildGraph(this.source(), this.options, scope);
+    const dragged = this.drag && this.drag.node >= 0 ? this.model.nodes[this.drag.node]?.id : undefined;
+    this.model = model;
     const { nodes, links } = this.model;
+    // The node in hand is found by its id: the order of the nodes may have changed.
+    if (this.drag && dragged !== undefined) {
+      this.drag.node = nodes.findIndex((node) => node.id === dragged);
+      if (this.drag.node === -1) this.drag = null;
+    }
     const n = nodes.length;
     const x = new Float32Array(n).fill(NaN);
     const y = new Float32Array(n).fill(NaN);
@@ -307,6 +344,7 @@ export abstract class GraphViewBase extends ItemView {
     this.canvasEl.height = Math.max(1, Math.round(height * dpr));
     if (first && this.autoFit) this.fit(false);
     this.requestRender();
+    if (this.stale && width > 0 && height > 0) this.rebuild();
   }
 
   /** Brings the whole graph into view; `animate` is reserved for the button (the change is instant either way). */
