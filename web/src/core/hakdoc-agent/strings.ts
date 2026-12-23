@@ -295,7 +295,7 @@ const STRINGS = {
   'quick.privacy': 'The selection and some text around it are sent to the model.',
 
   // Settings tab
-  'settings.model.heading': 'Model',
+  'settings.model.heading': 'The agent in this app',
   'settings.status': 'Status',
   'settings.status.ready': 'Ready. The server has a model configured.',
   'settings.status.none': 'No model on the server yet. Chats in the app need one; your own agents do not.',
@@ -321,7 +321,7 @@ const STRINGS = {
   'settings.openai-model.placeholder': 'Server default',
   'settings.effort': 'Effort',
   'settings.effort.desc': 'How much thinking the model spends. Higher is slower and costs more.',
-  'settings.enabled': 'Agent in the app',
+  'settings.enabled': 'Built-in agent',
   'settings.enabled.desc': 'Turn the built-in agent off without touching the server. Your own agents connect either way.',
   'settings.privacy.heading': 'Where your notes go',
   'settings.privacy.cloud': 'Text of the notes the agent reads is sent to {provider}, the model provider configured on the server.',

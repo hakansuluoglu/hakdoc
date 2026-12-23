@@ -339,6 +339,7 @@ export class AgentPanel extends Component {
       this.buildBody(screen, ready);
     }
     if (screen === 'setup') this.setup?.update();
+    if (screen === 'welcome') this.updateWelcome();
     if (screen === 'list') this.renderList();
     if (screen === 'session' && ready && follower && this.transcript) {
       this.transcript.sync(follower.transcript, {
@@ -423,11 +424,20 @@ export class AgentPanel extends Component {
       else this.fillComposer(t('welcome.try.links'));
     });
     suggestion('welcome.try.daily', 'lucide-calendar-days', () => this.fillComposer(t('welcome.try.daily')));
+    el.createEl('p', { cls: 'hakdoc-agent-privacy' });
+    this.updateWelcome();
+  }
+
+  /** Where the notes go depends on the provider chosen for the chat that is about to start. */
+  private updateWelcome(): void {
+    const el = this.bodyEl.querySelector<HTMLElement>('.hakdoc-agent-welcome .hakdoc-agent-privacy');
+    if (!el) return;
     const status = this.store.status;
     const providers = configuredProviders(status);
     const provider = providers.find((item) => item.id === (this.draftProvider ?? status?.provider)) ?? providers[0];
     const privacy = providerPrivacy(provider, 'welcome');
-    if (privacy) el.createEl('p', { cls: 'hakdoc-agent-privacy', text: privacy });
+    if (el.textContent !== privacy) el.setText(privacy);
+    el.toggleClass('hakdoc-agent-hidden', privacy === '');
   }
 
   private fillComposer(text: string): void {

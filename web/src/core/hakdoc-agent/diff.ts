@@ -44,7 +44,10 @@ export function parseUnifiedDiff(diff: string): DiffLine[] {
 
 /** The rows that turn `before` into `after`, with three lines of context. */
 export function diffTexts(before: string, after: string): DiffLine[] {
-  const patch = structuredPatch('a', 'b', before, after, undefined, undefined, { context: 3 });
+  // A fragment of a note rarely ends in a line break; without one its last line would count as
+  // changed as soon as anything follows it.
+  const whole = (text: string): string => (text === '' || text.endsWith('\n') ? text : `${text}\n`);
+  const patch = structuredPatch('a', 'b', whole(before), whole(after), undefined, undefined, { context: 3 });
   const lines: DiffLine[] = [];
   patch.hunks.forEach((hunk, index) => {
     if (index > 0) lines.push({ kind: 'hunk', text: '' });
