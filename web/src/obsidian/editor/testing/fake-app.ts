@@ -29,6 +29,7 @@ export interface FakeApp {
     setConfig(key: string, value: unknown): void;
     files: Map<string, string>;
     getAbstractFileByPath(path: string): unknown;
+    getResourcePath(file: { path: string }): string;
     getMarkdownFiles(): unknown[];
     getFiles(): unknown[];
     read(file: { path: string }): Promise<string>;
@@ -90,6 +91,9 @@ export function createFakeApp(config: Record<string, unknown> = {}): FakeApp & O
     },
     getAbstractFileByPath(this: { files: Map<string, string> }, path: string) {
       return this.files.has(path) ? fakeFile(path) : null;
+    },
+    getResourcePath(file: { path: string }) {
+      return `/vault-resource/${encodeURI(file.path)}`;
     },
     getMarkdownFiles(this: { files: Map<string, string> }) {
       return [...this.files.keys()].filter((p) => p.endsWith('.md')).map(fakeFile);

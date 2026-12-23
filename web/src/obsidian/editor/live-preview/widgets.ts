@@ -360,6 +360,15 @@ export function parseImageSize(alt: string): { alt: string; width?: string; heig
   return { alt: m[1] ?? '', width: m[2], height: m[3] };
 }
 
+function resourcePath(app: O.App, file: O.TFile): string {
+  try {
+    return (app.vault as unknown as { getResourcePath?(file: O.TFile): string }).getResourcePath?.(file) ?? '';
+  } catch (error) {
+    console.error(error);
+    return '';
+  }
+}
+
 export class ImageWidget extends WidgetType {
   constructor(
     readonly host: LivePreviewHost,
@@ -399,7 +408,7 @@ export class ImageWidget extends WidgetType {
     if (this.internal) {
       const app = this.host.app;
       const file = app.metadataCache?.getFirstLinkpathDest?.(spec.src.split('#')[0]!, this.host.path) ?? null;
-      url = file ? app.vault.getResourcePath(file) : '';
+      url = file ? resourcePath(app, file) : '';
       if (!file) el.classList.add('is-unresolved');
     } else if (!/^(?:https?:|data:|blob:|\/\/)/i.test(url)) {
       // A relative path in ![alt](path) is a vault path.
@@ -411,7 +420,7 @@ export class ImageWidget extends WidgetType {
         // Keep the text as written.
       }
       const file = app.metadataCache?.getFirstLinkpathDest?.(path, this.host.path) ?? null;
-      url = file ? app.vault.getResourcePath(file) : url;
+      url = file ? resourcePath(app, file) || url : url;
     }
     if (url) img.src = url;
     wrapper.createDiv({ cls: 'image-resize-corner' });

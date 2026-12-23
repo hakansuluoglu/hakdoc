@@ -7,7 +7,7 @@ import '../cm-modules';
 import { historyField } from '@codemirror/commands';
 import { indentUnit } from '@codemirror/language';
 import { openSearchPanel, search } from '@codemirror/search';
-import { Compartment, EditorSelection, EditorState, Prec, type Extension, type StateEffect, type StateField } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Prec, type Extension, type StateEffect, type StateField, type Text } from '@codemirror/state';
 import { EditorView, keymap, type ViewUpdate } from '@codemirror/view';
 import type * as O from 'obsidian';
 import { Component } from '../../base/component';
@@ -26,7 +26,7 @@ import { showEditorMenu } from './context-menu';
 import { linkInteractions } from './link-clicks';
 
 /** Undo histories of the most recently edited files, by path (design/compat/editor.md §4.2). */
-const savedHistories = new Map<string, { length: number; history: unknown }>();
+const savedHistories = new Map<string, { doc: Text; history: unknown }>();
 const MAX_SAVED_HISTORIES = 20;
 
 /** Structural rules the wrapped content needs to lay out at all; everything visual is the stylesheet's. */
@@ -165,7 +165,9 @@ export class BaseEditor extends Component {
     if (clear || !this.cmInit) {
       const extensions: Extension[] = [this.getLocalExtensions(), this.optionsCompartment.of(this.getDynamicExtensions()), baseExtensions, structureTheme];
       const saved = this.path ? savedHistories.get(this.path) : undefined;
-      if (saved && saved.length == data.length) {
+      // Stricter than "same length": the history is only valid for the very text it was recorded
+      // on; undoing against other text of equal length would corrupt the note.
+      if (saved && saved.doc.length == data.length && saved.doc.toString() == data) {
         extensions.push((historyField as unknown as StateField<unknown>).init(() => saved.history));
       }
       this.cmInit = true;
@@ -527,7 +529,7 @@ export class BaseEditor extends Component {
     const history = this.cm.state.field(historyField as unknown as StateField<unknown>, false);
     if (history === undefined) return;
     savedHistories.delete(path);
-    savedHistories.set(path, { length: this.cm.state.doc.length, history });
+    savedHistories.set(path, { doc: this.cm.state.doc, history });
     while (savedHistories.size > MAX_SAVED_HISTORIES) savedHistories.delete(savedHistories.keys().next().value as string);
   }
 
