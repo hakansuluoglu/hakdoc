@@ -4,6 +4,7 @@ import type * as O from 'obsidian';
 import { Component, TFile, debounce, getIcon, parseFrontMatterAliases } from '@obsidian';
 import { editNoteText, readLiveText } from './kit/active-note';
 import { groupByLine, lineContext } from './kit/context';
+import { inlineToPlain } from './kit/inline';
 import { excludedRanges, findMentions, mentionNames, type Mention } from './kit/mentions';
 import { ResultTree, openNoteFromPane, type ResultEntry, type ResultMatch } from './kit/result-tree';
 import { sortByFile, type FileSortOrder } from './kit/sort';
@@ -66,6 +67,8 @@ export class BacklinkList extends Component {
   private unlinked: Section;
   private linkedSignature: string | null = null;
   private unlinkedGeneration = 0;
+  /** Per list: bumped whenever a filtered list in the making is out of date. */
+  private filterGenerations = new WeakMap<ResultTree, number>();
   /** Unlinked mentions per source path, as last computed for `file`. */
   private mentions: Map<string, Mention[]> | null = null;
   private requestRefresh = debounce(() => this.refreshLinked(), 250, true);
@@ -161,6 +164,7 @@ export class BacklinkList extends Component {
     this.linkedSignature = null;
     this.mentions = null;
     this.unlinkedGeneration++;
+    this.cancelFilter(this.unlinked.tree);
     this.unlinked.countEl.setText('');
     this.unlinked.tree.setEntries([]);
     this.refreshLinked();
@@ -186,6 +190,7 @@ export class BacklinkList extends Component {
   refreshLinked(): void {
     const file = this.file;
     if (!file) {
+      this.cancelFilter(this.linked.tree);
       this.linkedSignature = null;
       this.linked.countEl.setText('');
       this.linked.tree.setEntries([]);
@@ -193,23 +198,54 @@ export class BacklinkList extends Component {
       return;
     }
     const { searchQuery, sortOrder, extraContext } = this.state;
-    let sources = this.backlinks(file);
+    const sources = sortByFile(this.backlinks(file), (item) => item.source, sortOrder);
     const total = sources.reduce((sum, item) => sum + item.refs.length, 0);
-    if (searchQuery.trim() !== '') {
-      sources = sources.filter((item) => matchesQuery(`${item.source.path} ${item.refs.map((ref) => `${ref.original} ${ref.displayText ?? ''}`).join(' ')}`, searchQuery));
-    }
-    sources = sortByFile(sources, (item) => item.source, sortOrder);
     const signature = [file.path, searchQuery, sortOrder, extraContext, ...sources.map((item) => `${item.source.path}\u0001${item.source.stat.mtime}\u0001${item.refs.length}`)].join('\u0002');
     this.linked.countEl.setText(String(total));
     if (signature === this.linkedSignature) return;
     this.linkedSignature = signature;
+    if (searchQuery.trim() !== '' && sources.length > 0) {
+      void this.showFiltered(this.linked.tree, sources.map(({ source, refs }) => ({ source, load: () => this.loadLinkedMatches(source, refs, extraContext) })), searchQuery);
+      return;
+    }
+    this.cancelFilter(this.linked.tree);
     const scrollEl = this.scrollParent();
     const scrollTop = scrollEl?.scrollTop ?? 0;
     this.linked.tree.setEntries(
       sources.map(({ source, refs }): ResultEntry => ({ file: source, count: refs.length, load: () => this.loadLinkedMatches(source, refs, extraContext) })),
     );
-    if (this.linked.tree.isEmpty && searchQuery.trim() !== '' && total > 0) this.linked.tree.setStatus(STRINGS.noMatches);
     if (scrollEl) scrollEl.scrollTop = scrollTop;
+  }
+
+  /**
+   * Shows the notes whose name, or one of whose context lines as displayed, contains every word
+   * of the filter. The lines have to be read for that, so the list fills in when they are there.
+   */
+  private async showFiltered(tree: ResultTree, items: Array<{ source: O.TFile; load(): Promise<ResultMatch[]> }>, query: string): Promise<void> {
+    const generation = this.cancelFilter(tree);
+    tree.setEntries([]);
+    tree.setStatus(STRINGS.searching);
+    const entries: ResultEntry[] = [];
+    for (const item of items) {
+      let matches: ResultMatch[] = [];
+      try {
+        matches = await item.load();
+      } catch (error) {
+        console.error(error);
+      }
+      if (generation !== this.filterGenerations.get(tree)) return;
+      const kept = matchesQuery(item.source.path, query) ? matches : matches.filter((match) => matchesQuery(`${match.text} ${inlineToPlain(match.text)}`, query));
+      if (kept.length > 0) entries.push({ file: item.source, count: kept.length, load: async () => kept });
+    }
+    tree.setEntries(entries);
+    if (entries.length === 0) tree.setStatus(STRINGS.noMatches);
+  }
+
+  /** Invalidates a filtered list that is still being put together; returns the new generation. */
+  private cancelFilter(tree: ResultTree): number {
+    const generation = (this.filterGenerations.get(tree) ?? 0) + 1;
+    this.filterGenerations.set(tree, generation);
+    return generation;
   }
 
   private scrollParent(): HTMLElement | null {
@@ -273,6 +309,7 @@ export class BacklinkList extends Component {
     const file = this.file;
     const generation = ++this.unlinkedGeneration;
     if (!file) return;
+    this.cancelFilter(this.unlinked.tree);
     this.unlinked.tree.setEntries([]);
     this.unlinked.tree.setStatus(STRINGS.searching);
     const names = this.namesOf(file);
@@ -310,13 +347,16 @@ export class BacklinkList extends Component {
       total += mentions.length;
       items.push({ source, mentions });
     }
-    if (searchQuery.trim() !== '') items = items.filter((item) => matchesQuery(item.source.path, searchQuery));
     items = sortByFile(items, (item) => item.source, sortOrder);
     this.unlinked.countEl.setText(String(total));
+    if (searchQuery.trim() !== '' && items.length > 0) {
+      void this.showFiltered(this.unlinked.tree, items.map(({ source, mentions }) => ({ source, load: () => this.loadUnlinkedMatches(file, source, mentions, extraContext) })), searchQuery);
+      return;
+    }
+    this.cancelFilter(this.unlinked.tree);
     this.unlinked.tree.setEntries(
       items.map(({ source, mentions }): ResultEntry => ({ file: source, count: mentions.length, load: () => this.loadUnlinkedMatches(file, source, mentions, extraContext) })),
     );
-    if (this.unlinked.tree.isEmpty && total > 0) this.unlinked.tree.setStatus(STRINGS.noMatches);
   }
 
   private async loadUnlinkedMatches(target: O.TFile, source: O.TFile, mentions: Mention[], extra: boolean): Promise<ResultMatch[]> {

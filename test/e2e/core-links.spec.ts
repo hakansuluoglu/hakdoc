@@ -158,6 +158,30 @@ test.describe('outline', () => {
     await expect(rows).toHaveCount(6);
     await page.screenshot({ path: testInfo.outputPath('outline-end.png') });
 
+    // The reading view is jumped in and followed the same way.
+    await page.evaluate(async () => {
+      const app: App = (window as any).app;
+      const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit);
+      const state = leaf.getViewState();
+      await leaf.setViewState({ ...state, state: { ...state.state, mode: 'preview' } });
+    });
+    if (isPhone(testInfo)) await showPane(page, 'outline', false);
+    await expect(rows).toHaveCount(6);
+    await press(rows.filter({ hasText: 'Gamma linked' }), testInfo);
+    await expect(page.locator('.workspace-leaf-content[data-type="markdown"] .markdown-preview-view h1', { hasText: 'Gamma' })).toBeInViewport();
+    await expect(rows.filter({ hasText: 'Gamma linked' })).toHaveClass(/is-active/);
+    if (isPhone(testInfo)) await showPane(page, 'outline', false);
+    await page.waitForTimeout(700);
+    await page.locator('.workspace-leaf-content[data-type="markdown"] .markdown-preview-view').evaluate((el) => (el.scrollTop = 0));
+    await expect(rows.first()).toHaveClass(/is-active/);
+    await expect(rows.filter({ hasText: 'Gamma linked' })).not.toHaveClass(/is-active/);
+    await page.evaluate(async () => {
+      const app: App = (window as any).app;
+      const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit);
+      const state = leaf.getViewState();
+      await leaf.setViewState({ ...state, state: { ...state.state, mode: 'source' } });
+    });
+
     // What is typed while another pane is on show is there when the outline comes back.
     await showPane(page, 'backlink');
     await expect(outline).toBeHidden();
@@ -283,6 +307,100 @@ test.describe('backlinks', () => {
       await expect(backlinks).toBeVisible();
       await expect(files).toHaveCount(0);
     }
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('backlinks toolbar', () => {
+  test('collapses, sorts and filters the results', async ({ page }, testInfo) => {
+    const problems = collectProblems(page);
+    await boot(page);
+    const key = testInfo.project.name;
+    const target = `Sorted ${key}.md`;
+    await createNotes(page, { [target]: '# Sorted\n' });
+    // Created one after the other, so that the times differ.
+    for (const [name, line] of [
+      ['Bravo', 'bravo speaks of pineapples and [[Sorted KEY]]'],
+      ['Alpha', 'alpha has **bold** words around [[Sorted KEY|the sorted one]]'],
+      ['Charlie', 'charlie only links: [[Sorted KEY]]'],
+    ] as const) {
+      await createNotes(page, { [`Sort/${name} ${key}.md`]: `${line.replace('KEY', key)}\n` });
+      await page.waitForTimeout(30);
+    }
+    await openNote(page, target);
+    await showPane(page, 'backlink');
+    const backlinks = pane(page, 'backlink');
+    const names = backlinks.locator('.search-result-container').first().locator('.search-result-file-title .tree-item-inner');
+    const matches = backlinks.locator('.search-result-container').first().locator('.search-result-file-match');
+    await expect(names).toHaveText([`Alpha ${key}`, `Bravo ${key}`, `Charlie ${key}`]);
+
+    // Sort order, through the menu.
+    await backlinks.getByRole('button', { name: 'Change sort order' }).click();
+    await press(page.locator('.menu .menu-item', { hasText: 'File name (Z to A)' }), testInfo);
+    await expect(names).toHaveText([`Charlie ${key}`, `Bravo ${key}`, `Alpha ${key}`]);
+    await backlinks.getByRole('button', { name: 'Change sort order' }).click();
+    await press(page.locator('.menu .menu-item', { hasText: 'Created time (old to new)' }), testInfo);
+    await expect(names).toHaveText([`Bravo ${key}`, `Alpha ${key}`, `Charlie ${key}`]);
+
+    // Collapse all, then open one again.
+    await expect(matches.first()).toBeVisible();
+    const collapse = backlinks.getByRole('button', { name: 'Collapse results' });
+    await collapse.click();
+    await expect(collapse).toHaveAttribute('aria-pressed', 'true');
+    await expect(backlinks.locator('.search-result-file-match:visible')).toHaveCount(0);
+    await backlinks.locator('.search-result-file-title').first().locator('.collapse-icon').click();
+    await expect(backlinks.locator('.search-result-file-match:visible')).toHaveCount(1);
+    await collapse.click();
+    await expect(backlinks.locator('.search-result-file-match:visible')).toHaveCount(3);
+
+    // More context adds the lines around the hit.
+    await backlinks.getByRole('button', { name: 'Show more context' }).click();
+    await backlinks.getByRole('button', { name: 'Show more context' }).click();
+
+    // The filter looks at the note's name and at the line as it is shown.
+    await backlinks.getByRole('button', { name: 'Show search filter' }).click();
+    const filter = backlinks.getByRole('searchbox');
+    await filter.fill('pineapples');
+    await expect(names).toHaveText([`Bravo ${key}`]);
+    await filter.fill('bold words');
+    await expect(names).toHaveText([`Alpha ${key}`]);
+    await filter.fill('charlie');
+    await expect(names).toHaveText([`Charlie ${key}`]);
+    await filter.fill('nothing like this');
+    await expect(names).toHaveCount(0);
+    await expect(backlinks.locator('.search-result-container').first().locator('.search-empty-state')).toHaveText('Nothing matches the filter.');
+    await page.screenshot({ path: testInfo.outputPath('backlinks-filter.png') });
+    await filter.fill('');
+    await expect(names).toHaveCount(3);
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('following the active note', () => {
+  test('every pane ends on the last note when notes are opened in quick succession', async ({ page }, testInfo) => {
+    const problems = collectProblems(page);
+    await boot(page);
+    const key = testInfo.project.name;
+    const notes: Record<string, string> = {};
+    for (const name of ['Rapid one', 'Rapid two', 'Rapid three']) {
+      notes[`${name} ${key}.md`] = `---\nrapid${key}: ${name}\n---\n# Heading of ${name}\n\nLinks to [[Target of ${name} ${key}]].\n`;
+      notes[`Linker of ${name} ${key}.md`] = `Points at [[${name} ${key}]].\n`;
+    }
+    await createNotes(page, notes);
+    for (const type of ['outline', 'backlink', 'outgoing-link', 'file-properties']) await showPane(page, type);
+    await page.evaluate((suffix) => {
+      const app: App = (window as any).app;
+      // Not awaited: the next note is asked for while the one before is still loading.
+      for (const name of ['Rapid one', 'Rapid two', 'Rapid three', 'Rapid one', 'Rapid three']) void app.workspace.openLinkText(`${name} ${suffix}`, '', false);
+    }, key);
+    await expect(page.locator('.workspace-leaf.mod-active .view-header-title, .mod-root .workspace-leaf.mod-active .view-header-title').first()).toBeAttached();
+    await expect.poll(() => page.evaluate(() => (window as any).app.workspace.getActiveFile()?.basename)).toBe(`Rapid three ${key}`);
+    await page.waitForTimeout(800);
+    const text = (type: string, selector: string) => page.locator(`.workspace-leaf-content[data-type="${type}"] ${selector}`);
+    await expect(text('outline', '.tree-item-self')).toHaveText(['Heading of Rapid three']);
+    await expect(text('backlink', '.search-result-file-title .tree-item-inner')).toHaveText([`Linker of Rapid three ${key}`]);
+    await expect(text('outgoing-link', '.outgoing-link-item .tree-item-inner-text')).toHaveText([`Target of Rapid three ${key}`]);
+    await expect(text('file-properties', `.metadata-property[data-property-key="rapid${key}"] .metadata-property-value`)).toContainText('Rapid three');
     expect(problems).toEqual([]);
   });
 });
@@ -444,18 +562,37 @@ test.describe('tags', () => {
     await tags.getByRole('searchbox').press('Escape');
     await expect(tags.getByRole('searchbox')).toBeHidden();
 
-    // Without the search plugin a tag says why nothing opens; with it, the tag is searched for.
-    await press(row(`solo-${key}`), testInfo);
-    await expect(page.locator('.notice', { hasText: 'Search core plugin' })).toBeVisible();
+    // Without the search plugin a tag says why nothing opens; with it, the tag is searched for. The
+    // search plugin is another unit's: both cases are played by a stand-in, so that this test says
+    // the same whether or not that plugin is part of the build.
     await page.evaluate(() => {
       const app: App = (window as any).app;
       const original = app.internalPlugins.getEnabledPluginById.bind(app.internalPlugins);
       (window as any).searched = [];
-      app.internalPlugins.getEnabledPluginById = (id: string) =>
-        id === 'global-search' ? { openGlobalSearch: (query: string) => (window as any).searched.push(query), getGlobalSearchQuery: () => '' } : original(id);
+      (window as any).searchPlugin = null;
+      app.internalPlugins.getEnabledPluginById = (id: string) => (id === 'global-search' ? (window as any).searchPlugin : original(id));
+    });
+    await press(row(`solo-${key}`), testInfo);
+    await expect(page.locator('.notice', { hasText: 'Search core plugin' })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).searched)).toEqual([]);
+    await page.evaluate(() => {
+      (window as any).searchPlugin = {
+        openGlobalSearch: (query: string) => (window as any).searched.push(query),
+        getGlobalSearchQuery: () => (window as any).searched.at(-1) ?? '',
+      };
     });
     await press(row(`zz-${key}/alpha`), testInfo);
     expect(await page.evaluate(() => (window as any).searched)).toEqual([`tag:#zz-${key}/alpha`]);
+    if (!isPhone(testInfo)) {
+      // With the modifier the tag is added to the query that is there.
+      // (Dispatched, because the emulated platform and the machine's own disagree on which key that is,
+      // and a real Ctrl-click on a Mac is a right click.)
+      await row(`solo-${key}`).evaluate((el) => {
+        const mac = document.body.classList.contains('mod-macos');
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: mac, ctrlKey: !mac }));
+      });
+      expect(await page.evaluate(() => (window as any).searched.at(-1))).toBe(`tag:#zz-${key}/alpha tag:#solo-${key}`);
+    }
     expect(problems).toEqual([]);
   });
 });
@@ -658,6 +795,26 @@ test.describe('page preview', () => {
     });
     await page.mouse.move(8, 600);
     await link.hover();
+    await expect(page.locator('.popover.hover-popover')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.popover.hover-popover')).toHaveCount(0);
+
+    // A pane that reports a hover under one of the reference's source ids without registering it
+    // gets the reference's rule: the file explorer asks for the modifier.
+    const trigger = async (modifier: boolean): Promise<void> => {
+      await page.evaluate((held) => {
+        const app: App = (window as any).app;
+        const targetEl = document.querySelector('.workspace-leaf.mod-active .markdown-preview-view a.internal-link') as HTMLElement;
+        const mac = document.body.classList.contains('mod-macos');
+        const event = new MouseEvent('mouseover', { bubbles: true, metaKey: held && mac, ctrlKey: held && !mac });
+        app.workspace.trigger('hover-link', { event, source: 'file-explorer', hoverParent: { hoverPopover: null }, targetEl, linktext: 'Welcome', sourcePath: '' });
+      }, modifier);
+    };
+    await page.mouse.move(8, 600);
+    await trigger(false);
+    await page.waitForTimeout(600);
+    await expect(page.locator('.popover.hover-popover')).toHaveCount(0);
+    await trigger(true);
     await expect(page.locator('.popover.hover-popover')).toHaveCount(1);
     expect(problems).toEqual([]);
   });

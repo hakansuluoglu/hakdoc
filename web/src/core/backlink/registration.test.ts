@@ -65,6 +65,12 @@ describe('core plugins of the link panes', () => {
     // No choice stored: the default the source registered with; an unknown source asks for nothing.
     expect(instance.requiresMod('backlink')).toBe(true);
     expect(instance.requiresMod('some-plugin')).toBe(false);
+    // The reference's own panes keep their defaults even when nothing registered them here.
+    for (const source of ['search', 'tab-header', 'file-explorer', 'properties', 'bookmarks', 'outline', 'bases', 'graph']) {
+      expect(instance.requiresMod(source), source).toBe(true);
+    }
+    app.workspace.registerHoverLinkSource('file-explorer', { display: 'Files', defaultMod: false });
+    expect(instance.requiresMod('file-explorer')).toBe(false);
     app.workspace.registerHoverLinkSource('some-plugin', { display: 'Some plugin', defaultMod: true });
     expect(instance.requiresMod('some-plugin')).toBe(true);
     await instance.setRequiresMod('some-plugin', false);

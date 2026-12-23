@@ -18,6 +18,24 @@ const BUILT_IN_SOURCES: Sources = {
   editor: { display: STRINGS.sourceEditing, defaultMod: true },
 };
 
+/**
+ * The reference's defaults for the sources its own panes use (vault-format §1.7). A pane that
+ * triggers `hover-link` under one of these ids without registering it still gets the right rule;
+ * a registered source brings its own default. Any other unregistered id asks for nothing.
+ */
+const DEFAULT_MOD: Record<string, boolean> = {
+  preview: false,
+  editor: true,
+  search: true,
+  'tab-header': true,
+  'file-explorer': true,
+  properties: true,
+  bookmarks: true,
+  outline: true,
+  bases: true,
+  graph: true,
+};
+
 /** Elements a long press previews: rendered links, links in the editor, note rows of the link panes. */
 const LONG_PRESS_TARGETS = 'a.internal-link, .cm-hmd-internal-link, .cm-underline, .search-result-file-title, .outgoing-link-item';
 /** A tap produces mouse events too; within this time after a touch they are not a hover. */
@@ -90,7 +108,8 @@ class PagePreviewPlugin extends Plugin {
   requiresMod(source: string): boolean {
     const chosen = this.options?.[source];
     if (typeof chosen === 'boolean') return chosen;
-    return this.sources()[source]?.defaultMod ?? false;
+    const registered = asInternal(this.app).workspace.hoverLinkSources?.[source];
+    return registered?.defaultMod ?? DEFAULT_MOD[source] ?? false;
   }
 
   async setRequiresMod(source: string, value: boolean): Promise<void> {

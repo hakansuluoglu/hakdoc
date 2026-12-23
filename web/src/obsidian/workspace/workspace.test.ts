@@ -526,8 +526,13 @@ describe('drawers and profiles', () => {
     expect(workspace.rightSplit.collapsed).toBe(true);
     expect(workspace.leftSplit.collapsed).toBe(false);
     expect(workspace.activeLeaf).toBe(left);
+    // The same through the drawer itself (its toggle button): the pane on show there becomes the active one.
+    workspace.rightSplit.expand();
+    expect(workspace.leftSplit.collapsed).toBe(true);
+    expect(workspace.rightSplit.collapsed).toBe(false);
+    expect(workspace.activeLeaf).toBe(right);
     // Closing a drawer on its own still hands the focus back to the note.
-    workspace.leftSplit.collapse();
+    workspace.rightSplit.collapse();
     expect(workspace.activeLeaf).toBe(note);
   });
 
