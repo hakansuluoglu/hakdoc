@@ -128,12 +128,9 @@ function install(): void {
   CM.getMode = function (this: unknown, options: any, spec: any) {
     const mode = getMode.call(this, options, spec);
     if (mode && mode.name == 'null' && spec) {
-      let name = requestedModeName(spec);
-      if (name == 'null' && typeof spec == 'string') {
-        // An unknown MIME type or language name: ask the mode table which mode would define it.
-        const info = CM.findModeByMIME?.(spec) ?? CM.findModeByName?.(spec);
-        name = info ? info.mode : spec;
-      }
+      // The mode table knows which legacy mode defines a MIME type or a language name.
+      const info = typeof spec == 'string' ? (CM.findModeByMIME?.(spec) ?? CM.findModeByName?.(spec)) : null;
+      const name = info ? info.mode : requestedModeName(spec);
       if (name && name != 'null') void loadLegacyMode(name);
     }
     return mode;

@@ -1,0 +1,444 @@
+// Real-browser run of the editor layer: real key presses, IME composition, layout, a large note.
+// happy-dom cannot measure or compose, so everything here checks what the unit tests cannot.
+//
+// The app shell does not exist in this branch, so the spec bundles the editor modules itself (the
+// way globals.spec.ts does) and mounts the markdown-level edit component with a plain-object owner
+// and a fake `app`, which is also how a plugin such as Kanban constructs it.
+import { expect, test, type Page } from '@playwright/test';
+import { build } from 'esbuild';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const ORIGIN = 'http://editor-layer.test';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+declare const HakDocEditor: any;
+declare const h: any;
+
+let bundle: { js: string; css: string };
+
+test.beforeAll(async () => {
+  const result = await build({
+    stdin: {
+      contents: [
+        "export { installGlobals } from './web/src/obsidian/base/globals/index';",
+        "export { installCodeMirrorGlobal, loadLegacyMode } from './web/src/obsidian/editor/cm5-global';",
+        "export { codemirrorModules } from './web/src/obsidian/editor/cm-modules';",
+        "export { MarkdownEditor } from './web/src/obsidian/editor/edit/markdown-editor';",
+        "export { createFakeApp, createFakeOwner, fakeFile } from './web/src/obsidian/editor/testing/fake-app';",
+        "export { editorLivePreviewField, livePreviewState } from './web/src/obsidian/editor/state-fields';",
+      ].join('\n'),
+      resolveDir: root,
+      loader: 'ts',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'HakDocEditor',
+    target: 'es2022',
+    outdir: 'out',
+    logLevel: 'silent',
+    alias: { '@shared': path.join(root, 'shared') },
+    define: { 'import.meta.env': '{}' },
+  });
+  const text = (ext: string): string => result.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? '';
+  bundle = { js: text('.js'), css: text('.css') };
+});
+
+// A little layout so the editor has a size; the real stylesheet belongs to another owner.
+const CSS = `
+html, body { margin: 0; height: 100%; }
+body { font: 16px/1.5 -apple-system, system-ui, sans-serif; }
+#host { position: absolute; inset: 0 0 40px 0; display: flex; flex-direction: column; }
+#host > .markdown-source-view { flex: 1 1 0; min-height: 0; }
+.cm-editor { height: 100%; }
+.cm-content { padding: 8px 16px; }
+`;
+
+// Helpers that live in the page.
+const HARNESS = `
+window.h = {
+  mount(config, text, file) {
+    const E = HakDocEditor;
+    const app = (h.app = E.createFakeApp(config || {}));
+    window.app = app;
+    const host = document.getElementById('host');
+    host.replaceChildren();
+    const owner = (h.owner = E.createFakeOwner(app, E.fakeFile(file || 'Note.md')));
+    const editMode = (h.editMode = new E.MarkdownEditor(app, host, owner));
+    owner.editMode = editMode;
+    editMode.set(text == null ? '' : text, true);
+    h.cm = editMode.cm;
+    h.editor = editMode.editor;
+    return true;
+  },
+  doc() { return h.cm.state.doc.toString(); },
+  // Class order on a line element is not stable between renders, so it is reported sorted.
+  lines() { return Array.from(h.cm.contentDOM.querySelectorAll('.cm-line')).map((el) => ({ cls: Array.from(el.classList).sort().join(' '), text: el.textContent })); },
+  spans(selector) { return Array.from(h.cm.contentDOM.querySelectorAll(selector)).map((el) => ({ cls: el.className, text: el.textContent })); },
+  events(name) { return h.app.workspace.triggered.filter((e) => e.name === name).length; },
+};`;
+
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${CSS}</style><link rel="stylesheet" href="/editor.css"></head><body><div id="host"></div><script src="/editor.js"></script><script src="/harness.js"></script></body></html>`;
+
+async function open(page: Page): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('console', (message) => {
+    if (message.type() == 'error') errors.push(`console: ${message.text()}`);
+  });
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    switch (new URL(route.request().url()).pathname) {
+      case '/':
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: PAGE });
+      case '/editor.js':
+        return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: bundle.js });
+      case '/editor.css':
+        return route.fulfill({ contentType: 'text/css', body: bundle.css });
+      case '/harness.js':
+        return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: HARNESS });
+      default:
+        return route.fulfill({ status: 404, body: '' });
+    }
+  });
+  await page.goto(`${ORIGIN}/`);
+  if (!(await page.evaluate(() => typeof HakDocEditor == 'object'))) throw new Error(`the editor bundle did not load: ${errors.join('; ')}`);
+  await page.evaluate(() => {
+    HakDocEditor.installGlobals(window);
+    HakDocEditor.installCodeMirrorGlobal(window);
+  });
+  return errors;
+}
+
+async function mount(page: Page, config: Record<string, unknown>, text: string, file?: string): Promise<void> {
+  await page.evaluate(([c, t, f]) => h.mount(c, t, f), [config, text, file] as const);
+}
+
+async function focusEnd(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    h.cm.focus();
+    h.cm.dispatch({ selection: { anchor: h.cm.state.doc.length } });
+  });
+}
+
+const SOURCE = { livePreview: false };
+
+test.describe('one CodeMirror, legacy global', () => {
+  test('window.CodeMirror carries the hypermd mode and the modes it is built from', async ({ page }) => {
+    const errors = await open(page);
+    const info = await page.evaluate(() => {
+      const CM = (window as any).CodeMirror;
+      return {
+        version: CM.version,
+        hypermd: CM.getMode({}, 'hypermd').name,
+        inner: ['markdown', 'xml', 'yaml', 'stex'].map((name) => CM.getMode({}, name).name),
+        modules: Object.keys(HakDocEditor.codemirrorModules).length,
+        sameView: HakDocEditor.codemirrorModules['@codemirror/gutter'] === HakDocEditor.codemirrorModules['@codemirror/view'],
+      };
+    });
+    expect(info.version.startsWith('5.')).toBe(true);
+    expect(info.hypermd).toBe('hypermd');
+    expect(info.inner).toEqual(['markdown', 'xml', 'yaml', 'stex']);
+    expect(info.modules).toBe(24);
+    expect(info.sameView).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('a legacy language mode loads on demand and the fence is re-highlighted', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, '```python\ndef f(): pass\n```\n');
+    await expect.poll(() => page.evaluate(() => h.spans('.cm-hmd-codeblock.cm-keyword').map((s: any) => s.text))).toEqual(['def', 'pass']);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('source mode DOM', () => {
+  test('skeleton, content attributes, line and token classes', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, '# Title #tag\n\n- [ ] task **bold** [[Link|shown]]\n> quote\n');
+    const dom = await page.evaluate(() => {
+      const view = document.querySelector('#host > .markdown-source-view')!;
+      const content = h.cm.contentDOM as HTMLElement;
+      const chain: string[] = [];
+      for (let el: HTMLElement | null = content; el && el !== view; el = el.parentElement) chain.push(el.className.split(' ').filter((c) => !/^ͼ/.test(c) && c != 'mod-min-font-16').join('.'));
+      return {
+        view: view.className,
+        chain,
+        scrollerChildren: Array.from(h.cm.scrollDOM.children).map((el: any) => el.className.split(' ')[0] + (el.className.includes('cm-cursorLayer') ? ':cursor' : el.className.includes('cm-selectionLayer') ? ':selection' : '')),
+        attrs: Object.fromEntries(['contenteditable', 'role', 'aria-multiline', 'spellcheck', 'autocorrect', 'autocapitalize', 'writingsuggestions', 'translate', 'data-language'].map((name) => [name, content.getAttribute(name)])),
+        tabSize: content.style.tabSize,
+        lines: h.lines(),
+      };
+    });
+    expect(dom.view).toBe('markdown-source-view cm-s-obsidian mod-cm6 is-folding');
+    expect(dom.chain).toEqual(['cm-content.cm-lineWrapping', 'cm-contentContainer', 'cm-sizer', 'cm-scroller', 'cm-editor']);
+    expect(dom.scrollerChildren).toEqual(['cm-sizer', 'cm-layer:cursor', 'cm-layer:selection']);
+    expect(dom.attrs).toEqual({
+      contenteditable: 'true',
+      role: 'textbox',
+      'aria-multiline': 'true',
+      spellcheck: 'true',
+      autocorrect: 'on',
+      autocapitalize: 'on',
+      writingsuggestions: 'false',
+      translate: 'no',
+      'data-language': 'hypermd',
+    });
+    expect(dom.tabSize).toBe('4');
+    const classes = dom.lines.map((line: any) => line.cls.replace(/\s*cm-active/, ''));
+    expect(classes).toEqual([
+      'HyperMD-header HyperMD-header-1 cm-line',
+      'cm-line',
+      'HyperMD-list-line HyperMD-list-line-1 HyperMD-task-line cm-line',
+      'HyperMD-quote HyperMD-quote-1 cm-line',
+      'cm-line',
+    ]);
+    const spans = await page.evaluate(() => ({
+      header: h.spans('.cm-formatting-header')[0],
+      tag: h.spans('.cm-hashtag-end')[0],
+      strong: h.spans('.cm-strong:not(.cm-formatting)')[0],
+      alias: h.spans('.cm-link-alias')[0],
+      task: h.spans('.cm-formatting-task')[0],
+      unspelled: Array.from(h.cm.contentDOM.querySelectorAll('[spellcheck="false"]')).map((el: any) => el.textContent),
+    }));
+    expect(spans.header).toEqual({ cls: 'cm-formatting cm-formatting-header cm-formatting-header-1 cm-header cm-header-1', text: '# ' });
+    expect(spans.tag).toEqual({ cls: 'cm-hashtag cm-hashtag-end cm-header cm-header-1 cm-meta cm-tag-tag', text: 'tag' });
+    expect(spans.strong).toEqual({ cls: 'cm-list-1 cm-strong', text: 'bold' });
+    expect(spans.alias).toEqual({ cls: 'cm-hmd-internal-link cm-link-alias cm-list-1', text: 'shown' });
+    expect(spans.task).toEqual({ cls: 'cm-formatting cm-formatting-task cm-meta', text: '[ ]' });
+    // Tags, link brackets and link targets with an alias are not spell-checked.
+    expect(spans.unspelled).toEqual(['#', 'tag', '[[', 'Link', ']]']);
+    expect(errors).toEqual([]);
+  });
+
+  test('cm-active follows every cursor, and line numbers sit inside the content container', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, { ...SOURCE, showLineNumber: true }, 'one\ntwo\nthree\nfour');
+    const result = await page.evaluate(() => {
+      const S = HakDocEditor.codemirrorModules['@codemirror/state'];
+      h.cm.dispatch({ selection: S.EditorSelection.create([S.EditorSelection.cursor(1), S.EditorSelection.cursor(9)]) });
+      const container = h.cm.contentDOM.parentElement as HTMLElement;
+      return {
+        active: h.lines().filter((line: any) => line.cls.includes('cm-active')).map((line: any) => line.text),
+        containerChildren: Array.from(container.children).map((el: any) => el.className.split(' ').slice(0, 2).join(' ')),
+        activeNumbers: Array.from(container.querySelectorAll('.cm-lineNumbers .cm-gutterElement.cm-active')).map((el: any) => el.textContent),
+        gutterBeforeContent: container.firstElementChild!.getBoundingClientRect().right <= h.cm.contentDOM.getBoundingClientRect().left + 1,
+      };
+    });
+    expect(result.active).toEqual(['one', 'three']);
+    expect(result.containerChildren).toEqual(['cm-gutters cm-gutters-before', 'cm-content cm-lineWrapping']);
+    expect(result.activeNumbers).toEqual(['1', '3']);
+    expect(result.gutterBeforeContent).toBe(true);
+    // A click still lands on the character under the pointer with the gutter and wrappers in place.
+    const box = await page.evaluate(() => {
+      const rect = h.cm.coordsAtPos(10); // inside "three"
+      return { x: rect.left + 1, y: (rect.top + rect.bottom) / 2 };
+    });
+    await page.mouse.click(box.x, box.y);
+    expect(await page.evaluate(() => h.editor.getCursor())).toEqual({ line: 2, ch: 2 });
+    // Turning the setting off and on again re-inserts the gutter in the same place.
+    const toggled = await page.evaluate(() => {
+      h.app.vault.setConfig('showLineNumber', false);
+      const without = !!h.cm.dom.querySelector('.cm-gutters');
+      h.app.vault.setConfig('showLineNumber', true);
+      return { without, parent: h.cm.dom.querySelector('.cm-gutters')?.parentElement?.className };
+    });
+    expect(toggled).toEqual({ without: false, parent: 'cm-contentContainer' });
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('typing', () => {
+  test('fast typing loses no character and fires editor-change per update', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, '');
+    await focusEnd(page);
+    const text = 'The quick brown fox jumps over the lazy dog. Çığ öğüşü, ĞÜŞİÖÇ. 1234567890 ';
+    const typed = text.repeat(6);
+    await page.keyboard.type(typed, { delay: 0 });
+    expect(await page.evaluate(() => h.doc())).toBe(typed);
+    expect(await page.evaluate(() => h.events('editor-change'))).toBeGreaterThan(100);
+    expect(errors).toEqual([]);
+  });
+
+  test('markdown typed key by key gets its classes and Enter continues a list', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, { ...SOURCE, autoPairBrackets: false, autoPairMarkdown: false }, '');
+    await focusEnd(page);
+    await page.keyboard.type('# Head');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('- one');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('two');
+    // Enter on an empty item removes its marker and ends the list.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('1. a');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('b');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('- [x] done');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('next');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('> quote');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('more');
+    expect(await page.evaluate(() => h.doc())).toBe('# Head\n- one\n- two\n1. a\n2. b\n- [x] done\n- [ ] next\n> quote\n> more');
+    const classes = await page.evaluate(() => h.lines().map((line: any) => line.cls.replace(/\s*cm-active/, '')));
+    expect(classes[0]).toBe('HyperMD-header HyperMD-header-1 cm-line');
+    expect(classes[1]).toBe('HyperMD-list-line HyperMD-list-line-1 cm-line');
+    expect(errors).toEqual([]);
+  });
+
+  test('Tab indents a list item, Shift-Tab outdents it, and Tab in prose inserts at the caret', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, '- a\n- b\nprose');
+    await page.evaluate(() => {
+      h.cm.focus();
+      h.editor.setCursor({ line: 1, ch: 3 });
+    });
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => h.doc())).toBe('- a\n\t- b\nprose');
+    expect(await page.evaluate(() => h.lines()[1].cls)).toContain('HyperMD-list-line-2');
+    await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(() => h.doc())).toBe('- a\n- b\nprose');
+    await page.evaluate(() => h.editor.setCursor({ line: 2, ch: 2 }));
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => h.doc())).toBe('- a\n- b\npr\tose');
+    expect(errors).toEqual([]);
+  });
+
+  test('brackets and markdown markers are paired when the settings are on', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, '');
+    await focusEnd(page);
+    await page.keyboard.type('(a');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.type(' [b');
+    expect(await page.evaluate(() => h.doc())).toBe('(a) [b]');
+    expect(await page.evaluate(() => h.cm.state.languageDataAt('closeBrackets', 0)[0].brackets)).toEqual(['(', '[', '{', "'", '"', '*', '_', '`', '```']);
+    await page.evaluate(() => h.app.vault.setConfig('autoPairBrackets', false));
+    await page.evaluate(() => h.app.vault.setConfig('autoPairMarkdown', false));
+    await page.keyboard.press('End');
+    await page.keyboard.type(' (c');
+    expect(await page.evaluate(() => h.doc())).toBe('(a) [b] (c');
+    expect(errors).toEqual([]);
+  });
+
+  test('undo and redo with the keyboard', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, 'start');
+    await focusEnd(page);
+    await page.keyboard.type(' one');
+    await page.waitForTimeout(600); // a new history event
+    await page.keyboard.type(' two');
+    const mod = process.platform == 'darwin' ? 'Meta' : 'Control';
+    await page.keyboard.press(`${mod}+z`);
+    expect(await page.evaluate(() => h.doc())).toBe('start one');
+    await page.keyboard.press(`${mod}+z`);
+    expect(await page.evaluate(() => h.doc())).toBe('start');
+    await page.keyboard.press(`${mod}+Shift+z`);
+    expect(await page.evaluate(() => h.doc())).toBe('start one');
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('IME composition', () => {
+  test('a composed word arrives whole, in source mode and in Live Preview', async ({ page }) => {
+    const errors = await open(page);
+    for (const livePreview of [false, true]) {
+      await mount(page, { livePreview }, '**bold** ');
+      await focusEnd(page);
+      const client = await page.context().newCDPSession(page);
+      // An input method builds the text in steps and commits it at the end.
+      for (const step of ['n', 'に', 'にh', 'にほ', 'にほn', 'にほん']) {
+        await client.send('Input.imeSetComposition', { text: step, selectionStart: step.length, selectionEnd: step.length });
+      }
+      expect(await page.evaluate(() => h.cm.composing)).toBe(true);
+      await client.send('Input.insertText', { text: '日本' });
+      await page.keyboard.type('語 ok');
+      await expect.poll(() => page.evaluate(() => h.doc())).toBe('**bold** 日本語 ok');
+      expect(await page.evaluate(() => h.cm.composing)).toBe(false);
+      await client.detach();
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('large note', () => {
+  test('a 5,000-line note renders only its viewport and stays responsive while typing', async ({ page }) => {
+    const errors = await open(page);
+    const lines: string[] = [];
+    for (let i = 0; i < 5000; i++) {
+      lines.push(i % 50 == 0 ? `## Section ${i / 50}` : i % 7 == 0 ? `- item ${i} with **bold** and [[Link ${i}]] #tag${i}` : `Paragraph ${i} with some *text* and a \`code\` span.`);
+    }
+    for (const livePreview of [false, true]) {
+      const started = Date.now();
+      await mount(page, { livePreview }, lines.join('\n'));
+      const mountMs = Date.now() - started;
+      const rendered = await page.evaluate(() => h.cm.contentDOM.querySelectorAll('.cm-line').length);
+      expect(rendered).toBeLessThan(400);
+      expect(mountMs).toBeLessThan(3000);
+      // Type in the middle of the document and measure how long each key takes to be applied.
+      await page.evaluate(() => {
+        h.cm.focus();
+        const line = h.cm.state.doc.line(2500);
+        h.cm.dispatch({ selection: { anchor: line.to }, scrollIntoView: true });
+      });
+      await page.waitForTimeout(100);
+      const perKey = await page.evaluate(async () => {
+        const times: number[] = [];
+        for (let i = 0; i < 40; i++) {
+          const t0 = performance.now();
+          h.cm.dispatch(h.cm.state.replaceSelection('x'), { userEvent: 'input.type' });
+          // Force layout the way a real key press is followed by a paint.
+          h.cm.contentDOM.getBoundingClientRect();
+          times.push(performance.now() - t0);
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+        times.sort((a, b) => a - b);
+        return { median: times[20], worst: times[39] };
+      });
+      expect(perKey.median).toBeLessThan(16);
+      expect(perKey.worst).toBeLessThan(100);
+      await page.keyboard.type(' typed for real');
+      expect(await page.evaluate(() => h.cm.state.doc.line(2500).text.endsWith(' typed for real'))).toBe(true);
+      // Jumping to the end highlights that part too.
+      await page.evaluate(() => h.cm.dispatch({ selection: { anchor: h.cm.state.doc.length }, scrollIntoView: true }));
+      await expect.poll(() => page.evaluate(() => h.cm.contentDOM.querySelectorAll('.cm-line span[class*="cm-"]').length)).toBeGreaterThan(5);
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('undo history per file', () => {
+  test('switching files keeps each file its own history', async ({ page }) => {
+    const errors = await open(page);
+    await mount(page, SOURCE, 'file A', 'A.md');
+    await focusEnd(page);
+    await page.keyboard.type(' edited');
+    const mod = process.platform == 'darwin' ? 'Meta' : 'Control';
+    // The same tab loads another file: the component keeps the history of the file it leaves.
+    await page.evaluate(() => {
+      h.editMode.saveHistory();
+      h.owner.file = HakDocEditor.fakeFile('B.md');
+      h.editMode.set('file B', true);
+      h.cm.focus();
+    });
+    await page.keyboard.press(`${mod}+z`);
+    expect(await page.evaluate(() => h.doc())).toBe('file B');
+    await page.keyboard.type('!');
+    await page.evaluate(() => {
+      h.editMode.saveHistory();
+      h.owner.file = HakDocEditor.fakeFile('A.md');
+      h.editMode.set('file A edited', true);
+      h.cm.focus();
+    });
+    await page.keyboard.press(`${mod}+z`);
+    expect(await page.evaluate(() => h.doc())).toBe('file A');
+    expect(errors).toEqual([]);
+  });
+});
