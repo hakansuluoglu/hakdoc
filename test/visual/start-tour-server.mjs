@@ -62,6 +62,10 @@ const vault = path.join(base, 'Field notes');
 await cp(path.join(root, 'test/fixtures/vault'), vault, { recursive: true });
 for (const [name, text] of Object.entries(files)) {
   const target = path.join(vault, name);
+  if (name.endsWith('/')) {
+    await mkdir(target, { recursive: true });
+    continue;
+  }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, text);
 }
@@ -72,6 +76,9 @@ process.env.HAKDOC_PORT = process.argv[2] ?? '14708';
 process.env.HAKDOC_HOST = '127.0.0.1';
 process.env.HAKDOC_VAULT = vault;
 process.env.HAKDOC_DATA_DIR = path.join(base, 'data');
+// The agent pane is photographed on its first screen, which only a server without a model shows; and
+// no tour may reach a real model, whatever the shell that started it has set.
+for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'HAKDOC_AGENT_PROVIDER', 'HAKDOC_AGENT_MODEL', 'HAKDOC_OPENAI_MODEL', 'HAKDOC_AGENT_ENABLED']) delete process.env[name];
 await mkdir(process.env.HAKDOC_DATA_DIR, { recursive: true });
 console.log(`[tour] vault copy at ${vault}`);
 await import(path.join(root, 'dist/server/index.mjs'));
