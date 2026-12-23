@@ -117,7 +117,9 @@ evidence are in [compat/plugin-loader.md](compat/plugin-loader.md) §4.
    for this and defer their work to `workspace.onLayoutReady`.
 6. Populate the vault from the fetched tree, firing `create` for every file.
 7. Start the metadata cache (IndexedDB-backed), then restore the workspace
-   layout from `workspace.json` (`workspace-mobile.json` on phones). Leaves of
+   layout from `workspace-mobile.json` on every device (HakDoc always presents the
+   mobile profile; a desktop `workspace.json` is imported once when no mobile file
+   exists and is never written). Leaves of
    an unregistered view type stay as placeholders that keep their state.
 8. Fire `layout-ready` and drain `onLayoutReady` callbacks in order. The
    metadata index is complete by then: step 7 waits for its first full pass
