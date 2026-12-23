@@ -107,3 +107,16 @@ div.cm-table-widget:where(:not(.cm-embed-block)) {
 .view-content .style-settings-container .setting-item:not(.setting-item-heading) > .setting-item-info {
   flex-basis: auto;
 }
+
+/*
+ * Minimal (and themes like it) take the task checkbox of the reading view back into the text flow
+ * (`position: relative` with a small `top` / `left`). The host hangs that checkbox in the list
+ * indent with absolute positioning and no margin, so under such a theme the box touched the first
+ * letter of the task. A margin after the box does nothing while it is absolutely positioned and
+ * gives the gap once a theme puts it in flow.
+ * Lasting fix: lay the checkbox out in flow in `markdown.css` (negative start margin into the
+ * indent), which is the model theme rules are written against.
+ */
+.markdown-rendered input.task-list-item-checkbox {
+  margin-inline-end: 0.5em;
+}
