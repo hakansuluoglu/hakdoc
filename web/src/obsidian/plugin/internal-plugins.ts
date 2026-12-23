@@ -154,7 +154,7 @@ export class InternalPluginManager extends Events implements I.InternalPluginMan
     this._lastConfigText = '';
     this._pendingPaths = new Set();
     this.requestSaveConfig = debounce(() => void this.saveConfig().catch((error: unknown) => console.error(error)), 500, true);
-    this.requestExternalReload = debounce(() => void this.reloadExternal(), 500, true);
+    this.requestExternalReload = debounce(() => void this.reloadExternal(), 500, false);
     app.vault.on('raw', (path: string) => this.onRaw(path));
   }
 

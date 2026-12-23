@@ -35,8 +35,27 @@ export interface TestApp {
   api: FakeServerApi;
 }
 
+type Recorded = [target: EventTarget, type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions];
+let recorded: Recorded[] = [];
+
+/** Records the window- and document-level listeners an app installs, so the next test starts without them. */
+function recordGlobalListeners(): () => void {
+  const originals = [window, document].map((target) => [target, target.addEventListener] as const);
+  for (const [target, original] of originals) {
+    target.addEventListener = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) {
+      recorded.push([target, type, listener, options]);
+      return original.call(this, type, listener, options);
+    } as typeof target.addEventListener;
+  }
+  return () => {
+    for (const [target, original] of originals) target.addEventListener = original as typeof target.addEventListener;
+  };
+}
+
 /** Leaves the page as a fresh tab would find it. */
 export function resetPage(): void {
+  for (const [target, type, listener, options] of recorded) target.removeEventListener(type, listener, options);
+  recorded = [];
   document.head.querySelectorAll('style').forEach((el) => el.remove());
   document.body.replaceChildren();
   document.body.className = '';
@@ -54,6 +73,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const allowed = options.pluginsAllowed === undefined ? true : options.pluginsAllowed;
   if (allowed !== null) localStorage.setItem(`enable-plugin-${TEST_APP_ID}`, String(allowed));
   const parts = createFakeParts({ SettingModal, builtins: options.builtins, corePlugins: options.corePlugins });
+  const stopRecording = recordGlobalListeners();
+  const boot = App.prototype.boot;
   const app = new App(
     {
       api: api as any,
@@ -70,6 +91,14 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   (window as any).app = app;
   const adapter = app.vault.adapter as unknown as MemoryAdapter;
   for (const [path, data] of Object.entries(options.files ?? {})) adapter.seed(path, data);
+  // Whoever calls `boot()`, the listeners it installs are recorded too.
+  app.boot = async function (this: App): Promise<void> {
+    try {
+      await boot.call(this);
+    } finally {
+      stopRecording();
+    }
+  };
   if (!options.construct) await app.boot();
   return { app, adapter, vault: app.vault as unknown as FakeVault, workspace: app.workspace as unknown as FakeWorkspace, api };
 }
