@@ -49,15 +49,35 @@ const ENTRY = `
 import { installHostGlobals } from './web/src/obsidian/base/globals/host';
 import { boot } from './web/src/boot';
 import { registerBuiltins } from './web/src/obsidian/plugin/builtins';
-import { registerPluginModules } from './web/src/obsidian/plugin/module-registry';
+import { createPluginRequire, registerPluginModules } from './web/src/obsidian/plugin/module-registry';
+import { Plugin } from './web/src/obsidian/plugin/plugin';
+import { evaluatePlugin } from './web/src/obsidian/plugin/plugin-loader';
 import { ApiAdapter, createFakeParts } from './web/src/obsidian/plugin/testing/fakes';
 import { SettingModal } from './web/src/settings/setting-modal';
+import * as autocomplete from '@codemirror/autocomplete';
+import * as collab from '@codemirror/collab';
+import * as commands from '@codemirror/commands';
+import * as language from '@codemirror/language';
+import * as lint from '@codemirror/lint';
+import * as search from '@codemirror/search';
 import * as state from '@codemirror/state';
 import * as view from '@codemirror/view';
+import * as lezerCommon from '@lezer/common';
+import * as lezerHighlight from '@lezer/highlight';
+import * as lezerLr from '@lezer/lr';
+import CodeMirror from 'codemirror';
 
 installHostGlobals(window);
-// The real composition registers the editor's own CodeMirror instances here.
-registerPluginModules({ '@codemirror/state': state, '@codemirror/view': view });
+// The real composition registers the editor's own CodeMirror instances here, and the editor owner
+// publishes the CodeMirror 5 mode registry that Templater dereferences while its module evaluates.
+registerPluginModules({
+  '@codemirror/autocomplete': autocomplete, '@codemirror/collab': collab, '@codemirror/commands': commands,
+  '@codemirror/language': language, '@codemirror/lint': lint, '@codemirror/search': search,
+  '@codemirror/state': state, '@codemirror/view': view,
+  '@lezer/common': lezerCommon, '@lezer/highlight': lezerHighlight, '@lezer/lr': lezerLr,
+});
+window.CodeMirror = CodeMirror;
+export { createPluginRequire, evaluatePlugin, Plugin };
 export const booted = boot(createFakeParts({ Adapter: ApiAdapter, SettingModal, builtins: { plugin: registerBuiltins } }));
 booted.catch(() => {});
 `;
@@ -638,5 +658,67 @@ test.describe('after start-up', () => {
     expect(await page.evaluate(() => [(window as any).__stubHello.loaded, 'stub-hello' in app.plugins.manifests])).toEqual([false, false]);
     await expect.poll(() => readVaultFile(request, '.obsidian/plugins/stub-hello/manifest.json')).toBeNull();
     expect(errors).toEqual([]);
+  });
+});
+
+// Opt-in: point HAKDOC_PLUGIN_BUNDLES at a folder of `<id>/main.js` + `manifest.json` (public release
+// bundles of real community plugins). Each bundle is evaluated with the real wrapper and `require`,
+// its class constructed, and `onload` attempted on the fakes. Evaluation and construction must
+// succeed; how far `onload` gets on fakes is printed, not asserted (the conformance suite owns that).
+const bundlesDir = process.env.HAKDOC_PLUGIN_BUNDLES;
+test.describe('real plugin bundles', () => {
+  test.skip(!bundlesDir, 'set HAKDOC_PLUGIN_BUNDLES to run');
+
+  test('every bundle evaluates and constructs through the loader', async ({ page, request }) => {
+    test.setTimeout(180_000);
+    const { readdir } = await import('node:fs/promises');
+    const ids: string[] = [];
+    for (const entry of await readdir(bundlesDir!, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
+      let manifest: { id: string };
+      try {
+        manifest = JSON.parse(await readFile(path.join(bundlesDir!, entry.name, 'manifest.json'), 'utf8'));
+      } catch {
+        continue;
+      }
+      await putFile(request, `.obsidian/plugins/${manifest.id}/manifest.json`, JSON.stringify(manifest));
+      await putFile(request, `.obsidian/plugins/${manifest.id}/main.js`, await readFile(path.join(bundlesDir!, entry.name, 'main.js')));
+      ids.push(manifest.id);
+    }
+    try {
+      await openApp(page, request, { enabled: [] });
+      const results = await page.evaluate(async (pluginIds) => {
+        await app.plugins.loadManifests();
+        const out: Record<string, { evaluated: boolean; constructed: boolean; onload: string }> = {};
+        for (const id of pluginIds) {
+          const result = (out[id] = { evaluated: false, constructed: false, onload: 'not run' });
+          try {
+            const manifest = app.plugins.manifests[id];
+            const source = await app.vault.adapter.read(manifest.dir + '/main.js');
+            const pluginClass = HakDocHost.evaluatePlugin(id, source, HakDocHost.createPluginRequire(id));
+            result.evaluated = true;
+            const instance = new pluginClass(app, manifest);
+            result.constructed = instance instanceof HakDocHost.Plugin;
+            app.plugins.plugins[id] = instance;
+            app.plugins.loadingPluginId = id;
+            try {
+              await Promise.race([instance.load(), new Promise((_, reject) => setTimeout(() => reject(new Error('onload timed out')), 15000))]);
+              result.onload = 'ok';
+            } catch (error: any) {
+              result.onload = String(error?.stack ?? error).split('\n').slice(0, 3).join(' | ');
+            }
+          } catch (error: any) {
+            result.onload = 'before onload: ' + String(error?.stack ?? error).split('\n').slice(0, 3).join(' | ');
+          } finally {
+            app.plugins.loadingPluginId = null;
+          }
+        }
+        return out;
+      }, ids);
+      console.log(JSON.stringify(results, null, 2));
+      for (const id of ids) expect(results[id], id).toMatchObject({ evaluated: true, constructed: true });
+    } finally {
+      for (const id of ids) await removeFolder(request, `.obsidian/plugins/${id}`);
+    }
   });
 });
