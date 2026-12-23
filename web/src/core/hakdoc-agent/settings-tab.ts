@@ -38,7 +38,8 @@ export class AgentSettingTab extends PluginSettingTab {
   private settings: AgentSettings | null = null;
   private external: ExternalChanges | null = null;
   private generation = 0;
-  private saveTimers = new Map<string, number>();
+  /** Text-field saves waiting for the typing pause, by field. */
+  private pendingSaves = new Map<string, { timer: number; patch: () => AgentSettingsPatch }>();
 
   constructor(app: App, plugin: Plugin, deps: SettingsTabDeps) {
     super(app, plugin);
@@ -89,8 +90,12 @@ export class AgentSettingTab extends PluginSettingTab {
     this.generation++;
     this.external?.destroy();
     this.external = null;
-    for (const timer of this.saveTimers.values()) window.clearTimeout(timer);
-    this.saveTimers.clear();
+    // What was typed just before closing is saved now; dropping the timer would lose it silently.
+    for (const { timer, patch } of this.pendingSaves.values()) {
+      window.clearTimeout(timer);
+      void this.save(patch());
+    }
+    this.pendingSaves.clear();
     super.hide();
   }
 
@@ -118,15 +123,13 @@ export class AgentSettingTab extends PluginSettingTab {
 
   /** Text fields save a moment after the last keystroke. */
   private saveLater(key: string, patch: () => AgentSettingsPatch): void {
-    const pending = this.saveTimers.get(key);
-    if (pending !== undefined) window.clearTimeout(pending);
-    this.saveTimers.set(
-      key,
-      window.setTimeout(() => {
-        this.saveTimers.delete(key);
-        void this.save(patch());
-      }, 700),
-    );
+    const pending = this.pendingSaves.get(key);
+    if (pending !== undefined) window.clearTimeout(pending.timer);
+    const timer = window.setTimeout(() => {
+      this.pendingSaves.delete(key);
+      void this.save(patch());
+    }, 700);
+    this.pendingSaves.set(key, { timer, patch });
   }
 
   private renderModel(el: HTMLElement): void {
