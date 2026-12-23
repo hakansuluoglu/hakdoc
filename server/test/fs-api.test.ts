@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -295,6 +296,36 @@ describe('events', () => {
     expect(external.event).toBe('create');
     expect(external.stat).toMatchObject({ type: 'file', size: 9 });
     ws.close();
+  });
+
+  it('answers an upgrade to any other path with 404 and closes the connection', async () => {
+    const upgrade = (target: string) => {
+      const socket = net.connect(Number(new URL(t.base).port), '127.0.0.1');
+      return new Promise<{ reply: string; closed: boolean }>((resolve) => {
+        let reply = '';
+        const timer = setTimeout(() => {
+          socket.destroy();
+          resolve({ reply, closed: false });
+        }, 2000);
+        socket.on('data', (chunk) => (reply += String(chunk)));
+        socket.on('close', () => {
+          clearTimeout(timer);
+          resolve({ reply, closed: true });
+        });
+        socket.on('error', () => undefined);
+        socket.write(
+          `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+            'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+        );
+        // Half-close, as a client that gives up does: the server must still let go of its end.
+        socket.end();
+      });
+    };
+    for (const target of ['/elsewhere', '//']) {
+      const outcome = await upgrade(target);
+      expect(outcome.reply, target).toMatch(/^HTTP\/1\.1 404 /);
+      expect(outcome.closed, target).toBe(true);
+    }
   });
 
   it('refuses a WebSocket whose Host is foreign, whatever X-Forwarded-Host says', async () => {

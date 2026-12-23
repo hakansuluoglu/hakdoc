@@ -77,7 +77,9 @@ Server → client JSON messages:
 change, when known; a client uses it to skip the echo of its own writes. Events
 cover hidden paths too (`.obsidian/…`), except `.git`, `node_modules` and temp
 files. There is no replay: after a reconnect the client re-reads `/fs/tree`.
-A rename arrives as a `delete` followed by a `create`.
+A rename arrives as a `delete` followed by a `create`. This is the only
+WebSocket the server serves: an upgrade request to any other path is answered
+`404` and the connection closed.
 
 ## Cross-origin HTTP for plugins — `POST /api/request`
 
