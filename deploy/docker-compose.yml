@@ -11,6 +11,7 @@ services:
     restart: unless-stopped
     # The container runs as this uid:gid so files in the vault stay owned by the host user.
     user: "${HAKDOC_UID:-1000}:${HAKDOC_GID:-1000}"
+    # Optional settings and the agent's API key (ANTHROPIC_API_KEY); see deploy/env.example.
     env_file:
       - path: ./.env
         required: false
