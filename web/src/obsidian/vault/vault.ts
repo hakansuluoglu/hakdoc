@@ -66,6 +66,8 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
   pendingWrites: number;
   /** Writes the server refused for good and that still sit in the queue. */
   failedWrites: number;
+  /** Conflict copies made since this page loaded; a listener that subscribes late can still report them. */
+  recentConflicts: I.VaultConflictInfo[];
   /** Saves the settings about a second after the last `setConfig`. */
   requestSaveConfig: O.Debouncer<[], void>;
 
@@ -118,6 +120,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     this.isOnline = this.adapter.isOnline ?? true;
     this.pendingWrites = 0;
     this.failedWrites = 0;
+    this.recentConflicts = [];
     this.textCache = new TextCache();
     this.populated = false;
     this.buffering = true;
@@ -639,25 +642,28 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
       return this.reconciling;
     }
     const run = (async () => {
-      do {
-        this.reconcileAgain = false;
-        this.buffering = true;
-        this.touched.clear();
-        // Operations already under way may or may not be in the listing: their own result decides.
-        for (const key of this.busy.keys()) this.touched.add(key);
-        let entries: TreeEntry[];
-        try {
-          entries = await this.adapter.api.tree();
-        } catch (error) {
-          if (!isOffline(error)) console.error('[hakdoc] could not list the vault', error);
-          break;
-        }
-        if (this.populated) this.applyListing(entries);
-      } while (this.reconcileAgain);
-    })().finally(() => {
-      this.reconciling = null;
-      if (this.populated) this.endBuffering();
-    });
+      try {
+        do {
+          this.reconcileAgain = false;
+          this.buffering = true;
+          this.touched.clear();
+          // Operations already under way may or may not be in the listing: their own result decides.
+          for (const key of this.busy.keys()) this.touched.add(key);
+          let entries: TreeEntry[];
+          try {
+            entries = await this.adapter.api.tree();
+          } catch (error) {
+            if (!isOffline(error)) console.error('[hakdoc] could not list the vault', error);
+            break;
+          }
+          if (this.populated) this.applyListing(entries);
+        } while (this.reconcileAgain);
+      } finally {
+        // In the same step that decided not to go round again, so a later call starts a new run.
+        this.reconciling = null;
+        if (this.populated) this.endBuffering();
+      }
+    })();
     this.reconciling = run;
     return run;
   }
@@ -1070,11 +1076,12 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
             if (online) void this.adapter.flush();
           });
       };
+      const page = typeof document !== 'undefined' ? document : null;
       window.addEventListener('online', wake);
-      window.addEventListener('visibilitychange', wake);
+      page?.addEventListener('visibilitychange', wake);
       this.disposers.push(() => {
         window.removeEventListener('online', wake);
-        window.removeEventListener('visibilitychange', wake);
+        page?.removeEventListener('visibilitychange', wake);
       });
     }
   }
@@ -1131,6 +1138,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
             ]),
           );
         }
+        this.recentConflicts.push({ path: event.path, conflictPath: event.conflictPath });
         this.trigger('hakdoc:conflict', { path: event.path, conflictPath: event.conflictPath });
         break;
       case 'failed':

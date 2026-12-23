@@ -43,9 +43,19 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
     this.renameChain = Promise.resolve();
     // An offline edit that ended up as a conflict copy, or that the server will not take, must not
     // pass silently: the note on screen changes back to the server's version at that moment.
-    app.vault?.on?.('hakdoc:conflict', (info: I.VaultConflictInfo) => {
+    const announce = (info: I.VaultConflictInfo): void => {
       this.notify(t('sync.conflict', { name: fileName(info.path), copy: fileName(info.conflictPath) }));
-    });
+    };
+    app.vault?.on?.('hakdoc:conflict', announce);
+    // Edits left over from an earlier page are sent while the app is still starting; a conflict
+    // among them happened before anybody listened. Report those once there is a screen to show it on.
+    const earlier = [...(app.vault?.recentConflicts ?? [])];
+    if (earlier.length > 0) {
+      const report = (): void => earlier.forEach(announce);
+      const workspace = app.workspace as { onLayoutReady?: (callback: () => void) => void } | undefined;
+      if (typeof workspace?.onLayoutReady === 'function') workspace.onLayoutReady(report);
+      else setTimeout(report, 0);
+    }
     app.vault?.on?.('hakdoc:write-failed', (info: { path: string; code: string; message: string }) => {
       this.notify(t('sync.failed', { name: fileName(info.path), reason: info.code }));
     });

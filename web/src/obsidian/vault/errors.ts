@@ -60,8 +60,15 @@ function codeOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/**
+ * True when the request did not get a usable answer: the server could not be reached, did not
+ * answer in time, or something in between answered for it (a proxy's 502 while the server restarts,
+ * a 500). In all of these a write may or may not have been applied, and trying again later is right.
+ */
 export function isOffline(error: unknown): boolean {
-  return codeOf(error) === OFFLINE_CODE;
+  if (codeOf(error) === OFFLINE_CODE) return true;
+  const status = (error as { status?: unknown } | null | undefined)?.status;
+  return typeof status === 'number' && status >= 500;
 }
 
 export function isConflict(error: unknown): boolean {

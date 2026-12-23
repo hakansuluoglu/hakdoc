@@ -8,11 +8,12 @@
 // - a queued write is only ever sent against the version it was based on. When that version is
 //   gone, the content is saved next to the file as a conflict copy instead of replacing it.
 import type * as O from 'obsidian';
+import { ApiError } from '../../server/api';
 import type { ServerApi, Stat } from '../../server/api';
 import { Platform } from '../base/platform';
 import { AdapterFailure, CONFLICT_CODE, OFFLINE_CODE, conflictStat, fsError, isConflict, isNotFound, isOffline, toAdapterError } from './errors';
 import type * as I from './internal';
-import { fileName, isWithin, parentPath, stripBom, toServerPath } from './paths';
+import { fileName, isHiddenPath, isWithin, parentPath, stripBom, toServerPath } from './paths';
 import { WriteQueue, fingerprint, openIdbQueueStore, sameBytes, toBytes } from './write-queue';
 import type { PendingWrite, QueueStore } from './write-queue';
 
@@ -45,6 +46,9 @@ type FlushOutcome = 'done' | 'offline' | 'later';
 
 const RETRY_BASE_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
+/** How long a write may go unanswered before it is treated as lost, plus time for its size at a slow uplink. */
+const WRITE_DEADLINE_MS = 15_000;
+const SLOW_UPLINK_BYTES_PER_MS = 25;
 const CONFLICT_RETRIES = 4;
 /** Codes that will not go away by sending the same request again. */
 const PERMANENT_CODES = new Set(['EINVAL', 'EACCES', 'EISDIR', 'ENOTDIR', 'ENOTEMPTY', 'EEXIST', 'ETOOBIG']);
@@ -91,6 +95,8 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
   queue: WriteQueue;
   /** False from the first request the server did not answer until the next one it does. */
   isOnline: boolean;
+  /** See `WRITE_DEADLINE_MS`; tests shorten it. */
+  writeDeadlineMs: number;
 
   private primed: Map<string, { data: string; mtime: number; size: number } | null>;
   private chains: Map<string, Promise<void>>;
@@ -107,8 +113,9 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     this.api = api;
     this.basePath = '';
     this.fs = { uri: typeof location === 'undefined' ? '' : location.origin };
-    this.queue = new WriteQueue();
+    this.queue = new WriteQueue(api.clientId);
     this.isOnline = true;
+    this.writeDeadlineMs = WRITE_DEADLINE_MS;
     this.primed = new Map();
     this.chains = new Map();
     this.listeners = new Set();
@@ -423,16 +430,20 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
       return this.flushing;
     }
     const run = (async () => {
-      do {
-        this.flushRequested = false;
-        await this.flushPass();
-      } while (this.flushRequested && !this.disposed);
-    })()
-      .catch((error: unknown) => console.error('[hakdoc] flushing the write queue failed', error))
-      .finally(() => {
+      try {
+        do {
+          this.flushRequested = false;
+          await this.flushPass();
+        } while (this.flushRequested && !this.disposed);
+      } catch (error) {
+        console.error('[hakdoc] flushing the write queue failed', error);
+      } finally {
+        // Cleared here, in the same step that decided not to go round again: a caller arriving
+        // later starts a new flush instead of being handed one that is already over.
         this.flushing = null;
         this.scheduleRetry();
-      });
+      }
+    })();
     this.flushing = run;
     return run;
   }
@@ -458,13 +469,33 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     await this.queue.remove(toServerPath(path));
   }
 
+  /** What is waiting in the queue, in sending order, without the contents. */
+  queuedWrites(): I.QueuedWriteInfo[] {
+    return this.queue.list().map((entry) => ({
+      path: entry.path,
+      state: entry.state,
+      queuedAt: entry.queuedAt,
+      mtime: entry.mtime,
+      size: toBytes(entry.data).length,
+      ...(entry.error ? { error: entry.error } : {}),
+    }));
+  }
+
   private async flushOne(path: string): Promise<FlushOutcome> {
-    const entry = this.queue.get(path);
+    // Another tab may have queued this entry, and may have sent or replaced it since.
+    const entry = await this.queue.syncWithStore(path);
     if (!entry || entry.state !== 'pending') return 'done';
+    const unconditional = entry.baseMtime === undefined;
     let base = entry.baseMtime;
     for (let attempt = 0; attempt <= CONFLICT_RETRIES; attempt++) {
       try {
-        const stat = await this.call(() => this.api.write(path, entry.data, { mtime: entry.mtime, ctime: entry.ctime, ifMtime: base }));
+        if (unconditional) {
+          // "Replace whatever is there" is still sent against the version that is there now: an
+          // attempt that stalls and arrives late is then refused instead of undoing a newer one.
+          base = (await this.call(() => this.api.stat(path)))?.mtime ?? 0;
+        }
+        const size = toBytes(entry.data).length;
+        const stat = await this.call(() => this.withDeadline(this.api.write(path, entry.data, { mtime: entry.mtime, ctime: entry.ctime, ifMtime: base }), size));
         await this.queue.remove(path, entry.rev);
         this.primed.delete(path);
         this.emit({ type: 'flushed', path, stat });
@@ -483,6 +514,8 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
           this.emit({ type: 'failed', path, error: failure });
           return 'done';
         }
+        // Changed between our look and our write: look again.
+        if (unconditional) continue;
         const outcome = await this.resolveFlushConflict(entry, conflictStat(error));
         if (typeof outcome === 'number') {
           base = outcome;
@@ -520,6 +553,9 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     }
     // The server holds an earlier attempt of ours, so nobody else's edit is replaced.
     if (entry.attempted?.includes(fingerprint(serverBytes))) return server.mtime;
+    // Files of the config folder are settings, written whole by whoever saved last; a "conflict
+    // copy" of app.json or of a plugin's data.json would help nobody.
+    if (isHiddenPath(path)) return server.mtime;
 
     for (let n = 1; n <= 20; n++) {
       const conflictPath = conflictPathFor(path, entry.mtime, n);
@@ -595,7 +631,12 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     const pending = this.queue.get(path);
     if (pending) return this.replaceQueued(pending, data, options);
     try {
-      let stat = await this.call(() => this.api.write(path, data, { mtime: options?.mtime, ctime: options?.ctime, ifMtime: options?.ifMtime }));
+      let stat = await this.call(() => {
+        const request = this.api.write(path, data, { mtime: options?.mtime, ctime: options?.ctime, ifMtime: options?.ifMtime });
+        // A write tied to a base version may be given up on: if it still arrives after a newer
+        // one, its precondition refuses it. An unconditional one could not be stopped that way.
+        return options?.ifMtime === undefined ? request : this.withDeadline(request, toBytes(data).length);
+      });
       this.primed.delete(path);
       if (options?.ifMtime && options.mtime === undefined && stat.mtime === options.ifMtime) {
         // The new version got the very millisecond of the one it replaced. The precondition compares
@@ -663,6 +704,28 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
     } catch (error) {
       throw toAdapterError(error, 'open', path);
     }
+  }
+
+  /**
+   * Gives up on a request that goes unanswered: on a phone a connection often stalls instead of
+   * failing. The caller treats that like any lost answer (the content is queued and sent again),
+   * so a save never hangs with the edit only in memory.
+   */
+  private withDeadline<T>(request: Promise<T>, bytes: number): Promise<T> {
+    const limit = this.writeDeadlineMs + Math.ceil(bytes / SLOW_UPLINK_BYTES_PER_MS);
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new ApiError('EOFFLINE', 'server unreachable: no answer in time', 0)), limit);
+      request.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      );
+    });
   }
 
   private async statRemote(path: string, operation: string): Promise<Stat | null> {

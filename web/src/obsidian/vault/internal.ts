@@ -83,6 +83,28 @@ export interface HttpAdapter extends O.DataAdapter {
   basePath: string;
   /** Templater reads `adapter.fs.uri` next to `basePath` on the mobile profile; only `uri` is observed [PS §2]. */
   fs: { uri: string };
+  /** HakDoc's own: what waits in the offline write queue, in sending order; for a "pending changes" list [seams.md Decision 26]. */
+  queuedWrites(): QueuedWriteInfo[];
+  /** HakDoc's own: puts a write the server refused for good back in line and sends the queue [seams.md Decision 26]. */
+  retryFailed(path: string): Promise<void>;
+  /** HakDoc's own: throws a queued write away, content included; only on an explicit user decision [seams.md Decision 26]. */
+  discardQueued(path: string): Promise<void>;
+}
+
+/** One entry of the offline write queue as shown to the user [seams.md Decision 26]. */
+export interface QueuedWriteInfo {
+  /** Vault path the content is for [seams.md Decision 26]. */
+  path: string;
+  /** `pending`: will be sent; `failed`: the server refused it for good and it waits for a decision [seams.md Decision 26]. */
+  state: 'pending' | 'failed';
+  /** When the path entered the queue, epoch ms [seams.md Decision 26]. */
+  queuedAt: number;
+  /** When the queued content was written, epoch ms [seams.md Decision 26]. */
+  mtime: number;
+  /** Size of the queued content in bytes [seams.md Decision 26]. */
+  size: number;
+  /** For `failed`: the server's code and message [seams.md Decision 26]. */
+  error?: { code: string; message: string };
 }
 
 /** Boot-phase calls `App` makes on the adapter. */
@@ -302,6 +324,10 @@ export interface VaultInternal extends O.Vault {
   isOnline: boolean;
   /** HakDoc's own: number of writes waiting in the offline queue; changes are announced by `hakdoc:sync` [ARCH data flow]. */
   pendingWrites: number;
+  /** HakDoc's own: queued writes the server refused for good; they keep their content until `adapter.retryFailed` or `discardQueued` [seams.md Decision 26]. */
+  failedWrites: number;
+  /** HakDoc's own: conflict copies made since this page loaded, oldest first; `hakdoc:conflict` announces each as it happens [seams.md Decision 26]. */
+  recentConflicts: VaultConflictInfo[];
   /** Public `modify` with the precondition option; rejects with a {@link VaultConflict} [ARCH data flow]. */
   modify(file: O.TFile, data: string, options?: VaultWriteOptions): Promise<void>;
   /** Public `modifyBinary` with the precondition option; rejects with a {@link VaultConflict} [ARCH data flow]. */

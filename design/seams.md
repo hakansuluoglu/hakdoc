@@ -75,12 +75,17 @@ and nothing else.
 |---|---|---|---|---|
 | `app.vault.adapter.basePath` | vault/ | plugin/ (`loadData`/`saveData`, `loadCSS`, manifests), vault/; plugins: Templater, Kanban | PS §2 | no |
 | `app.vault.adapter.fs` | vault/ | plugin/ (`loadData`/`saveData`, `loadCSS`, manifests), vault/; plugins: Templater | PS §2 | no |
+| `app.vault.adapter.queuedWrites()` | vault/ | plugin/ (shell status, settings) | seams.md Decision 26 | no |
+| `app.vault.adapter.retryFailed()` | vault/ | plugin/ (shell status, settings) | seams.md Decision 26 | no |
+| `app.vault.adapter.discardQueued()` | vault/ | plugin/ (shell status, settings) | seams.md Decision 26 | no |
 | `app.vault.adapter` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Dataview, Templater, Kanban, Copilot | PL §7.4 | yes — Dataview, Templater, Kanban, Copilot read `vault.adapter` |
 | `app.vault.on` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
 | `app.vault.config` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Kanban | PL §6.10, ED §3.6 | no |
 | `app.vault.fileMap` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
 | `app.vault.isOnline` | vault/ | plugin/ (shell status), editor/ | ARCH data flow | no |
 | `app.vault.pendingWrites` | vault/ | plugin/ (shell status), editor/ | ARCH data flow | no |
+| `app.vault.failedWrites` | vault/ | plugin/ (shell status) | seams.md Decision 26 | no |
+| `app.vault.recentConflicts` | vault/ | plugin/ (shell status), vault/ (`FileManager` notices) | seams.md Decision 26 | no |
 | `app.vault.modify()` | vault/ | editor/ (save with `ifMtime`, conflict choice); plugins: Voice, Templater, Kanban, Copilot | ARCH data flow | no |
 | `app.vault.modifyBinary()` | vault/ | editor/, core plugins; plugins: Voice, Copilot | ARCH data flow | no |
 | `app.vault.getConfig()` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Kanban | PL §6.10, ED §3.6 | no |

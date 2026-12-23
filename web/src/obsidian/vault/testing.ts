@@ -381,12 +381,20 @@ export class MemoryQueueStore implements QueueStore {
     return [...this.rows.values()].map((row) => structuredClone(row));
   }
 
+  async get(path: string): Promise<PendingWrite | undefined> {
+    const row = this.rows.get(path);
+    return row ? structuredClone(row) : undefined;
+  }
+
   async put(entry: PendingWrite): Promise<void> {
     this.rows.set(entry.path, structuredClone(entry));
   }
 
-  async delete(path: string): Promise<void> {
+  async deleteIf(path: string, owner: string, rev: number): Promise<boolean> {
+    const row = this.rows.get(path);
+    if (!row || row.owner !== owner || row.rev !== rev) return false;
     this.rows.delete(path);
+    return true;
   }
 
   close(): void {}

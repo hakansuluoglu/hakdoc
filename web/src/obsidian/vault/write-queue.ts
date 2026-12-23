@@ -23,12 +23,19 @@ export interface PendingWrite {
   seq: number;
   /** Bumped on every replacement, so a flush that raced with a newer edit does not drop it. */
   rev: number;
+  /**
+   * The tab (adapter) that queued this content. The store is shared by every tab of the origin: a
+   * row is only ever deleted by `owner` + `rev`, so one tab cannot drop content another tab has
+   * replaced since, and a tab treats rows of other owners as a copy of the store, not as its own.
+   */
+  owner: string;
   state: QueueState;
   /** Why a `failed` entry could not be written. */
   error?: { code: string; message: string };
   /**
-   * Fingerprints of contents that were sent without an answer coming back. Such a request may have
-   * been applied: if the server later holds exactly one of these, it holds our own earlier version.
+   * Fingerprints of earlier contents of this entry that may have reached the server: sent without
+   * an answer coming back, or replaced here while another tab could still send the stored row. If
+   * the server later holds exactly one of these, it holds our own earlier version.
    */
   attempted?: string[];
 }
@@ -36,13 +43,15 @@ export interface PendingWrite {
 /** Where the queue is persisted. */
 export interface QueueStore {
   load(): Promise<PendingWrite[]>;
+  get(path: string): Promise<PendingWrite | undefined>;
   put(entry: PendingWrite): Promise<void>;
-  delete(path: string): Promise<void>;
+  /** Deletes the row for `path` only if it is still the one `owner` wrote at `rev`; tells whether it did. */
+  deleteIf(path: string, owner: string, rev: number): Promise<boolean>;
   close(): void;
 }
 
 const STORE = 'writes';
-const MAX_ATTEMPTS_KEPT = 8;
+const MAX_ATTEMPTS_KEPT = 32;
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -78,16 +87,25 @@ export async function openIdbQueueStore(name: string, factory: IDBFactory | unde
     async load() {
       return (await request(db.transaction(STORE, 'readonly').objectStore(STORE).getAll())) as PendingWrite[];
     },
+    async get(path) {
+      return (await request(db.transaction(STORE, 'readonly').objectStore(STORE).get(path))) as PendingWrite | undefined;
+    },
     async put(entry) {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).put(entry);
       // Resolved on commit, not on request success: only then has the edit survived a reload.
       await committed(tx);
     },
-    async delete(path) {
+    async deleteIf(path, owner, rev) {
+      // Read and delete in one transaction, so another tab cannot slip a newer row in between.
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).delete(path);
-      await committed(tx);
+      const store = tx.objectStore(STORE);
+      const done = committed(tx);
+      const row = (await request(store.get(path))) as PendingWrite | undefined;
+      const matches = row !== undefined && row.owner === owner && row.rev === rev;
+      if (matches) store.delete(path);
+      await done;
+      return matches;
     },
     close() {
       db.close();
@@ -104,10 +122,16 @@ export interface QueuedInput {
 }
 
 export class WriteQueue {
+  /** Identifies this tab's entries in the shared store. */
+  readonly owner: string;
   private readonly entries = new Map<string, PendingWrite>();
   private store: QueueStore | null = null;
   private nextSeq = 1;
   private readonly listeners = new Set<() => void>();
+
+  constructor(owner: string = Math.random().toString(36).slice(2)) {
+    this.owner = owner;
+  }
 
   /** Number of writes still waiting to be sent. */
   get pendingCount(): number {
@@ -161,7 +185,14 @@ export class WriteQueue {
     for (const entry of inMemory) {
       const older = this.entries.get(entry.path);
       const merged: PendingWrite = older
-        ? { ...entry, baseMtime: older.baseMtime, queuedAt: older.queuedAt, seq: older.seq, attempted: mergeAttempts(older.attempted, entry.attempted) }
+        ? {
+            ...entry,
+            baseMtime: older.baseMtime,
+            queuedAt: older.queuedAt,
+            seq: older.seq,
+            rev: Math.max(older.rev, entry.rev) + 1,
+            attempted: mergeAttempts(mergeAttempts(older.attempted, entry.attempted), [fingerprint(older.data)]),
+          }
         : { ...entry, seq: seq++ };
       this.entries.set(merged.path, merged);
       await this.persist(merged);
@@ -182,7 +213,10 @@ export class WriteQueue {
           data: input.data,
           mtime: input.mtime <= existing.mtime ? existing.mtime + 1 : input.mtime,
           rev: existing.rev + 1,
+          owner: this.owner,
           state: 'pending',
+          // The stored row held the old content until now, and another tab may be sending it.
+          attempted: mergeAttempts(existing.attempted, [fingerprint(existing.data)]),
         }
       : {
           path: input.path,
@@ -191,6 +225,7 @@ export class WriteQueue {
           queuedAt: Date.now(),
           seq: this.nextSeq++,
           rev: 1,
+          owner: this.owner,
           state: 'pending',
         };
     if (!existing && input.baseMtime !== undefined) entry.baseMtime = input.baseMtime;
@@ -217,12 +252,39 @@ export class WriteQueue {
     if (!entry || (rev !== undefined && entry.rev !== rev)) return false;
     this.entries.delete(path);
     try {
-      await this.store?.delete(path);
+      // Only the row this entry stands for: content another tab stored since stays.
+      await this.store?.deleteIf(path, entry.owner, entry.rev);
     } catch (error) {
       console.error('[hakdoc] could not remove a persisted write', error);
     }
     this.notify();
     return true;
+  }
+
+  /**
+   * Before sending an entry that another tab queued: bring it in line with the stored row. That tab
+   * may have sent it already (row gone: nothing to do any more) or replaced it (send the newer
+   * content). Entries of this tab are left alone; memory is the truth for them.
+   */
+  async syncWithStore(path: string): Promise<PendingWrite | undefined> {
+    const entry = this.entries.get(path);
+    if (!entry || entry.owner === this.owner || !this.store) return entry;
+    let row: PendingWrite | undefined;
+    try {
+      row = await this.store.get(path);
+    } catch {
+      return entry;
+    }
+    if (row && row.owner === entry.owner && row.rev === entry.rev) return entry;
+    if (!row) {
+      this.entries.delete(path);
+      this.notify();
+      return undefined;
+    }
+    const refreshed: PendingWrite = { ...row, seq: entry.seq };
+    this.entries.set(path, refreshed);
+    this.notify();
+    return refreshed;
   }
 
   /** Parks an entry the server refused; it stays stored until it is retried or discarded. */
@@ -251,6 +313,8 @@ export class WriteQueue {
   }
 
   private async persist(entry: PendingWrite): Promise<void> {
+    // A row another tab owns is that tab's to write: ours may be an outdated copy of it.
+    if (entry.owner !== this.owner) return;
     try {
       await this.store?.put(entry);
     } catch (error) {

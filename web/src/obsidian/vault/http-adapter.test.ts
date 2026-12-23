@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { ApiError } from '../../server/api';
 import { Platform } from '../base/platform';
 import { CapacitorAdapter, FileSystemAdapter } from './adapters';
 import { HttpAdapter, conflictPathFor } from './http-adapter';
@@ -277,7 +278,7 @@ describe('HttpAdapter: offline queue', () => {
     server.offline = false;
     server.calls.length = 0;
     await adapter.flush();
-    expect(server.calls).toEqual(['write one.md', 'write two.md', 'write three.md']);
+    expect(server.calls.filter((call) => call.startsWith('write'))).toEqual(['write one.md', 'write two.md', 'write three.md']);
     expect(server.text('one.md')).toBe('1b');
   });
 
@@ -452,3 +453,159 @@ describe('HttpAdapter: offline queue', () => {
     expect(adapter.pendingWrites).toBe(0);
   });
 });
+
+describe('HttpAdapter: connections that stall or answer with a gateway error', () => {
+  it('gives up on a save that gets no answer, keeps the edit in the queue and lets the next save through', async () => {
+    const server = new FakeServer({ 'a.md': 'base' });
+    const store = new MemoryQueueStore();
+    const adapter = new HttpAdapter(server.client('tab-1').api);
+    adapters.push(adapter);
+    await adapter.openQueue('x', store);
+    adapter.writeDeadlineMs = 30;
+    const base = server.mtime('a.md');
+    const write = adapter.api.write.bind(adapter.api);
+    let stalled = 0;
+    // The connection hangs: requests are sent and nothing ever comes back.
+    adapter.api.write = () => {
+      stalled++;
+      return new Promise(() => undefined);
+    };
+    const started = Date.now();
+    const first = (await adapter.write('a.md', 'typed while the train enters a tunnel', { ifMtime: base } as never)) as unknown as WriteResult;
+    expect(first.queued).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(store.rows.get('a.md')?.data).toBe('typed while the train enters a tunnel');
+    const second = (await adapter.write('a.md', 'and a second sentence', { ifMtime: first.stat.mtime } as never)) as unknown as WriteResult;
+    expect(second.queued).toBe(true);
+    expect(store.rows.get('a.md')?.data).toBe('and a second sentence');
+    expect(adapter.isOnline).toBe(false);
+    expect(stalled).toBeGreaterThan(0);
+
+    adapter.api.write = write;
+    await adapter.flush();
+    expect(server.text('a.md')).toBe('and a second sentence');
+    expect(store.rows.size).toBe(0);
+  });
+
+  it('does not put a deadline on an unconditional write', async () => {
+    const { adapter, server } = setup();
+    adapter.writeDeadlineMs = 10;
+    const write = adapter.api.write.bind(adapter.api);
+    adapter.api.write = async (path, data, options) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return write(path, data, options);
+    };
+    const result = (await adapter.write('.obsidian/plugins/p/data.json', '{}')) as unknown as WriteResult;
+    expect(result.queued).toBe(false);
+    expect(server.text('.obsidian/plugins/p/data.json')).toBe('{}');
+  });
+
+  it('queues a save that a proxy answered with 502 instead of rejecting it', async () => {
+    const { adapter, server, events } = setup({ 'a.md': 'base' });
+    const write = adapter.api.write.bind(adapter.api);
+    let down = true;
+    adapter.api.write = async (path, data, options) => {
+      if (down) throw new ApiError('EIO', 'HTTP 502', 502);
+      return write(path, data, options);
+    };
+    const result = (await adapter.write('a.md', 'saved during a server restart', { ifMtime: server.mtime('a.md') } as never)) as unknown as WriteResult;
+    expect(result.queued).toBe(true);
+    expect(adapter.isOnline).toBe(false);
+    down = false;
+    await adapter.flush();
+    expect(server.text('a.md')).toBe('saved during a server restart');
+    expect(events.some((event) => event.type === 'failed' || event.type === 'conflict')).toBe(false);
+  });
+
+  it('sends a queued unconditional write against the version that is there at that moment', async () => {
+    const { adapter, server } = setup({ '.obsidian/plugins/p/data.json': '{"v":1}' });
+    server.offline = true;
+    await adapter.write('.obsidian/plugins/p/data.json', '{"v":2}', { mtime: 1_760_000_000_000 });
+    // Another device saves the same plugin's settings meanwhile; the last writer wins, as for the reference.
+    server.put('.obsidian/plugins/p/data.json', '{"v":"other device"}');
+    server.offline = false;
+    server.calls.length = 0;
+    await adapter.flush();
+    expect(server.calls).toEqual(['stat .obsidian/plugins/p/data.json', 'write .obsidian/plugins/p/data.json']);
+    expect(server.text('.obsidian/plugins/p/data.json')).toBe('{"v":2}');
+    expect(server.mtime('.obsidian/plugins/p/data.json')).toBe(1_760_000_000_000);
+    expect(server.paths().filter((path) => path.includes('conflict'))).toEqual([]);
+  });
+});
+
+describe('HttpAdapter: several tabs share one persisted queue', () => {
+  async function twoTabs() {
+    const server = new FakeServer({ 'a.md': 'base' });
+    const store = new MemoryQueueStore();
+    const base = server.mtime('a.md');
+    const a = new HttpAdapter(server.client('tab-a').api);
+    adapters.push(a);
+    await a.openQueue('x', store);
+    server.offline = true;
+    const v1 = (await a.write('a.md', 'v1', { ifMtime: base } as never)) as unknown as WriteResult;
+    // A second tab is opened and finds the first tab's unsent edit in the store.
+    const b = new HttpAdapter(server.client('tab-b').api);
+    adapters.push(b);
+    await b.openQueue('x', store);
+    await settle();
+    expect(b.pendingWrites).toBe(1);
+    return { server, store, a, b, v1 };
+  }
+
+  it('the other tab sends what the store holds now, not its older copy', async () => {
+    const { server, store, a, b, v1 } = await twoTabs();
+    await a.write('a.md', 'v2', { ifMtime: v1.stat.mtime } as never);
+    server.offline = false;
+    await b.flush();
+    expect(server.text('a.md')).toBe('v2');
+    expect(b.pendingWrites).toBe(0);
+    await a.flush();
+    expect(a.pendingWrites).toBe(0);
+    expect(server.text('a.md')).toBe('v2');
+    expect(server.paths()).toEqual(['a.md']);
+    expect(store.rows.size).toBe(0);
+  });
+
+  it('a flush by the other tab never deletes content the owning tab stored meanwhile', async () => {
+    const { server, store, a, b, v1 } = await twoTabs();
+    server.offline = false;
+    const write = b.api.write.bind(b.api);
+    let once = true;
+    // While tab b is sending v1, the user types on in tab a.
+    b.api.write = async (path, data, options) => {
+      const result = await write(path, data, options);
+      if (once) {
+        once = false;
+        server.offline = true;
+        await a.write('a.md', 'v2', { ifMtime: v1.stat.mtime } as never);
+        server.offline = false;
+      }
+      return result;
+    };
+    await b.flush();
+    expect(server.text('a.md')).toBe('v1');
+    // Tab a's newer content is still persisted: a reload of tab a would not lose it.
+    expect(store.rows.get('a.md')).toMatchObject({ data: 'v2', owner: 'tab-a' });
+    await a.flush();
+    // The server held tab a's own earlier text (sent by tab b): no conflict, v2 replaces it.
+    expect(server.text('a.md')).toBe('v2');
+    expect(server.paths()).toEqual(['a.md']);
+    expect(store.rows.size).toBe(0);
+  });
+
+  it('the other tab drops its copy when the owning tab has delivered the edit', async () => {
+    const { server, store, a, b, v1 } = await twoTabs();
+    await a.write('a.md', 'v2', { ifMtime: v1.stat.mtime } as never);
+    await a.write('a.md', 'v3', { ifMtime: a.queue.get('a.md')!.mtime } as never);
+    server.offline = false;
+    await a.flush();
+    expect(server.text('a.md')).toBe('v3');
+    await b.flush();
+    // Not a conflict copy of the outdated v1 it once read from the store.
+    expect(b.pendingWrites).toBe(0);
+    expect(server.paths()).toEqual(['a.md']);
+    expect(server.text('a.md')).toBe('v3');
+    expect(store.rows.size).toBe(0);
+  });
+});
+

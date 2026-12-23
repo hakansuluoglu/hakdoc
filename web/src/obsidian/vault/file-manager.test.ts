@@ -417,6 +417,18 @@ describe('FileManager: offline conflicts', () => {
   });
 });
 
+describe('FileManager: conflicts from before it existed', () => {
+  it('reports a conflict copy that was made while the app was still starting', async () => {
+    const h = await setup({ 'a.md': 'base' });
+    h.vault.recentConflicts.push({ path: 'Notes/a.md', conflictPath: 'Notes/a (conflict 2026-12-23 10-00-00).md' });
+    const late = new FileManager(h.vault.app);
+    const notices: string[] = [];
+    late.notify = (message) => void notices.push(message);
+    await settle();
+    expect(notices).toEqual(['Your offline changes to "a.md" met a newer version from another device. They were saved as "a (conflict 2026-12-23 10-00-00).md".']);
+  });
+});
+
 describe('ChoiceModal', () => {
   it('renders a confirmation with reachable, named buttons and answers with the pressed one', async () => {
     let answer: string | null | undefined;
