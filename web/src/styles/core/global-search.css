@@ -21,6 +21,11 @@
   font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-small));
 }
 
+/* The sort order is a native select, and iOS zooms for one under 16px exactly as for a field. */
+.workspace-leaf-content[data-type='search'] .search-results-info select.dropdown {
+  font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-smaller));
+}
+
 /* The clear button is a small glyph; its target reaches out to a full finger's width. */
 .global-search-input-container .search-input-clear-button::after {
   content: '';

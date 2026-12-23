@@ -422,7 +422,8 @@ test.describe('touch', () => {
       `${pane} .collapse-icon`,
       `${pane} .search-result-file-match`,
     ]);
-    await expectReadableFields([`${pane} input[type="search"]`]);
+    // The sort order is a native select: iOS zooms for it exactly as for a text field.
+    await expectReadableFields([`${pane} input[type="search"]`, `${pane} select.dropdown`]);
     await page.evaluate(() => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch(''));
     await expect(page.locator(`${pane} .search-suggest-item`).first()).toBeVisible();
     await expectTargets([`${pane} .search-suggest-item`]);
