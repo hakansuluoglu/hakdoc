@@ -42,10 +42,17 @@ export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]
 }
 
 /**
- * Switches to the waiting version, but only when nothing would be lost by it: every open editor is
- * saved first. Resolves `false`, after saying why in a notice, when it did not reload.
+ * Switches to the waiting version, but only when nothing would be lost by it: the server answers
+ * (the app cannot start without it, so a reload offline would end the session) and every open
+ * editor is saved. Resolves `false`, after saying why in a notice, when it did not reload.
  */
 export async function reloadForUpdate(app: AppInternal): Promise<boolean> {
+  // Asked now: `vault.isOnline` may be stale.
+  const probe = (app.vault.adapter as unknown as { probe?: () => Promise<boolean> }).probe;
+  if (typeof probe === 'function' && !(await probe.call(app.vault.adapter).catch(() => false))) {
+    new Notice(t('update.offline'));
+    return false;
+  }
   const unsaved = await saveOpenEditors(app);
   if (unsaved.length > 0) {
     new Notice(t('update.unsaved', { names: unsaved.map((entry) => `"${entry.name}"`).join(', ') }), 0);

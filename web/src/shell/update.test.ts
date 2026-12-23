@@ -109,6 +109,18 @@ describe('saving before an update reload', () => {
     expect(modify).toHaveBeenCalledTimes(1);
   });
 
+  it('does not reload while the server cannot be reached: the app could not start again without it', async () => {
+    online = false;
+    type('written offline');
+    expect(await reloadForUpdate(fake.app)).toBe(false);
+    expect(worker.applied).toBe(0);
+    expect(notices().join('\n')).toContain('server cannot be reached');
+
+    online = true;
+    expect(await reloadForUpdate(fake.app)).toBe(true);
+    expect(worker.applied).toBe(1);
+  });
+
   it('reloads when everything is saved', async () => {
     type('all fine');
     expect(await reloadForUpdate(fake.app)).toBe(true);
