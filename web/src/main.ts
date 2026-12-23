@@ -1,5 +1,6 @@
 // Entry point. The global helpers must exist before any other app module is evaluated, so the rest
 // of the app is imported dynamically after they are installed.
+import './styles/index.css';
 import { installHostGlobals } from './obsidian/base/globals/host';
 
 installHostGlobals(window);

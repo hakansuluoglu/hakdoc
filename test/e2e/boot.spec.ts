@@ -64,11 +64,23 @@ test('a note opens in the editor, typing is saved, and the reading view renders 
   await page.evaluate(async (path) => {
     const app = (window as any).app;
     await app.vault.create(path, '# Heading\n\nA [[Welcome]] link and **bold**.\n');
-    await app.workspace.openLinkText(path, '', false);
+    // A leaf keeps its mode when it navigates, and an earlier run may have left it in reading view.
+    await app.workspace.openLinkText(path, '', false, { state: { mode: 'source' } });
   }, note);
 
   const content = page.locator('.workspace-leaf.mod-active .cm-content');
-  await expect(content).toBeVisible({ timeout: 10_000 });
+  await expect(content).toBeVisible({ timeout: 10_000 }).catch(async (error) => {
+    const info = await page.evaluate(() => {
+      const app = (window as any).app;
+      const leaves: string[] = [];
+      app.workspace.iterateAllLeaves((leaf: any) => {
+        const r = leaf.containerEl.getBoundingClientRect();
+        leaves.push(`${leaf.view.getViewType()} "${leaf.getDisplayText?.()}" class="${leaf.containerEl.className}" ${Math.round(r.width)}x${Math.round(r.height)} active=${leaf === app.workspace.activeLeaf} mode=${leaf.view.getMode?.()} cm=${leaf.containerEl.querySelectorAll('.cm-content').length}`);
+      });
+      return leaves;
+    });
+    throw new Error(`${error.message}\nLEAVES:\n${info.join('\n')}`);
+  });
   await expect(content).toContainText('Heading');
   await content.click();
   await page.keyboard.press('ControlOrMeta+End');
