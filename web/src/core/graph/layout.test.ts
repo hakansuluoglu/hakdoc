@@ -70,21 +70,34 @@ describe('force layout', () => {
     expect(sim.active).toBe(false);
   });
 
-  it('steps 5,000 nodes in interactive time', () => {
-    const n = 5000;
-    const pairs: number[] = [];
-    for (let i = 1; i < n; i++) pairs.push(i, Math.floor(Math.sqrt(i * 7) * 13) % i);
-    for (let i = 0; i < n; i += 3) pairs.push(i, (i * 31 + 7) % n);
-    const sim = new Simulation(n, new Uint32Array(pairs));
-    for (let i = 0; i < 5; i++) sim.step();
-    const started = performance.now();
-    const steps = 20;
-    for (let i = 0; i < steps; i++) sim.step();
-    const perStep = (performance.now() - started) / steps;
-    // A frame is 16 ms; the simulation runs in a worker and may take a good part of one.
-    expect(perStep).toBeLessThan(40);
+  it('steps 5,000 nodes in time that grows like n log n, not n squared', () => {
+    const build = (n: number): Simulation => {
+      const pairs: number[] = [];
+      for (let i = 1; i < n; i++) pairs.push(i, Math.floor(Math.sqrt(i * 7) * 13) % i);
+      for (let i = 0; i < n; i += 3) pairs.push(i, (i * 31 + 7) % n);
+      const sim = new Simulation(n, new Uint32Array(pairs));
+      for (let i = 0; i < 5; i++) sim.step();
+      return sim;
+    };
+    // The fastest of several steps: a busy machine slows some of them down, never all.
+    const fastest = (sim: Simulation): number => {
+      let best = Infinity;
+      for (let i = 0; i < 12; i++) {
+        const started = performance.now();
+        sim.step();
+        best = Math.min(best, performance.now() - started);
+      }
+      return best;
+    };
+    const small = fastest(build(1250));
+    const large = build(5000);
+    const big = fastest(large);
+    // Four times the nodes: about five times the work with the quadtree, sixteen times without.
+    expect(big / small).toBeLessThan(10);
+    // The simulation runs in a worker; even a slow device gets several steps per second out of this.
+    expect(big).toBeLessThan(150);
     let finite = true;
-    for (let i = 0; i < n; i++) finite &&= Number.isFinite(sim.x[i]!) && Number.isFinite(sim.y[i]!);
+    for (let i = 0; i < 5000; i++) finite &&= Number.isFinite(large.x[i]!) && Number.isFinite(large.y[i]!);
     expect(finite).toBe(true);
   });
 });

@@ -156,6 +156,7 @@
   & > .graph-controls-button {
     position: absolute;
     inset-block-start: var(--size-4-1);
+    z-index: 1;
     width: var(--graph-button-size);
     height: var(--graph-button-size);
 

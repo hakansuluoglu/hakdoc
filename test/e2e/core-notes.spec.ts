@@ -604,6 +604,351 @@ test.describe('random note and unique notes', () => {
   });
 });
 
+interface GraphInfo {
+  mode: string;
+  nodes: string[];
+  links: number;
+  scale: number;
+  layoutActive: boolean;
+  positioned: boolean;
+}
+
+async function graphInfo(page: Page, type: 'graph' | 'localgraph' = 'graph'): Promise<GraphInfo> {
+  return page.evaluate((viewType) => {
+    const view = (window as any).app.workspace.getLeavesOfType(viewType)[0]?.view;
+    if (!view?.model) return { mode: 'none', nodes: [], links: 0, scale: 0, layoutActive: false, positioned: false };
+    return {
+      mode: view.layoutMode,
+      nodes: view.model.nodes.map((node: any) => `${node.type}:${node.id}`).sort(),
+      links: view.model.links.length,
+      scale: view.scale,
+      layoutActive: view.layoutActive,
+      positioned: view.model.nodes.length > 0 && view.model.nodes.every((node: any) => view.screenPosition(node.id) !== null),
+    };
+  }, type);
+}
+
+/** Where a node is on the page, once the layout has come to rest. */
+async function nodePoint(page: Page, id: string, type: 'graph' | 'localgraph' = 'graph'): Promise<{ x: number; y: number }> {
+  await expect.poll(async () => (await graphInfo(page, type)).positioned && !(await graphInfo(page, type)).layoutActive, { timeout: 20_000 }).toBe(true);
+  const point = await page.evaluate(
+    ([viewType, nodeId]) => {
+      const view = (window as any).app.workspace.getLeavesOfType(viewType)[0].view;
+      const at = view.screenPosition(nodeId);
+      const rect = view.canvasEl.getBoundingClientRect();
+      return at ? { x: rect.left + at.x, y: rect.top + at.y } : null;
+    },
+    [type, id],
+  );
+  expect(point, `node ${id}`).not.toBeNull();
+  return point as { x: number; y: number };
+}
+
+const FIXTURE_NOTES = [
+  'note:Daily/2026-12-22.md',
+  'note:Daily/2026-12-23.md',
+  'note:Markdown Tour.md',
+  'note:Projects/HakDoc/Agent Ideas.md',
+  'note:Projects/HakDoc/Roadmap.md',
+  'note:Reference/Glossary.md',
+  'note:Reference/Günlük Notlar.md',
+  'note:Templates/Daily.md',
+  'note:Welcome.md',
+];
+
+test.describe('graph', () => {
+  test('the vault is drawn as a graph that can be moved, zoomed, filtered, coloured and clicked', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    await restoreConfig(request, 'graph', null);
+    await boot(page);
+    const phone = isPhone(testInfo);
+    try {
+      await ribbon(page, testInfo, 'Open graph view');
+      const canvas = page.locator('.workspace-leaf.mod-active canvas.graph-view-canvas');
+      await expect(canvas).toBeVisible();
+      await expect.poll(async () => (await graphInfo(page)).nodes).toEqual([...FIXTURE_NOTES, 'unresolved:Unwritten Note']);
+      // The layout runs off the page's thread.
+      expect((await graphInfo(page)).mode).toBe('worker');
+      const box = (await canvas.boundingBox())!;
+      const welcome = await nodePoint(page, 'Welcome.md');
+      expect(welcome.x).toBeGreaterThan(box.x);
+      expect(welcome.x).toBeLessThan(box.x + box.width);
+      await page.screenshot({ path: testInfo.outputPath('graph.png') });
+
+      // Colours come from the theme's graph variables: a theme that sets one recolours the dots.
+      const colorAt = (point: { x: number; y: number }): Promise<number[]> =>
+        page.evaluate(({ x, y }) => {
+          const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
+          const rect = view.canvasEl.getBoundingClientRect();
+          const ratio = view.canvasEl.width / rect.width;
+          return Array.from(view.canvasEl.getContext('2d').getImageData(Math.round((x - rect.left) * ratio), Math.round((y - rect.top) * ratio), 1, 1).data as Uint8ClampedArray);
+        }, point);
+      await page.evaluate(() => {
+        document.body.style.setProperty('--graph-node', 'rgb(12, 200, 90)');
+        (window as any).app.workspace.trigger('css-change');
+      });
+      await expect.poll(() => colorAt(welcome)).toEqual([12, 200, 90, 255]);
+      await page.evaluate(() => {
+        document.body.style.removeProperty('--graph-node');
+        (window as any).app.workspace.trigger('css-change');
+      });
+
+      if (!phone) {
+        // Pointing at a note lights up the note and the notes it is linked with.
+        await page.mouse.move(welcome.x, welcome.y);
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
+              return view.active >= 0 ? { id: view.model.nodes[view.active].id, neighbours: view.neighbours.size } : null;
+            }),
+          )
+          .toMatchObject({ id: 'Welcome.md' });
+        await page.screenshot({ path: testInfo.outputPath('graph-hover.png') });
+
+        // The wheel zooms around the pointer: the note under it stays under it.
+        const before = (await graphInfo(page)).scale;
+        await page.mouse.wheel(0, -240);
+        await expect.poll(async () => (await graphInfo(page)).scale).toBeGreaterThan(before * 1.3);
+        const zoomed = await nodePoint(page, 'Welcome.md');
+        expect(Math.hypot(zoomed.x - welcome.x, zoomed.y - welcome.y)).toBeLessThan(2);
+
+        // Dragging the background moves the picture; dragging a note moves the note.
+        const empty = { x: box.x + 40, y: box.y + box.height - 60 };
+        await page.mouse.move(empty.x, empty.y);
+        await page.mouse.down();
+        await page.mouse.move(empty.x + 70, empty.y - 50, { steps: 5 });
+        await page.mouse.up();
+        const panned = await nodePoint(page, 'Welcome.md');
+        expect(Math.round(panned.x - zoomed.x)).toBe(70);
+        expect(Math.round(panned.y - zoomed.y)).toBe(-50);
+
+        const glossary = await nodePoint(page, 'Reference/Glossary.md');
+        await page.mouse.move(glossary.x, glossary.y);
+        await page.mouse.down();
+        await page.mouse.move(glossary.x + 90, glossary.y + 60, { steps: 6 });
+        const held = await page.evaluate(() => {
+          const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
+          const at = view.screenPosition('Reference/Glossary.md');
+          const rect = view.canvasEl.getBoundingClientRect();
+          return { x: rect.left + at.x, y: rect.top + at.y };
+        });
+        expect(Math.hypot(held.x - (glossary.x + 90), held.y - (glossary.y + 60))).toBeLessThan(3);
+        await page.mouse.up();
+        // A drag is not a click: no note was opened.
+        expect(await activePath(page)).toBeNull();
+        await page.keyboard.press('Escape');
+      } else {
+        // Two fingers moving apart zoom in; the point between them stays between them.
+        const client = await page.context().newCDPSession(page);
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height * 0.6;
+        const before = (await graphInfo(page)).scale;
+        const fingers = (spread: number): Array<{ x: number; y: number; id: number }> => [
+          { x: cx - spread, y: cy, id: 0 },
+          { x: cx + spread, y: cy, id: 1 },
+        ];
+        await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
+        for (const spread of [50, 60, 70, 80]) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(spread) });
+        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect.poll(async () => (await graphInfo(page)).scale).toBeCloseTo(before * 2, 1);
+        await page.screenshot({ path: testInfo.outputPath('graph-pinched.png') });
+        // One finger drags the picture.
+        const start = await nodePoint(page, 'Welcome.md');
+        await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 30, y: box.y + box.height - 200, id: 0 }] });
+        for (const step of [10, 20, 30, 40]) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + 30 + step, y: box.y + box.height - 200 - step, id: 0 }] });
+        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        const moved = await nodePoint(page, 'Welcome.md');
+        expect(Math.round(moved.x - start.x)).toBe(40);
+        expect(Math.round(moved.y - start.y)).toBe(-40);
+      }
+
+      // The settings panel: closed at first on the phone, where it would cover the graph.
+      const panel = page.locator('.workspace-leaf.mod-active .graph-controls');
+      if (phone) {
+        await expect(panel).toBeHidden();
+        await page.locator('.workspace-leaf.mod-active .graph-controls-button.mod-open').tap();
+      }
+      await expect(panel).toBeVisible();
+      const section = (modifier: string) => panel.locator(`.graph-control-section.${modifier}`);
+      const toggleOf = (modifier: string, name: string) =>
+        section(modifier).locator('.setting-item').filter({ has: page.locator('.setting-item-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.checkbox-container');
+
+      await section('mod-filter').locator('.graph-control-section-header').click();
+      await section('mod-filter').locator('input[type="search"]').fill('path:Projects');
+      await expect.poll(async () => (await graphInfo(page)).nodes).toEqual(['note:Projects/HakDoc/Agent Ideas.md', 'note:Projects/HakDoc/Roadmap.md']);
+      await section('mod-filter').locator('input[type="search"]').fill('');
+      await toggleOf('mod-filter', 'Existing files only').click();
+      await expect.poll(async () => (await graphInfo(page)).nodes).toEqual(FIXTURE_NOTES);
+      await toggleOf('mod-filter', 'Orphans').click();
+      await expect.poll(async () => (await graphInfo(page)).nodes).not.toContain('note:Templates/Daily.md');
+      await toggleOf('mod-filter', 'Tags').click();
+      await expect.poll(async () => (await graphInfo(page)).nodes).toContain('tag:#journal');
+      await toggleOf('mod-filter', 'Attachments').click();
+      await expect.poll(async () => (await graphInfo(page)).nodes).toContain('attachment:Attachments/pixel.png');
+      await toggleOf('mod-filter', 'Tags').click();
+      await toggleOf('mod-filter', 'Attachments').click();
+      await section('mod-filter').locator('.graph-control-section-header').click();
+
+      // A group colours the notes its query finds.
+      await section('mod-color-groups').locator('.graph-control-section-header').click();
+      await section('mod-color-groups').locator('button', { hasText: 'New group' }).click();
+      await section('mod-color-groups').locator('.graph-color-group input[type="text"]').fill('path:Projects');
+      await section('mod-color-groups').locator('.graph-color-group input[type="color"]').fill('#3366ff');
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
+            return view.model.nodes.map((node: any, index: number) => (view.groupColors[index] ? node.id : null)).filter(Boolean).sort();
+          }),
+        )
+        .toEqual(['Projects/HakDoc/Agent Ideas.md', 'Projects/HakDoc/Roadmap.md']);
+      const roadmap = await nodePoint(page, 'Projects/HakDoc/Roadmap.md');
+      if (await panel.evaluate((el, point) => !el.contains(document.elementFromPoint(point.x, point.y)), roadmap)) {
+        await expect.poll(() => colorAt(roadmap)).toEqual([0x33, 0x66, 0xff, 255]);
+      }
+      await page.screenshot({ path: testInfo.outputPath('graph-groups.png') });
+      await section('mod-color-groups').locator('.graph-control-section-header').click();
+
+      // Sliders work from the keyboard; a force slider sets the layout in motion again.
+      await section('mod-display').locator('.graph-control-section-header').click();
+      const nodeSize = section('mod-display').locator('.setting-item').filter({ hasText: 'Node size' }).locator('input.slider');
+      await nodeSize.focus();
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+      await expect(nodeSize).toHaveValue('1.5');
+      await section('mod-display').locator('.graph-control-section-header').click();
+      await section('mod-forces').locator('.graph-control-section-header').click();
+      const distance = section('mod-forces').locator('.setting-item').filter({ hasText: 'Link distance' }).locator('input.slider');
+      await distance.fill('400');
+      await page.screenshot({ path: testInfo.outputPath('graph-controls.png') });
+      await section('mod-forces').locator('.graph-control-section-header').click();
+
+      // Everything is kept in the reference file, under the reference key names.
+      await expect
+        .poll(async () => JSON.parse((await readFile(request, '.obsidian/graph.json')) ?? '{}'))
+        .toMatchObject({
+          search: '',
+          showTags: false,
+          showAttachments: false,
+          hideUnresolved: true,
+          showOrphans: false,
+          colorGroups: [{ query: 'path:Projects', color: { a: 1, rgb: 0x3366ff } }],
+          nodeSizeMultiplier: 1.5,
+          linkDistance: 400,
+          'collapse-filter': true,
+          'collapse-forces': true,
+        });
+
+      // A click (a tap) on a note opens it.
+      if (phone) await page.locator('.workspace-leaf.mod-active .graph-controls-button.mod-close').tap();
+      await page.locator('.workspace-leaf.mod-active .graph-controls-button.mod-fit').click();
+      const tour = await nodePoint(page, 'Markdown Tour.md');
+      if (phone) await page.touchscreen.tap(tour.x, tour.y);
+      else await page.mouse.click(tour.x, tour.y);
+      await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
+      expect(problems).toEqual([]);
+    } finally {
+      await restoreConfig(request, 'graph', null);
+    }
+  });
+
+  test('the local graph shows the notes around the active note and follows it', async ({ page, request }, testInfo) => {
+    const problems = watchProblems(page);
+    await boot(page);
+    await openNote(page, 'Welcome.md');
+    await moreOptions(page, testInfo);
+    await page.locator('.menu .menu-item', { hasText: 'Open local graph' }).click();
+    await expect(page.locator('.workspace-leaf-content[data-type="localgraph"] canvas.graph-view-canvas')).toBeVisible();
+    await expect
+      .poll(async () => (await graphInfo(page, 'localgraph')).nodes)
+      .toEqual(['note:Daily/2026-12-23.md', 'note:Markdown Tour.md', 'note:Projects/HakDoc/Roadmap.md', 'note:Reference/Glossary.md', 'note:Welcome.md', 'unresolved:Unwritten Note']);
+    await page.screenshot({ path: testInfo.outputPath('local-graph.png') });
+
+    // Another note becomes active: the graph is about that note now.
+    await page.evaluate(() => (window as any).app.workspace.openLinkText('Projects/HakDoc/Agent Ideas', '', false));
+    await expect.poll(async () => (await graphInfo(page, 'localgraph')).nodes).toContain('note:Projects/HakDoc/Agent Ideas.md');
+    await expect.poll(async () => (await graphInfo(page, 'localgraph')).nodes).not.toContain('unresolved:Unwritten Note');
+    const title = await page.evaluate(() => (window as any).app.workspace.getLeavesOfType('localgraph')[0].view.getDisplayText());
+    expect(title).toBe('Graph of Agent Ideas');
+    // Leave the sidebar as a fresh vault has it.
+    await page.evaluate(() => (window as any).app.workspace.detachLeavesOfType('localgraph'));
+    expect(problems).toEqual([]);
+    void request;
+  });
+
+  test('5,000 notes stay interactive while the layout runs', async ({ page, request }, testInfo) => {
+    test.setTimeout(90_000);
+    const problems = watchProblems(page);
+    await restoreConfig(request, 'graph', null);
+    await boot(page);
+    try {
+      await ribbon(page, testInfo, 'Open graph view');
+      await expect.poll(async () => (await graphInfo(page)).positioned).toBe(true);
+      const stats = await page.evaluate(async () => {
+        const view = (window as any).app.workspace.getLeavesOfType('graph')[0].view;
+        const n = 5000;
+        const files = Array.from({ length: n }, (_unused, i) => ({ path: `Notes/Note ${i}.md`, note: true, tags: [] }));
+        const resolvedLinks: Record<string, Record<string, number>> = {};
+        for (let i = 0; i < n; i++) {
+          const links: Record<string, number> = {};
+          if (i > 0) links[`Notes/Note ${Math.floor(Math.sqrt(i * 7) * 13) % i}.md`] = 1;
+          if (i % 3 === 0) links[`Notes/Note ${(i * 31 + 7) % n}.md`] = 1;
+          resolvedLinks[`Notes/Note ${i}.md`] = links;
+        }
+        // The fixture vault is small; the view is fed a vault-sized link index instead.
+        view.source = () => ({ files, resolvedLinks, unresolvedLinks: {} });
+        const gaps: number[] = [];
+        let last = performance.now();
+        let running = true;
+        const frame = (): void => {
+          const now = performance.now();
+          gaps.push(now - last);
+          last = now;
+          if (running) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+        const started = performance.now();
+        view.rebuild();
+        let firstPositions = 0;
+        let moving = 0;
+        while (performance.now() - started < 4000) {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          if (!firstPositions && view.model.nodes.length === n && view.screenPosition('Notes/Note 0.md')) firstPositions = performance.now() - started;
+          if (view.layoutActive) moving += 1;
+          // The user zooms and pans while the layout is still settling.
+          view.zoomAt(200, 200, 1.004);
+        }
+        running = false;
+        gaps.sort((a, b) => a - b);
+        return {
+          mode: view.layoutMode,
+          nodes: view.model.nodes.length,
+          links: view.model.links.length,
+          firstPositions: Math.round(firstPositions),
+          moving,
+          frames: gaps.length,
+          median: Math.round(gaps[Math.floor(gaps.length * 0.5)] as number),
+          p95: Math.round(gaps[Math.floor(gaps.length * 0.95)] as number),
+        };
+      });
+      console.log('GRAPH 5000', JSON.stringify(stats));
+      expect(stats.mode).toBe('worker');
+      expect(stats.nodes).toBe(5000);
+      expect(stats.firstPositions).toBeGreaterThan(0);
+      expect(stats.firstPositions).toBeLessThan(1500);
+      // The layout was really running during the measurement.
+      expect(stats.moving).toBeGreaterThan(10);
+      // Frames keep coming at the display's pace; the limit leaves room for a busy test machine.
+      expect(stats.median).toBeLessThan(34);
+      expect(stats.p95).toBeLessThan(80);
+      await page.screenshot({ path: testInfo.outputPath('graph-5000.png') });
+      expect(problems).toEqual([]);
+    } finally {
+      await restoreConfig(request, 'graph', null);
+    }
+  });
+});
+
 // The public bundles of the acceptance plugins live outside the repository; found by walking up
 // from the working directory (a worktree sits two levels below the main checkout).
 async function findBundles(): Promise<string | null> {
