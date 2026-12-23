@@ -193,6 +193,8 @@ export interface PropertyRenderContext {
   onChange?(value: unknown): void;
   /** Called when the widget gives focus back (Escape, or Enter in a one-line editor) [PL §6.8]. */
   blur?(): void;
+  // The caller may carry more on the same object (its own editor, for instance); widgets ignore it.
+  [extra: string]: unknown;
 }
 
 /** What a built-in property widget's `render` returns. Shape ours [PL §6.8]. */
