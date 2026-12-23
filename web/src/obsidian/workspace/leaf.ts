@@ -329,7 +329,8 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
     if (!(view instanceof DeferredView)) return Promise.resolve();
     if (this.deferredLoad) return this.deferredLoad;
     this.historyMuted += 1;
-    const load = this.setViewState({ type: view.viewState.type, state: view.viewState.state }, view.eState).finally(() => {
+    // The whole saved state goes along: icon and title are what a placeholder for an unknown type shows.
+    const load = this.setViewState(view.viewState, view.eState).finally(() => {
       this.historyMuted -= 1;
       if (this.deferredLoad === load) this.deferredLoad = null;
     });
@@ -345,7 +346,7 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
     this.rebuildNext = true;
     this.historyMuted += 1;
     try {
-      await this.setViewState({ type: viewState.type, state: viewState.state }, eState);
+      await this.setViewState(viewState, eState);
     } finally {
       this.historyMuted -= 1;
     }
