@@ -43,7 +43,7 @@ Implementation: `server/`; tests: `server/test/`.
 
 | Call | Request | Response |
 |---|---|---|
-| `GET /fs/tree` | — | `{ entries: Array<Stat & { path }> }` — every visible (non-dot) file and folder, parents before children. A symlink to a folder that encloses it is listed but not walked into, so a link cycle cannot make the listing endless |
+| `GET /fs/tree` | — | `{ entries: Array<Stat & { path }> }` — every visible (non-dot) file and folder, parents before children. A symlink to a folder that encloses it is listed but not walked into, and so is a second symlink to a folder an earlier symlink already showed, so links between folders cannot make the listing endless |
 | `GET /fs/list?path=` | — | `{ files: string[], folders: string[] }` — direct children as full vault paths, dot entries included |
 | `GET /fs/stat?path=` | — | `{ stat: Stat \| null }` |
 | `GET /fs/file?path=` | — | the bytes; headers `X-Hakdoc-Mtime`, `X-Hakdoc-Ctime`, `X-Hakdoc-Size`; supports `Range` |

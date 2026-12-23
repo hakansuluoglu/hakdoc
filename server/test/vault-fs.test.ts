@@ -40,6 +40,19 @@ describe('tree', () => {
     expect((await vault.tree()).map((entry) => entry.path)).toEqual(['a.md', 'x', 'y']);
   });
 
+  it('stays small when many folders link to one another', async () => {
+    // Each folder links to every other one. Refusing only links back to an enclosing folder still
+    // walks every chain of distinct folders, which grows like a factorial.
+    const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+    for (const name of names) await put(`${name}/note.md`);
+    for (const from of names) {
+      for (const to of names) if (to !== from) await fs.symlink(`../${to}`, path.join(root, from, `to-${to}`));
+    }
+    const entries = await vault.tree();
+    expect(entries.length).toBeLessThan(200);
+    expect(entries.map((entry) => entry.path)).toEqual(expect.arrayContaining(['a/note.md', 'a/to-b', 'a/to-b/note.md', 'f/note.md']));
+  });
+
   it('still walks a symlink to a folder that is not an ancestor', async () => {
     await put('real/n.md');
     await fs.symlink('real', path.join(root, 'alias'));

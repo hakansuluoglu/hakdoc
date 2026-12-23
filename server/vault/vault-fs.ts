@@ -113,6 +113,9 @@ export class VaultFs {
     const out: TreeEntry[] = [];
     // Real paths of the folders being walked, root first: a symlink back to one of them is a cycle.
     const ancestors = new Set<string>();
+    // Real paths already walked through a symlink. Each is walked that way once: with links between
+    // many folders, refusing only cycles would still walk every chain of distinct folders.
+    const linkedWalked = new Set<string>();
     const walk = async (vaultPath: string, absolute: string, real: string): Promise<void> => {
       let entries: import('node:fs').Dirent[];
       try {
@@ -148,8 +151,10 @@ export class VaultFs {
           } catch {
             continue;
           }
-          // Listed, but not walked into: it leads back to a folder this walk is already inside.
-          if (ancestors.has(childReal)) continue;
+          // Listed, but not walked into: it leads back to a folder this walk is already inside, or
+          // to one an earlier link already showed.
+          if (ancestors.has(childReal) || linkedWalked.has(childReal)) continue;
+          linkedWalked.add(childReal);
         }
         ancestors.add(childReal);
         await walk(childPath, childAbsolute, childReal);
