@@ -378,3 +378,66 @@ test.describe('touch', () => {
     expect(problems).toEqual([]);
   });
 });
+
+test.describe('robustness', () => {
+  test('long names, right-to-left names and many results keep the layout', async ({ page }, testInfo) => {
+    const problems = await boot(page);
+    const tag = `bulk${testInfo.project.name}`;
+    const long = `${'A very long note name that goes on and on '.repeat(4)}${tag}`;
+    const arabic = `ملاحظة تجريبية ${tag}`;
+    await page.evaluate(
+      async ({ tag, long, arabic }) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath('Bulk')) await app.vault.createFolder('Bulk');
+        const writes: Array<Promise<unknown>> = [];
+        for (let index = 0; index < 55; index++) writes.push(app.vault.create(`Bulk/${tag} ${String(index).padStart(2, '0')}.md`, `Entry ${index} mentions the ${tag}marker once.\n`));
+        writes.push(app.vault.create(`${long}.md`, `${tag}marker in a note with a very long name. ${'word '.repeat(200)}\n`));
+        writes.push(app.vault.create(`${arabic}.md`, `هذه ملاحظة تحتوي على ${tag}marker وكلمات أخرى.\n`));
+        await Promise.all(writes);
+        await app.workspace.openLinkText('Welcome', '', false);
+      },
+      { tag, long, arabic },
+    );
+    /** No sideways scrolling inside the element: nothing sticks out. */
+    const fits = (selector: string): Promise<boolean> =>
+      page.evaluate((target) => {
+        const el = document.querySelector(target) as HTMLElement | null;
+        return !!el && el.scrollWidth <= el.clientWidth + 1;
+      }, selector);
+
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+    await page.keyboard.type(tag);
+    const rows = page.locator('.prompt.mod-quick-switcher .suggestion-item');
+    await expect(rows).toHaveCount(51);
+    expect(await fits('.prompt.mod-quick-switcher .prompt-results')).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+    await page.keyboard.type('very long note');
+    await expect(rows.first().locator('.suggestion-title')).toContainText('A very long note name');
+    expect(await fits('.prompt.mod-quick-switcher .prompt-results')).toBe(true);
+    await shot(page, testInfo, 'switcher-long.png');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+    await page.keyboard.type('ملاحظة');
+    await expect(rows.first().locator('.suggestion-title')).toContainText('ملاحظة');
+    await shot(page, testInfo, 'switcher-rtl.png');
+    await page.keyboard.press('Escape');
+
+    await page.evaluate((text) => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch(text), `${tag}marker`);
+    const pane = page.locator('.workspace-leaf-content[data-type="search"]');
+    const titles = pane.locator('.search-result-file-title');
+    await expect(pane.locator('.search-results-result-count')).toContainText('57 matches in 57 files');
+    // The first page of groups, then the rest as the end of the list comes near.
+    await expect(titles).toHaveCount(40);
+    await pane.locator('.search-result-container').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(titles).toHaveCount(57);
+    expect(await fits('.workspace-leaf-content[data-type="search"] .search-result-container')).toBe(true);
+    await shot(page, testInfo, 'search-many.png');
+    await pane.locator('.search-result-container').evaluate((el) => el.scrollTo(0, 0));
+    await page.evaluate((text) => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch(text), `${tag}marker path:long`);
+    await expect(titles).toHaveCount(1);
+    await shot(page, testInfo, 'search-long.png');
+    expect(await fits('.workspace-leaf-content[data-type="search"] .search-result-container')).toBe(true);
+    expect(problems).toEqual([]);
+  });
+});

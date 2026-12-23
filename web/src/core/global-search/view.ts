@@ -104,7 +104,7 @@ export class SearchView extends View {
     const inputContainerEl = rowEl.createDiv('search-input-container global-search-input-container');
     this.inputEl = inputContainerEl.createEl('input', {
       type: 'search',
-      attr: { enterkeyhint: 'search', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', placeholder: t('placeholder'), 'aria-label': t('inputLabel') },
+      attr: { enterkeyhint: 'search', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', dir: 'auto', placeholder: t('placeholder'), 'aria-label': t('inputLabel') },
     });
     const clearEl = inputContainerEl.createDiv({ cls: 'search-input-clear-button', attr: { 'aria-label': t('clear') } });
     buttonLike(clearEl, () => {
@@ -125,10 +125,12 @@ export class SearchView extends View {
     this.paramsEl.hide();
     new Setting(this.paramsEl).setName(t('collapse')).addToggle((toggle) => {
       this.collapseToggle = toggle;
+      toggle.toggleEl.setAttribute('aria-label', t('collapse'));
       toggle.setValue(this.state.collapseAll).onChange((value) => this.update({ collapseAll: value }));
     });
     new Setting(this.paramsEl).setName(t('moreContext')).addToggle((toggle) => {
       this.contextToggle = toggle;
+      toggle.toggleEl.setAttribute('aria-label', t('moreContext'));
       toggle.setValue(this.state.extraContext).onChange((value) => this.update({ extraContext: value }));
     });
 

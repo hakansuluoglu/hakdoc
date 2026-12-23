@@ -52,6 +52,8 @@ export class QuickSwitcherModal extends SuggestModal<SwitcherItem> {
     this.modalEl.setAttribute('aria-label', t('name'));
     this.inputEl.setAttribute('aria-label', t('inputLabel'));
     this.inputEl.setAttribute('aria-autocomplete', 'list');
+    // What is typed decides its own direction.
+    this.inputEl.setAttribute('dir', 'auto');
     this.inputEl.setAttribute('enterkeyhint', 'go');
     this.clearButtonEl.setAttribute('aria-label', t('clear'));
     this.setPlaceholder(t('placeholder'));

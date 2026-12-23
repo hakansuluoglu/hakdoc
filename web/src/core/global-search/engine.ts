@@ -15,6 +15,8 @@ const SEARCHABLE = new Set(['md', 'canvas']);
 const MAX_TERMS = 30;
 /** Files read and matched in one step; small enough that the first results appear at once. */
 const CHUNK = 40;
+/** Up to this many candidate files every text is read in the background, to count the matches. */
+const COUNT_ALL_UP_TO = 300;
 /** Text asked for in one round trip. */
 const BATCH_BYTES = 2 * 1024 * 1024;
 const BATCH_FILES = 80;
@@ -340,10 +342,12 @@ export class SearchRun {
       seen++;
     }
     if (batch.length > 0) return { entries: batch, keepText: true };
-    // 2. Beyond the window only undecided files are read, so the count becomes exact.
+    // 2. Beyond the window only undecided files are read, so the number of files becomes exact;
+    //    a result set of ordinary size is read whole, so the number of matches is known too.
+    const whole = this.entries.length <= COUNT_ALL_UP_TO;
     for (const entry of this.entries) {
       if (batch.length >= CHUNK) break;
-      if (entry.state === 'pending' && entry.verdict === 'maybe') batch.push(entry);
+      if (entry.state === 'pending' && (whole || entry.verdict === 'maybe')) batch.push(entry);
     }
     return { entries: batch, keepText: false };
   }

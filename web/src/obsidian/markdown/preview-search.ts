@@ -117,7 +117,7 @@ export class PreviewSearch<S extends SearchableSection = SearchableSection> {
     const inputContainerEl = searchEl.createDiv('search-input-container document-search-input');
     this.inputEl = inputContainerEl.createEl('input', {
       type: 'search',
-      attr: { enterkeyhint: 'search', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', placeholder: t('find.placeholder'), 'aria-label': t('find.placeholder') },
+      attr: { enterkeyhint: 'search', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', dir: 'auto', placeholder: t('find.placeholder'), 'aria-label': t('find.placeholder') },
     });
     const clearEl = inputContainerEl.createDiv({ cls: 'search-input-clear-button', attr: { 'aria-label': t('find.clear'), role: 'button' } });
     this.countEl = searchEl.createDiv({ cls: 'document-search-count', attr: { 'aria-live': 'polite' } });
