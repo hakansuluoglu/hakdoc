@@ -65,9 +65,10 @@ export function onLongPress(
     fired = false;
     // Lifting the finger would be followed by mouse events and a click on whatever is under it
     // by now (the menu or sheet the press opened, which would close again). Cancelling the touch
-    // end keeps the browser from producing them; the timed guard below covers browsers that do anyway.
+    // end keeps the browser from producing them; the short guard below covers a browser that does
+    // anyway. Short, because the next deliberate tap may follow quickly.
     if (evt.cancelable) evt.preventDefault();
-    swallowUntil = Date.now() + 400;
+    swallowUntil = Date.now() + 100;
   };
   const onCancel = (): void => {
     cancel();

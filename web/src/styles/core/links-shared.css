@@ -1,0 +1,16 @@
+/*
+ * Shared by the link panes of this wave (backlinks, outgoing links, outline, tags, properties).
+ */
+
+/* The toolbar of a pane stays where it is; the list below it scrolls. */
+.workspace-leaf-content:is([data-type='backlink'], [data-type='outgoing-link']) > .view-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* On the phone the navigation pill floats over the drawer: the last rows must scroll clear of it. */
+.is-phone .workspace-drawer :is(.tag-container, .backlink-pane, .outgoing-link-pane),
+.is-phone .workspace-drawer .workspace-leaf-content:is([data-type='outline'], [data-type='all-properties'], [data-type='file-properties']) > .view-content {
+  padding-block-end: var(--view-bottom-spacing);
+}

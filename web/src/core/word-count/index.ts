@@ -41,9 +41,9 @@ class WordCountPlugin extends Plugin {
         if (!counted) return;
         const words = STRINGS.words(counted.words);
         const characters = STRINGS.characters(counted.characters);
+        // No section: items without one are shown last, below what the note and its pane offer.
         menu.addItem((item) =>
           item
-            .setSection('info')
             .setIcon('lucide-whole-word')
             .setTitle(counted.selection ? STRINGS.menuSelection(words, characters) : STRINGS.menu(words, characters))
             .setDisabled(true),

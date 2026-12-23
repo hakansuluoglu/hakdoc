@@ -507,6 +507,30 @@ describe('drawers and profiles', () => {
     expect(view.text).toBe('unsaved');
   });
 
+  it('switches from one drawer straight to the other on the phone, also while a pane of the first is active', async () => {
+    const fake = await boot();
+    const { workspace } = fake;
+    const note = workspace.activeLeaf as WorkspaceLeaf;
+    await note.openFile(fake.file('Welcome.md'));
+    const left = await workspace.ensureSideLeaf('pane', 'left', { reveal: false });
+    const right = workspace.getRightLeaf(false) as WorkspaceLeaf;
+    await right.setViewState({ type: 'pane' });
+    setProfile(fake, 'phone');
+
+    await workspace.revealLeaf(right);
+    expect(workspace.activeLeaf).toBe(right);
+    expect(workspace.rightSplit.collapsed).toBe(false);
+    // Opening the left drawer closes the right one; the main area must not take the focus in between,
+    // or the drawer that was just opened would be put away again.
+    await workspace.revealLeaf(left);
+    expect(workspace.rightSplit.collapsed).toBe(true);
+    expect(workspace.leftSplit.collapsed).toBe(false);
+    expect(workspace.activeLeaf).toBe(left);
+    // Closing a drawer on its own still hands the focus back to the note.
+    workspace.leftSplit.collapse();
+    expect(workspace.activeLeaf).toBe(note);
+  });
+
   it('takes everything but the visible tab group out of the layout on the phone, nested splits included', async () => {
     const fake = await boot();
     const { workspace } = fake;

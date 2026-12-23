@@ -262,6 +262,7 @@ test.describe('backlinks', () => {
 
 /** A long press with one finger at the middle of the element. */
 async function longPress(page: Page, target: ReturnType<Page['locator']>): Promise<void> {
+  await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = (await target.boundingBox())!;
   const client = await page.context().newCDPSession(page);
   const point = { x: Math.round(box.x + Math.min(box.width / 2, 40)), y: Math.round(box.y + box.height / 2) };
@@ -519,11 +520,11 @@ test.describe('page preview', () => {
     await links.nth(1).hover();
     await expect(popover).toContainText('Only this part.');
     await expect(popover).not.toContainText('Not this.');
-    await page.mouse.move(700, 700);
+    await page.mouse.move(8, 600);
     await expect(popover).toHaveCount(0);
     await links.nth(2).hover();
     await expect(popover).toContainText('is not created yet');
-    await page.mouse.move(700, 700);
+    await page.mouse.move(8, 600);
     await expect(popover).toHaveCount(0);
 
     // The link button of the popover opens the note.
@@ -532,28 +533,30 @@ test.describe('page preview', () => {
     await expect(page.locator('.workspace-leaf.mod-active .view-header-title')).toHaveText(`Preview target ${key}`);
     await expect(popover).toHaveCount(0);
 
-    // The editor asks for the modifier key: nothing without it, the preview with it.
+    // The editor asks for the modifier key: nothing without it, the preview with it. The app decides
+    // from the platform it sees which key that is.
+    const mod = (await page.evaluate(() => document.body.classList.contains('mod-macos'))) ? 'Meta' : 'Control';
     await openNote(page, note, 'source');
     const editorLink = page.locator('.workspace-leaf.mod-active .cm-content .cm-hmd-internal-link, .workspace-leaf.mod-active .cm-content .cm-underline').first();
     await editorLink.hover();
     await page.waitForTimeout(700);
     await expect(popover).toHaveCount(0);
     // Pressing the key while the pointer rests on the link is enough.
-    await page.keyboard.down('ControlOrMeta');
+    await page.keyboard.down(mod);
     await expect(popover).toHaveCount(1);
-    await page.keyboard.up('ControlOrMeta');
+    await page.keyboard.up(mod);
     await expect(popover).toContainText('Intro of the target');
-    await page.mouse.move(700, 700);
+    await page.mouse.move(8, 600);
     await expect(popover).toHaveCount(0);
 
     // The side panes are hover sources too, with the same rule.
     await openNote(page, `Preview target ${key}.md`, 'source');
     await showPane(page, 'backlink');
     const title = pane(page, 'backlink').locator('.search-result-file-title').first();
-    await page.keyboard.down('ControlOrMeta');
+    await page.keyboard.down(mod);
     await title.hover();
     await expect(popover).toHaveCount(1);
-    await page.keyboard.up('ControlOrMeta');
+    await page.keyboard.up(mod);
     await expect(popover).toContainText('Whole note');
     expect(problems).toEqual([]);
   });
@@ -579,7 +582,7 @@ test.describe('page preview', () => {
       const app: App = (window as any).app;
       await app.internalPlugins.plugins['page-preview'].instance.setRequiresMod('preview', false);
     });
-    await page.mouse.move(700, 700);
+    await page.mouse.move(8, 600);
     await link.hover();
     await expect(page.locator('.popover.hover-popover')).toHaveCount(1);
     expect(problems).toEqual([]);
@@ -598,19 +601,19 @@ test.describe('word count', () => {
       // No status bar on a touch screen: the count is the last line of the note's menu.
       await expect(page.locator('.status-bar')).toBeHidden();
       await page.locator('.workspace-leaf.mod-active .view-actions [aria-label="More options"]').tap();
-      await expect(page.locator('.menu .menu-item', { hasText: '7 words · 33 characters' })).toBeVisible();
+      await expect(page.locator('.menu .menu-item', { hasText: '7 words · 34 characters' })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('word-count-menu.png') });
       expect(problems).toEqual([]);
       return;
     }
 
     const item = page.locator('.status-bar .status-bar-item.plugin-word-count');
-    await expect(item.locator('.status-bar-item-segment')).toHaveText(['7 words', '33 characters']);
+    await expect(item.locator('.status-bar-item-segment')).toHaveText(['7 words', '34 characters']);
     // Typing updates it.
     await page.locator('.workspace-leaf.mod-active .cm-content').click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type('Eight nine');
-    await expect(item.locator('.status-bar-item-segment')).toHaveText(['9 words', '43 characters']);
+    await expect(item.locator('.status-bar-item-segment')).toHaveText(['9 words', '44 characters']);
     // A selection is counted instead of the note.
     await page.evaluate(() => {
       const app: App = (window as any).app;

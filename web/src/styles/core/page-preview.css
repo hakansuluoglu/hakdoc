@@ -16,6 +16,23 @@
   color: var(--text-faint);
 }
 
+/* As tall as the note needs, up to the popover's limit; a two-line note is not shown in a hall. */
+.hover-popover.mod-page-preview {
+  height: auto;
+  min-height: var(--size-4-16);
+}
+
+/* A preview of a whole note is headed by the note's name (an embed hides it: it has a title bar). */
+.hover-popover.mod-page-preview .markdown-embed-content .inline-title:not([data-level]) {
+  display: block;
+  padding-inline-end: var(--size-4-8);
+}
+
+.hover-popover.mod-page-preview .markdown-preview-sizer > div:first-child > :first-child,
+.modal.mod-page-preview .markdown-preview-sizer > div:first-of-type > :first-child {
+  margin-block-start: 0;
+}
+
 /* A preview has no room for the reading view's wide margins. */
 .hover-popover .markdown-preview-view,
 .modal.mod-page-preview .markdown-preview-view {
