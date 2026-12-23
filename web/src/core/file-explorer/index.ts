@@ -12,6 +12,9 @@ import { MoveModal } from './move-modal';
 import { t } from './strings';
 import { FILE_EXPLORER_VIEW_TYPE, FileExplorerView } from './view';
 
+/** Per-vault, per-device mark: the pane has been placed (and shown) once on this device. */
+const PLACED_KEY = 'file-explorer-placed';
+
 export class FileExplorerPlugin extends Plugin {
   actions: FileActions;
 
@@ -87,7 +90,7 @@ export class FileExplorerPlugin extends Plugin {
       }),
     );
 
-    this.app.workspace.onLayoutReady(() => void this.ensureLeaf().catch((error: unknown) => console.error(error)));
+    this.app.workspace.onLayoutReady(() => void this.placeAtStart().catch((error: unknown) => console.error(error)));
   }
 
   /** The pane, if it is open and its view exists. */
@@ -97,6 +100,23 @@ export class FileExplorerPlugin extends Plugin {
       if (view instanceof FileExplorerView) return view;
     }
     return null;
+  }
+
+  /**
+   * At start-up the pane is put back when the layout has none. The first time that happens on a
+   * device it is also brought to the front of its drawer (without opening the drawer): a new
+   * device, or a layout that predates the pane, opens on the files and not on whichever pane was
+   * placed before it. Afterwards the tab on show stays on show.
+   */
+  private async placeAtStart(): Promise<void> {
+    const had = this.app.workspace.getLeavesOfType(FILE_EXPLORER_VIEW_TYPE).length > 0;
+    const leaf = await this.ensureLeaf();
+    const app = asInternal(this.app);
+    if (!leaf || app.loadLocalStorage(PLACED_KEY)) return;
+    app.saveLocalStorage(PLACED_KEY, true);
+    if (had) return;
+    const parent = (leaf as unknown as { parent?: { selectTab?: (leaf: WorkspaceLeaf) => void } }).parent;
+    parent?.selectTab?.(leaf);
   }
 
   /**

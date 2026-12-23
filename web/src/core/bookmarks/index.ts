@@ -138,7 +138,11 @@ export class BookmarksPlugin extends Plugin {
     const app = asInternal(this.app);
     if (app.loadLocalStorage(PLACED_KEY)) return;
     app.saveLocalStorage(PLACED_KEY, true);
-    await this.ensureLeaf();
+    const drawer = this.app.workspace.leftSplit as unknown as { children?: O.WorkspaceLeaf[]; currentTab?: number; selectTab?: (leaf: O.WorkspaceLeaf) => void } | null;
+    const shown = drawer?.children?.[drawer.currentTab ?? 0];
+    const leaf = await this.ensureLeaf();
+    // Placed, not shown: the tab that was in front of the drawer stays in front.
+    if (leaf && shown && shown !== leaf && drawer?.children?.includes(shown)) drawer.selectTab?.(shown);
   }
 
   async showBookmarks(): Promise<void> {
