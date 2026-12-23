@@ -142,6 +142,27 @@ describe('quick actions', () => {
     expect(q.host.notices).toEqual([t('quick.moved')]);
   });
 
+  it('does not insert a continuation where the cursor was once the note has moved underneath', async () => {
+    const api = new FakeAgentApi();
+    api.quickText = ['And then some.'];
+    const host = new FakeHost();
+    const editor = new TextEditor(NOTE, SELECTED);
+    // The cursor at the end of the paragraph, nothing selected.
+    editor.from = editor.to;
+    const modal = new QuickActionModal({ app: {} as never, api, host, editor: editor as unknown as Editor, path: 'Plan.md', action: 'continue' });
+    modal.open();
+    modals.push(modal);
+    await settle();
+    await settle();
+    // Lines arrive above while the model works (a sync, the agent writing to the same note).
+    editor.text = `Synced.\n${editor.text}`;
+    const insert = Array.from(modal.modalEl.querySelectorAll<HTMLButtonElement>('button')).find((item) => (item.textContent ?? '').trim() === t('quick.insert-cursor'))!;
+    insert.click();
+    expect(editor.text).toBe(`Synced.\n${NOTE}`);
+    expect(host.copied).toEqual(['And then some.']);
+    expect(host.notices).toEqual([t('quick.moved')]);
+  });
+
   it('shows the text while it streams and can be stopped', async () => {
     let release!: () => void;
     const q = open('summarize', SELECTED, (api) => {
