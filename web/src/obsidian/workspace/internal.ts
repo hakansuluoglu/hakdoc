@@ -171,6 +171,8 @@ export interface WorkspaceLeafInternal extends O.WorkspaceLeaf {
   id: string;
   /** Recreates the view with the same view state; Dataview calls it on the active Markdown leaf [PS §4.5 probes]. */
   rebuildView(): Promise<void> | void;
+  /** Re-reads the view's display text, icon and type into the tab header and the view header; a view calls it when one of them changed [DC §3.3, §3.4]. */
+  updateHeader(): void;
 }
 
 /** `workspace.protocolHandler` (singular) [PL §6.11]. */
@@ -371,9 +373,11 @@ export type WorkspaceBeforeLayout = Omit<
 /** Boot-phase calls `App` makes on the workspace, in phase order. */
 export interface WorkspaceBoot {
   /**
-   * Phase 7. Reads `workspace.json` (`workspace-mobile.json` on the phone profile), builds
-   * `leftSplit`, `rootSplit`, `rightSplit` (and an empty `floatingSplit`), applies `left-ribbon`, and
-   * sets `activeLeaf`. Only visible leaves get their real view; unregistered view types become
+   * Phase 7. Reads `workspace-mobile.json` on every device, because the profile is always mobile
+   * [PL §7.4]; when that file is missing it imports `workspace.json` (which it never writes), and
+   * without either it builds the default layout. Builds `leftSplit` and `rightSplit` (mobile drawers),
+   * `rootSplit` (and an empty `floatingSplit`), applies `left-ribbon`, and sets `activeLeaf`, which is
+   * never `null` afterwards. Only visible leaves get their real view; unregistered view types become
    * placeholders that keep their state. `layoutReady` stays `false` [PL §4.4, VF §1.6].
    *
    * The restore goes through the public methods plugins patch (`leaf.setViewState`,
