@@ -3,6 +3,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { agentOptionsFromEnv, type AgentRuntimeOptions } from './agent/config.ts';
+import { mcpOptionsFromEnv, type McpOptions } from './mcp/index.ts';
 
 export interface ServerConfig {
   /** Interface to bind. Keep it on loopback; HTTPS is terminated by `tailscale serve`. */
@@ -29,6 +30,11 @@ export interface ServerConfig {
    * the agent reports "not configured"; everything else works without it.
    */
   agent?: AgentRuntimeOptions;
+  /**
+   * The MCP endpoint for the owner's own agents: `HAKDOC_MCP` (off switch), `HAKDOC_MCP_WRITES`
+   * (read-only switch) and `HAKDOC_MCP_TOKEN`. Unset means on, writable, with a minted token.
+   */
+  mcp?: McpOptions;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -71,5 +77,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       .map((entry) => entry.trim().toLowerCase())
       .filter(Boolean),
     agent: agentOptionsFromEnv(env),
+    mcp: mcpOptionsFromEnv(env),
   };
 }

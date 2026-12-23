@@ -7,6 +7,7 @@ import type {
   DecisionResult,
   FinishReason,
   LoggedTurnContext,
+  ProviderId,
   SessionDetail,
   SessionSummary,
   TurnRecord,
@@ -17,9 +18,11 @@ import { VaultError } from '../vault/paths.ts';
 import type { VaultFs } from '../vault/vault-fs.ts';
 import type { VaultWatcher } from '../vault/watcher.ts';
 import { AnthropicBackend, type ModelBackend } from './backend.ts';
+import { OpenAICompatBackend } from './openai-backend.ts';
 import { ChangeStore, sha256, type ApplyOutcome } from './changes.ts';
 import { AgentConfig, type AgentRuntimeOptions } from './config.ts';
 import { AgentError, ToolFailure } from './errors.ts';
+import { ExternalAccess } from './external.ts';
 import { runTurn, type ToolCall, type ToolCallResult } from './loop.ts';
 import {
   buildContextBlock,
@@ -32,7 +35,7 @@ import {
   undoNote,
 } from './prompt.ts';
 import { LiveSession, SessionStore, turnsFromEvents } from './sessions.ts';
-import { STALE_MESSAGE, type ToolChange, type ToolContext } from './tools/common.ts';
+import { rememberWrites, STALE_MESSAGE, type ToolChange, type ToolContext } from './tools/common.ts';
 import { AgentPaths } from './tools/paths.ts';
 import { AGENT_TOOLS, isToolName, TOOLS_VERSION, validateCall } from './tools/registry.ts';
 import { VaultIndex } from './vault-index.ts';
@@ -75,7 +78,11 @@ const turnRequestSchema = z.object({
     .optional(),
 });
 
+/** The same shape the settings accept for a model id. */
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/;
+
 const sessionOptionsSchema = z.object({
+  provider: z.enum(['anthropic', 'openai']).optional(),
   title: z.string().trim().min(1).max(200).optional(),
   model: z.string().max(128).optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
@@ -116,7 +123,7 @@ function invalid(error: z.ZodError): AgentError {
 }
 
 /** Long strings in a tool input are left out of the event log; the diff carries the content. */
-function redactInput(value: unknown): unknown {
+export function redactInput(value: unknown): unknown {
   if (typeof value === 'string') return value.length > OMIT_INPUT_STRINGS_OVER ? { $omitted: value.length } : value;
   if (Array.isArray(value)) return value.map(redactInput);
   if (typeof value === 'object' && value !== null) {
@@ -147,11 +154,13 @@ export class AgentService {
   readonly changes: ChangeStore;
   readonly index: VaultIndex;
   readonly paths: AgentPaths;
+  /** The vault for outside agents (the MCP endpoint): same tools and rules, no model loop. */
+  readonly external: ExternalAccess;
   /** Resolves when storage is set up and interrupted turns have been closed. */
   readonly ready: Promise<void>;
   private readonly vault: VaultFs;
   private readonly watcher: VaultWatcher;
-  private backendInstance: ModelBackend | null = null;
+  private readonly backends = new Map<ProviderId, ModelBackend>();
   private readonly pending = new Map<string, PendingDecision>();
   private readonly closers = new Set<() => void>();
   private closing = false;
@@ -165,6 +174,15 @@ export class AgentService {
     // Read straight from the stored settings: this runs for every path a tool looks at.
     this.paths = new AgentPaths(options.vault, () => this.config.storedSettings.excludedFolders);
     this.changes = new ChangeStore(this.config.agentDir, options.vault, options.watcher, this.index);
+    this.external = new ExternalAccess({
+      config: this.config,
+      store: this.store,
+      changes: this.changes,
+      vault: options.vault,
+      paths: this.paths,
+      index: this.index,
+      redactInput,
+    });
     this.ready = this.init();
   }
 
@@ -180,13 +198,27 @@ export class AgentService {
     }
   }
 
-  /** The model backend, created on first use. Throws `EAGENT_NO_KEY` when the server has no key. */
-  backend(): ModelBackend {
-    const key = this.config.options.apiKey;
-    if (!key) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
-    const { createBackend, baseUrl } = this.config.options;
-    this.backendInstance ??= createBackend ? createBackend(key) : new AnthropicBackend(key, baseUrl ? { baseURL: baseUrl } : {});
-    return this.backendInstance;
+  /**
+   * The backend of a provider, created on first use. Throws `EAGENT_NO_KEY` when the server
+   * environment does not configure that provider.
+   */
+  backend(provider: ProviderId = this.config.provider): ModelBackend {
+    if (!this.config.isConfigured(provider)) {
+      throw new AgentError(
+        'EAGENT_NO_KEY',
+        this.config.keyConfigured ? `the ${provider} provider is not configured on the server` : 'no model provider is configured on the server',
+      );
+    }
+    let backend = this.backends.get(provider);
+    if (!backend) {
+      const { createBackend, baseUrl, openai } = this.config.options;
+      const key = this.config.keyOf(provider);
+      if (createBackend) backend = createBackend(key, provider);
+      else if (provider === 'openai' && openai) backend = new OpenAICompatBackend({ baseUrl: openai.baseUrl, ...(openai.apiKey ? { apiKey: openai.apiKey } : {}) });
+      else backend = new AnthropicBackend(key, baseUrl ? { baseURL: baseUrl } : {});
+      this.backends.set(provider, backend);
+    }
+    return backend;
   }
 
   /** Registers something to shut when the server stops (an open event stream, a quick action). */
@@ -211,6 +243,8 @@ export class AgentService {
     // Streams are ended after the turns, so connected clients still receive each turn's last event.
     for (const closer of [...this.closers]) closer();
     this.closers.clear();
+    // An outside agent's write that is in progress finishes; later ones are refused.
+    await this.external.close();
     this.store.close();
     this.index.stop();
     await this.store.flush();
@@ -224,14 +258,17 @@ export class AgentService {
 
   private requireUsable(): AgentSettings {
     const settings = this.config.current;
-    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
+    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no model provider is configured on the server');
     if (!settings.enabled) throw new AgentError('EAGENT_DISABLED', 'the agent is turned off in settings');
     return settings;
   }
 
   async verify(): Promise<VerifyResult> {
-    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
-    return this.backend().verify(this.config.current.model);
+    if (!this.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no model provider is configured on the server');
+    const provider = this.config.provider;
+    const model = this.config.modelOf(provider);
+    if (!model) return { ok: false, reason: 'model_not_found' };
+    return this.backend(provider).verify(model);
   }
 
   // ---------------------------------------------------------- sessions
@@ -240,9 +277,18 @@ export class AgentService {
     return this.store.list(TOOLS_VERSION);
   }
 
-  private checkModel(model: string, settings: AgentSettings): string {
-    if (!settings.models.some((option) => option.id === model)) {
-      throw new AgentError('EINVAL', `model "${clip(model, 80)}" is not in the configured model list`);
+  /** A model a session may use with its provider. */
+  private checkModel(model: string | null, provider: ProviderId, settings: AgentSettings): string {
+    if (provider === 'openai') {
+      // Any model the owner's server offers: there is no list to check against, only the shape of a name.
+      if (!model) {
+        throw new AgentError('EINVAL', 'no model is named for the OpenAI-compatible provider; set HAKDOC_OPENAI_MODEL on the server or choose one in settings');
+      }
+      if (!MODEL_NAME.test(model)) throw new AgentError('EINVAL', `"${clip(model, 80)}" is not a model name`);
+      return model;
+    }
+    if (!model || !settings.models.some((option) => option.id === model)) {
+      throw new AgentError('EINVAL', `model "${clip(model ?? '', 80)}" is not in the configured model list`);
     }
     return model;
   }
@@ -252,8 +298,15 @@ export class AgentService {
     const parsed = sessionOptionsSchema.safeParse(raw ?? {});
     if (!parsed.success) throw invalid(parsed.error);
     const settings = this.config.current;
+    // The provider is fixed for the life of the chat: the two keep history in forms the other
+    // cannot fully read back (stored reasoning on one side, tool-call ids on the other).
+    const provider = parsed.data.provider ?? this.config.provider;
+    if (parsed.data.provider && !this.config.isConfigured(provider)) {
+      throw new AgentError('EINVAL', `the ${provider} provider is not configured on the server`);
+    }
     const session = await this.store.create({
-      model: this.checkModel(parsed.data.model ?? settings.model, settings),
+      provider,
+      model: this.checkModel(parsed.data.model ?? this.config.modelOf(provider), provider, settings),
       effort: parsed.data.effort ?? settings.effort,
       writeMode: parsed.data.writeMode ?? settings.writeMode,
       toolsVersion: TOOLS_VERSION,
@@ -280,6 +333,12 @@ export class AgentService {
     const parsed = sessionOptionsSchema.safeParse(raw ?? {});
     if (!parsed.success) throw invalid(parsed.error);
     if (this.store.isRunning(id)) throw new AgentError('EAGENT_BUSY', 'a turn is running in this session');
+    if (parsed.data.provider !== undefined && parsed.data.provider !== (meta.provider ?? 'anthropic')) {
+      throw new AgentError('EINVAL', 'a chat keeps the provider it was started with; start a new chat to use another one');
+    }
+    if (meta.kind === 'external' && (parsed.data.model !== undefined || parsed.data.effort !== undefined || parsed.data.writeMode !== undefined)) {
+      throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes; only its title can be changed');
+    }
     const session = await this.store.load(id);
     const changed: { title?: string; model?: string; effort?: SessionDetail['effort']; writeMode?: SessionDetail['writeMode'] } = {};
     const { title, model, effort, writeMode } = parsed.data;
@@ -289,7 +348,7 @@ export class AgentService {
       changed.title = title;
     }
     if (model !== undefined && model !== meta.model) {
-      meta.model = this.checkModel(model, this.config.current);
+      meta.model = this.checkModel(model, meta.provider ?? 'anthropic', this.config.current);
       changed.model = model;
     }
     if (effort !== undefined && effort !== meta.effort) {
@@ -319,13 +378,17 @@ export class AgentService {
   // -------------------------------------------------------------- turns
 
   async startTurn(sessionId: string, raw: unknown): Promise<{ turnId: string; seq: number }> {
+    if (this.store.has(sessionId) && this.store.meta(sessionId).kind === 'external') {
+      throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes, not a chat; start a new chat instead');
+    }
     const settings = this.requireUsable();
     this.requireStorage();
     const meta = this.store.meta(sessionId);
     if (meta.toolsVersion !== TOOLS_VERSION) {
       throw new AgentError('EAGENT_ARCHIVED', 'this chat was created with an older tool set; continue in a new chat');
     }
-    const backend = this.backend();
+    // Sessions from before there was a choice of provider are Claude sessions.
+    const backend = this.backend(meta.provider ?? 'anthropic');
     const session = await this.store.load(sessionId);
     const busy = (): void => {
       if (session.running || session.maintenance) throw new AgentError('EAGENT_BUSY', 'a turn is already running in this session');
@@ -485,7 +548,16 @@ export class AgentService {
       // The process died before the turn became visible to anyone.
       meta.turns = meta.turns.filter((turn) => turn.id !== turnId);
     } else {
-      meta.turns = turnsFromEvents(session.events);
+      // The log says what happened; what only the record knows about a turn is carried over.
+      const known = new Map(meta.turns.map((turn) => [turn.id, turn]));
+      meta.turns = turnsFromEvents(session.events).map((turn) => {
+        const before = known.get(turn.id);
+        return {
+          ...turn,
+          ...(before?.pruned ? { pruned: true, undoable: false } : {}),
+          ...(before?.snapshotBytes === undefined ? {} : { snapshotBytes: before.snapshotBytes }),
+        };
+      });
       if (!finished) {
         const open = new Set<string>();
         for (const event of session.events) {
@@ -745,25 +817,8 @@ export class AgentService {
       changeId: change.id,
       files: change.files.map((file) => ({ op: file.op, path: file.path, ...(file.fromPath === undefined ? {} : { fromPath: file.fromPath }) })),
     });
-    this.rememberWrites(session, call.name, change);
+    rememberWrites(session.readHashes, call.name, change);
     return { content: JSON.stringify(plan.result(change.id)), isError: false, summary: change.summary, changeId: change.id };
-  }
-
-  /** After a write the model knows the file's new state; after a move its knowledge moves along. */
-  private rememberWrites(session: LiveSession, tool: string, change: Change): void {
-    for (const file of change.files) {
-      if (file.op === 'move' && file.fromPath !== undefined) {
-        for (const [known, hash] of [...session.readHashes]) {
-          if (known === file.fromPath || known.startsWith(file.fromPath + '/')) {
-            session.readHashes.delete(known);
-            session.readHashes.set(file.path + known.slice(file.fromPath.length), hash);
-          }
-        }
-      } else if (tool !== 'move_path' && file.newHash !== null) {
-        // Notes whose links a move rewrote are left as they were: the model has not seen their new text.
-        session.readHashes.set(file.path, file.newHash);
-      }
-    }
   }
 
   private awaitDecision(change: Change, session: LiveSession, timeoutMs: number, signal: AbortSignal): Promise<Decision> {
@@ -826,7 +881,8 @@ export class AgentService {
     const sessionId = this.store.sessionOfTurn(turnId);
     if (!sessionId) throw new AgentError('ENOENT', 'no such turn');
     const session = await this.store.load(sessionId);
-    return this.withMaintenance(session, async () => {
+    // Undo and an outside agent's writes share one lock: both rewrite files and snapshot manifests.
+    return this.external.exclusive(() => this.withMaintenance(session, async () => {
       // Only the latest turn that still has file operations can be undone; an older one would need a merge.
       let latest: TurnRecord | undefined;
       for (const turn of [...session.meta.turns].reverse()) {
@@ -847,11 +903,12 @@ export class AgentService {
           if (contents?.change.status === 'applied') await this.changes.setStatus(changeId, 'undone');
         }
       }
-      if (result.restored.length > 0) session.meta.pendingUndo.push({ kind: 'turn', paths: result.restored });
+      // The note for the model's next message; an external session has no next message.
+      if (result.restored.length > 0 && session.meta.kind !== 'external') session.meta.pendingUndo.push({ kind: 'turn', paths: result.restored });
       this.store.emit(session, turnId, { type: 'turn.undone', restored: result.restored, conflicts: result.conflicts });
       await this.store.saveMeta(session);
       return { restored: result.restored, conflicts: result.conflicts };
-    });
+    }));
   }
 
   /** Revert one applied change (an addition to design/agent.md section 9, which has per-turn undo only). */
@@ -861,9 +918,9 @@ export class AgentService {
     if (!contents) throw new AgentError('ENOENT', 'no such change');
     if (contents.change.status !== 'applied') throw new AgentError('EINVAL', 'only an applied change can be undone');
     const session = await this.store.load(contents.change.sessionId);
-    return this.withMaintenance(session, async () => {
+    return this.external.exclusive(() => this.withMaintenance(session, async () => {
       const result = await this.changes.undoChange(id, force, `agent:${contents.change.turnId}`);
-      if (result.restored.length > 0) session.meta.pendingUndo.push({ kind: 'changes', paths: result.restored });
+      if (result.restored.length > 0 && session.meta.kind !== 'external') session.meta.pendingUndo.push({ kind: 'changes', paths: result.restored });
       const turn = session.turn(contents.change.turnId);
       if (turn) turn.undoable = await this.changes.hasSnapshot(turn.id).catch(() => false);
       this.store.emit(session, contents.change.turnId, {
@@ -874,6 +931,6 @@ export class AgentService {
       });
       await this.store.saveMeta(session);
       return { restored: result.restored, conflicts: result.conflicts };
-    });
+    }));
   }
 }

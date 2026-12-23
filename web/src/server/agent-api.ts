@@ -14,6 +14,8 @@ import type {
   DecisionRequest,
   DecisionResult,
   Effort,
+  McpInfo,
+  ProviderId,
   QuickEvent,
   QuickRequest,
   SessionDetail,
@@ -37,6 +39,8 @@ export function agentErrorCode(error: unknown): AgentApiErrorCode | null {
 }
 
 export interface SessionOptions {
+  /** Which configured provider the chat uses; fixed once the chat exists. Default: the one in force. */
+  provider?: ProviderId;
   model?: string;
   effort?: Effort;
   writeMode?: WriteMode;
@@ -47,6 +51,22 @@ export interface SessionState {
   turns: TurnRecord[];
   /** Changes waiting for a decision right now (re-read after a reconnect). */
   pendingChanges: Change[];
+}
+
+/**
+ * The MCP endpoint's address for the owner to copy. The page's own origin is the address the owner
+ * really uses (a reverse proxy may not pass the port on to the server), so pass `location.origin`.
+ */
+export function mcpEndpointUrl(info: McpInfo, pageOrigin?: string): string {
+  return pageOrigin ? pageOrigin.replace(/\/$/, '') + info.path : info.url;
+}
+
+/**
+ * The command that adds the endpoint to Claude Code, in the form its documentation gives for a
+ * remote HTTP server with an Authorization header.
+ */
+export function claudeCodeMcpCommand(url: string, token: string, name = 'hakdoc'): string {
+  return `claude mcp add --transport http ${name} ${url} --header "Authorization: Bearer ${token}"`;
 }
 
 export type StreamState = 'connecting' | 'open' | 'waiting' | 'closed';
@@ -319,9 +339,22 @@ export class AgentApi {
     return this.json('PUT', '/settings', patch);
   }
 
+  /**
+   * What an agent of the owner's own (Claude Code and other MCP clients) needs to connect: the
+   * address, the token and whether it may write. The token is shown only here.
+   */
+  mcp(): Promise<McpInfo> {
+    return this.json('GET', '/mcp');
+  }
+
+  /** Replace the MCP token. Every client set up with the old one stops working at once. */
+  rotateMcpToken(): Promise<McpInfo> {
+    return this.json('POST', '/mcp/token');
+  }
+
   // ---------------------------------------------------------- sessions
 
-  /** Newest first. */
+  /** Newest first. Sessions with `kind: 'external'` record what an outside agent changed over MCP. */
   async sessions(): Promise<SessionSummary[]> {
     return (await this.json<{ sessions: SessionSummary[] }>('GET', '/sessions')).sessions;
   }

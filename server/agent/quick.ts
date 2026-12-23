@@ -41,7 +41,7 @@ export async function handleQuick(service: AgentService, vault: VaultFs, req: Re
   }
   const input = parsed.data;
   const settings = service.config.current;
-  if (!service.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no API key is configured on the server');
+  if (!service.config.keyConfigured) throw new AgentError('EAGENT_NO_KEY', 'no model provider is configured on the server');
   if (!settings.enabled) throw new AgentError('EAGENT_DISABLED', 'the agent is turned off in settings');
 
   // No text of a hidden or excluded note is sent to the model by any route, this one included.
@@ -63,7 +63,11 @@ export async function handleQuick(service: AgentService, vault: VaultFs, req: Re
     note = (await vault.read(vaultPath)).toString('utf8');
     if (note.length > MAX_SUMMARY_CHARS) throw new AgentError('ETOOBIG', 'this note is too large to summarise in one request');
   }
-  const backend = service.backend();
+  const provider = service.config.provider;
+  const backend = service.backend(provider);
+  // The quick model is a Claude model id; with another provider the provider's own model is used.
+  const model = provider === 'anthropic' ? (settings.quickModel ?? service.config.modelOf(provider)) : service.config.modelOf(provider);
+  if (!model) throw new AgentError('EINVAL', 'no model is named for the configured provider');
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -83,7 +87,7 @@ export async function handleQuick(service: AgentService, vault: VaultFs, req: Re
   try {
     const result = await backend.streamText(
       {
-        model: settings.quickModel ?? settings.model,
+        model,
         system: QUICK_SYSTEM,
         prompt: buildQuickPrompt({
           action: input.action,
