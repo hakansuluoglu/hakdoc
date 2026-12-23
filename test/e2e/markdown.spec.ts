@@ -242,6 +242,11 @@ test.describe('reading view in a real browser', () => {
         }
       }
 
+      // At rest nothing is left to measure: a section that is measured again and again (a resize
+      // notice taken for a change) would keep the view working on every frame.
+      await frames(6);
+      const unmeasuredAtRest = view.sections.filter((section: any) => section.rendered && !section.hidden && !section.measured).length;
+
       // To the very end; the total settles as the last sections take their measured place.
       for (let attempt = 0; attempt < 6; attempt++) {
         scroller.scrollTop = scroller.scrollHeight;
@@ -256,7 +261,7 @@ test.describe('reading view in a real browser', () => {
       await frames(10);
       const backAtTop = view.sizerEl.querySelector(':scope > [class^="el-"]')!.textContent;
       api.MarkdownPreviewRenderer.unregisterPostProcessor(probe);
-      return { processed, middle, worstDrift, lastText, atEnd, firstAtTop, backAtTop, pusherAtTop: view.pusherEl.style.marginBottom };
+      return { processed, middle, worstDrift, unmeasuredAtRest, lastText, atEnd, firstAtTop, backAtTop, pusherAtTop: view.pusherEl.style.marginBottom };
     });
     console.log('[markdown e2e] scrolling:', JSON.stringify(report));
     expect(errors).toEqual([]);
@@ -266,6 +271,7 @@ test.describe('reading view in a real browser', () => {
     expect(report.middle.hit, 'something is painted at the centre after a jump').toBe(true);
     expect(report.middle.firstAttached).not.toBe(report.firstAtTop);
     expect(report.worstDrift).toBeLessThanOrEqual(2);
+    expect(report.unmeasuredAtRest).toBe(0);
     expect(report.lastText).toBe('End of note.');
     expect(report.atEnd, 'the end of the note can be reached').toBe(true);
     expect(report.backAtTop).toBe(report.firstAtTop);

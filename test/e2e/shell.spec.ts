@@ -391,6 +391,104 @@ test.describe('sync status', () => {
   });
 });
 
+test.describe('scrolling a note', () => {
+  test('a note scrolled to its very end still shows its last line, below the header', async ({ page }, testInfo) => {
+    await open(page);
+    const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}`).join('\n');
+    await openNote(page, `Shell scroll ${testInfo.project.name}.md`, `${lines}\nThe last line`);
+    const leaf = page.locator('.workspace-leaf.mod-active');
+    const scroller = leaf.locator('.cm-scroller');
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const last = leaf.locator('.cm-line', { hasText: 'The last line' });
+    await expect(last).toBeVisible();
+    // Scrolled as far as it goes, settled.
+    await expect.poll(() => scroller.evaluate((el) => Math.abs(el.scrollTop + el.clientHeight - el.scrollHeight) < 2)).toBe(true);
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const at = await page.evaluate(() => {
+      const pane = document.querySelector('.workspace-leaf.mod-active')!;
+      const line = [...pane.querySelectorAll('.cm-line')].find((el) => el.textContent === 'The last line')!.getBoundingClientRect();
+      const header = pane.querySelector('.view-header')!.getBoundingClientRect();
+      const box = pane.querySelector('.cm-scroller')!.getBoundingClientRect();
+      const hit = document.elementFromPoint(line.left + 20, line.top + line.height / 2);
+      return { lineTop: line.top, lineBottom: line.bottom, headerBottom: header.bottom, boxTop: box.top, boxBottom: box.bottom, onLine: !!hit?.closest('.cm-line') };
+    });
+    // In view, under nothing: not above the pane, and not beneath the header that floats on a phone.
+    expect(at.lineTop).toBeGreaterThanOrEqual(Math.max(at.boxTop, at.headerBottom));
+    expect(at.lineBottom).toBeLessThanOrEqual(at.boxBottom);
+    expect(at.onLine).toBe(true);
+    // And it does get to the top part of the pane: the space after the text is still there.
+    expect(at.lineTop - at.boxTop).toBeLessThan(0.4 * (at.boxBottom - at.boxTop));
+  });
+
+  test('the reading view shows text where the reader scrolls to, also while the note is still being rendered', async ({ page }, testInfo) => {
+    await open(page);
+    const body = Array.from({ length: 4000 }, (_, i) => `Paragraph ${i + 1} of a long note.`).join('\n\n');
+    const result = await page.evaluate(
+      async ([file, text]) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, text);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        while (!scroller.querySelector('.markdown-preview-sizer > div > p')) await frame();
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        const unrendered = reading.sections.filter((section: any) => !section.rendered).length;
+        // Far into the part that has no rendered section yet, as a fling or the scroll bar would.
+        scroller.scrollTop = scroller.scrollHeight / 2;
+        /** The paragraph nearest the middle of the pane, when paragraphs fill a fair part of it. */
+        const middle = (): number | null => {
+          const box = scroller.getBoundingClientRect();
+          const mid = box.top + box.height / 2;
+          let best: { distance: number; n: number } | null = null;
+          let covered = 0;
+          for (const p of scroller.querySelectorAll('.markdown-preview-sizer > div > p')) {
+            const rect = p.getBoundingClientRect();
+            if (rect.bottom < box.top || rect.top > box.bottom) continue;
+            covered += Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
+            const distance = Math.abs((rect.top + rect.bottom) / 2 - mid);
+            if (!best || distance < best.distance) best = { distance, n: Number(/\d+/.exec(p.textContent ?? '')?.[0]) };
+          }
+          return best && covered > 0.25 * box.height ? best.n : null;
+        };
+        let framesToText = 0;
+        let first: number | null = null;
+        let last: number | null = null;
+        let emptyAfterwards = 0;
+        let furthest = 0;
+        // Until the whole note is rendered, and a little longer for the heights to settle.
+        for (let frames = 1, settled = 0; frames <= 1200 && settled < 10; frames++) {
+          await frame();
+          const n = middle();
+          if (first === null) {
+            if (n === null) continue;
+            first = n;
+            framesToText = frames;
+          }
+          if (n === null) emptyAfterwards++;
+          else {
+            last = n;
+            furthest = Math.max(furthest, Math.abs(n - first));
+          }
+          if (reading.sections.every((section: any) => section.rendered)) settled++;
+        }
+        return { unrendered, framesToText, first, last, furthest, emptyAfterwards };
+      },
+      [`Shell long ${testInfo.project.name}.md`, body],
+    );
+    const seen = JSON.stringify(result);
+    // The premise: the jump happened while most of the note was not rendered.
+    expect(result.unrendered).toBeGreaterThan(2000);
+    // What is on screen is rendered first, not after everything above it.
+    expect(result.first, seen).not.toBeNull();
+    expect(result.framesToText, seen).toBeLessThanOrEqual(4);
+    // And it stays: the rest of the note is rendered and measured behind it without the pane going
+    // empty or the text moving on to other paragraphs.
+    expect(result.emptyAfterwards, seen).toBeLessThanOrEqual(1);
+    expect(result.furthest, seen).toBeLessThanOrEqual(2);
+  });
+});
+
 test.describe('touch and platform glue', () => {
   test('a long press opens the context menu through a synthesised event, and releasing does not close it', async ({ page }, testInfo) => {
     const phone = testInfo.project.name === 'phone';

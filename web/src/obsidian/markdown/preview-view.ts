@@ -144,6 +144,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private renderWaiters: Array<() => void>;
   private resizeObserver: ResizeObserver | null;
   private observed: Set<Element>;
+  /** The box each section had when its slot was measured: what a resize notice is compared with. */
+  private measuredBox = new WeakMap<PreviewSection, number>();
   /** A line to scroll to once the sections above it have a height. */
   private pendingScroll: number | null;
   private lastScroll: number;
@@ -635,13 +637,38 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     else this.finishRender();
   }
 
-  /** Document order, starting at the section a pending scroll position points at. */
+  /**
+   * Document order, starting at what has to be on screen first: the section a pending scroll
+   * position points at, otherwise the one the reader has scrolled to. A long note is rendered over
+   * many frames, and its full height is scrollable from the first one; rendering strictly from the
+   * top left the screen empty until the rendering had worked its way down to the viewport.
+   */
   private renderOrder(): PreviewSection[] {
-    if (this.pendingScroll === null || this.pendingScroll <= 0) return this.sections;
-    const target = this.sectionAtLine(Math.floor(this.pendingScroll));
-    const index = target ? this.sections.indexOf(target) : -1;
+    let index = -1;
+    if (this.pendingScroll !== null) {
+      if (this.pendingScroll > 0) {
+        const target = this.sectionAtLine(Math.floor(this.pendingScroll));
+        index = target ? this.sections.indexOf(target) : -1;
+      }
+    } else {
+      index = this.sectionIndexInView();
+    }
     if (index <= 0) return this.sections;
     return [...this.sections.slice(index), ...this.sections.slice(0, index)];
+  }
+
+  /** Index of the first section that reaches into the viewport, by the heights known so far; 0 at the top. */
+  private sectionIndexInView(): number {
+    if (!this.layout || this.previewEl.scrollTop <= 0) return 0;
+    const top = this.previewEl.scrollTop - this.sizerOffset();
+    if (top <= 0) return 0;
+    let offset = 0;
+    for (const section of this.allSections()) {
+      if (section.hidden) continue;
+      offset += this.slot(section);
+      if (offset > top) return Math.max(0, this.sections.indexOf(section));
+    }
+    return 0;
   }
 
   private renderSection(section: PreviewSection): void {
@@ -936,6 +963,12 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       }
       const section = this.sectionByEl.get(entry.target) ?? (entry.target === this.headerEl ? this.headerSection : entry.target === this.footerEl ? this.footerSection : null);
       if (section) {
+        // Observing an element reports its size once, changed or not. A section that was measured at
+        // this very size has nothing new to tell: taking the notice for a change measured it again,
+        // which could attach it again, which observed it again: a pass on every frame of an idle note.
+        const box = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+        const known = this.measuredBox.get(section);
+        if (section.measured && known !== undefined && Math.abs(box - known) <= 0.5) continue;
         section.measured = false;
         changed = true;
       }
@@ -1092,6 +1125,16 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     const to = scrollTop - offset + viewport + extra;
     const selection = this.selectionSections();
     const wanted = new Set<PreviewSection>();
+    /** Where a section starts, by the heights known at the moment of the call. */
+    const modelTop = (target: PreviewSection): number => {
+      let at = 0;
+      for (const section of visible) {
+        if (section === target) break;
+        at += this.slot(section);
+      }
+      return at;
+    };
+    const anchorModelTop = anchor ? modelTop(anchor) : 0;
     let top = 0;
     let measuring = 0;
     for (const section of visible) {
@@ -1131,19 +1174,34 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
         if (Math.abs(height - section.height) > 0.5) changed = true;
         section.height = height;
         section.measured = true;
+        this.measuredBox.set(section, rect.height);
       }
       previousAttached = true;
       seenAttached = true;
       previousBottom = rect.bottom;
     }
 
-    // 5. Drop what was attached only to be measured, then size the stand-ins.
+    // 5. Drop what was attached only to be measured, then size the stand-ins. Measuring gave the
+    //    sections above the viewport their real heights, so everything below them now starts further
+    //    down: the window moves along with what is on screen. Kept where it was, it dropped the very
+    //    sections the reader is looking at (and the anchor with them) for a frame.
     if (measuring > 0) {
+      let keepFrom = from;
+      let keepTo = to;
+      if (this.pendingScroll !== null) {
+        const target = this.scrollTopForLine(this.pendingScroll, visible);
+        keepFrom = target - extra;
+        keepTo = target + viewport + extra;
+      } else if (anchor) {
+        const shift = modelTop(anchor) - anchorModelTop;
+        keepFrom += shift;
+        keepTo += shift;
+      }
       let position = 0;
       const keep = new Set<PreviewSection>();
       for (const section of visible) {
         const height = this.slot(section);
-        if (section.rendered && ((position + height >= from && position <= to) || selection.has(section))) keep.add(section);
+        if (section.rendered && ((position + height >= keepFrom && position <= keepTo) || selection.has(section) || section === anchor)) keep.add(section);
         position += height;
       }
       this.syncDom((section) => keep.has(section));

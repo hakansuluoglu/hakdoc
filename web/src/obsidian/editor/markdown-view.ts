@@ -1,7 +1,6 @@
 // `MarkdownView` and its edit mode (design/compat/editor.md §3.1, §3.2, §3.5, §3.6).
 // `MarkdownEditView` is level 3 of the edit component chain: the markdown-level editor plus the
 // properties block, the save plumbing and the scroll reporting of a note tab.
-import { scrollPastEnd } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import type * as O from 'obsidian';
 import { resolveSubpath } from '../base/cache-helpers';
@@ -15,6 +14,7 @@ import { anyPhase, asInternal } from '../internal';
 import type { MarkdownPreviewViewConstructor, MarkdownPreviewViewInternal } from '../markdown/internal';
 import { MarkdownPreviewView } from '../markdown/preview-view';
 import { Notice } from '../ui/notice';
+import { scrollPastEndOfNote } from './scroll-past-end';
 import { TextFileView } from '../workspace/views';
 import type { CMEditor } from './cm-editor';
 import { getEditorConfig } from './config';
@@ -52,8 +52,8 @@ export class MarkdownEditView extends MarkdownEditor implements O.MarkdownEditVi
 
   getDynamicExtensions(): Extension[] {
     const extensions = super.getDynamicExtensions();
-    // Lets the last line be scrolled up to the top of the pane.
-    extensions.push(scrollPastEnd());
+    // Lets the last line be scrolled up to where a note's text begins.
+    extensions.push(scrollPastEndOfNote());
     return extensions;
   }
 
