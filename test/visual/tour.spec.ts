@@ -428,13 +428,15 @@ for (const variant of VARIANTS) {
       await tour.step('06-live-preview-caret', async () => {
         // The caret in a line reveals its source; a selection shows the selection colour.
         await tour.open(NOTE, 'live');
-        const line = page.locator('.workspace-leaf.mod-active .cm-content .cm-line', { hasText: 'Plain text with' }).first();
-        await line.scrollIntoViewIfNeeded({ timeout: 5000 });
-        await tour.press(line);
-        await page.keyboard.press('Shift+ArrowRight');
-        await page.keyboard.press('Shift+ArrowRight');
-        await page.keyboard.press('Shift+ArrowRight');
-        await page.keyboard.press('Shift+ArrowDown');
+        // Through the editor itself: far lines are not in the DOM until they are scrolled to.
+        await tour.app((app) => {
+          const editor = app.workspace.getLeaf(false).view.editor;
+          const line = editor.getValue().split('\n').findIndex((text: string) => text.startsWith('Plain text with'));
+          editor.focus();
+          editor.setSelection({ line, ch: 16 }, { line: line + 2, ch: 12 });
+          editor.scrollIntoView({ from: { line, ch: 0 }, to: { line: line + 2, ch: 0 } }, true);
+        });
+        await page.waitForTimeout(500);
         await tour.shot('06-live-preview-caret');
         await measure(tour, '06-live-preview-caret');
       });

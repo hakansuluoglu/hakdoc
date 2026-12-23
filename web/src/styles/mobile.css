@@ -501,11 +501,17 @@
     & input[type='number'],
     & input[type='password'],
     & input:not([type]),
-    & textarea,
-    & .search-input-container,
-    & select {
+    & textarea {
       flex: 1 1 100%;
       width: 100%;
+    }
+
+    & .search-input-container,
+    & select {
+      /* Takes the row, but leaves room for a button that belongs beside it. */
+      flex: 1 1 12em;
+      width: auto;
+      min-width: 0;
     }
   }
 
