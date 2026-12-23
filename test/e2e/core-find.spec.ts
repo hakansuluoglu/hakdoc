@@ -146,16 +146,81 @@ test.describe('search', () => {
     await expect(pane.locator('.search-result-file-title .tree-item-inner')).toHaveText('Markdown Tour');
     await shot(page, testInfo, 'search-tag.png');
 
+    // The editor shows the hit itself: the matched words flash, nothing else.
+    await page.evaluate(() => (window as any).app.workspace.openLinkText('Welcome', '', false, { state: { mode: 'source' } }));
     await openSearch(page, 'line:(struck highlighted)');
-    await expect(pane.locator('.search-result-file-match').first()).toContainText('highlighted');
-    await pane.locator('.search-result-file-match').first().click();
+    const match = pane.locator('.search-result-file-match').first();
+    await expect(match).toContainText('highlighted');
+    await match.locator('.search-result-file-matched-text', { hasText: 'struck' }).click();
     await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
-    await page.waitForTimeout(400);
+    const flashing = page.locator('.workspace-leaf.mod-active .cm-content .is-flashing');
+    await expect(flashing.first()).toBeVisible();
+    expect((await flashing.allTextContents()).join('|')).toMatch(/^(struck\|highlighted|highlighted\|struck)$/);
     await shot(page, testInfo, 'search-opened.png');
 
     await openSearch(page, '');
     await expect(pane.locator('.search-suggest-item').first()).toBeVisible();
     await shot(page, testInfo, 'search-empty.png');
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('search keeps up', () => {
+  test('results follow the vault, and a query block lists them inside a note', async ({ page }, testInfo) => {
+    const problems = await boot(page);
+    const word = `zebracorn${testInfo.project.name}`;
+    await openNote(page, 'Welcome');
+    await page.evaluate((text) => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch(text), word);
+    const pane = page.locator('.workspace-leaf-content[data-type="search"]');
+    await expect(pane.locator('.search-empty-state')).toBeVisible();
+
+    await page.evaluate(async (text) => {
+      const app = (window as any).app;
+      await app.vault.create(`Live ${text}.md`, `A line about the ${text}.\n`);
+      await app.vault.create(`Query ${text}.md`, '# Embedded\n\n```query\n' + text + ' -path:Query\n```\n');
+    }, word);
+    await expect(pane.locator('.search-result-file-title')).toHaveCount(2);
+    await expect(pane.locator('.search-result-file-matched-text').first()).toHaveText(word);
+
+    await page.evaluate(async (text) => {
+      const app = (window as any).app;
+      await app.workspace.openLinkText(`Query ${text}`, '', false, { state: { mode: 'preview' } });
+    }, word);
+    const block = page.locator('.workspace-leaf.mod-active .markdown-reading-view .internal-query');
+    await expect(block.locator('.search-result-file-title')).toHaveCount(1);
+    await expect(block.locator('.search-result-file-title .tree-item-inner')).toHaveText(`Live ${word}`);
+    await expect(block.locator('.search-result-file-match .search-result-file-matched-text')).toHaveText(word);
+    await shot(page, testInfo, 'query-block.png');
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('find in the reading view', () => {
+  test('finds, counts and steps through the hits of a rendered note', async ({ page }, testInfo) => {
+    const problems = await boot(page);
+    await page.evaluate(() => (window as any).app.workspace.openLinkText('Markdown Tour', '', false, { state: { mode: 'preview' } }));
+    await expect(page.locator('.workspace-leaf.mod-active .markdown-reading-view')).toBeVisible();
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('editor:open-search'));
+    const bar = page.locator('.workspace-leaf.mod-active .document-search-container');
+    await expect(bar.locator('input')).toBeFocused();
+    await page.keyboard.type('note');
+    const count = bar.locator('.document-search-count');
+    await expect(count).toHaveText(/^1 of \d+$/);
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText(/^2 of \d+$/);
+    const painted = await page.evaluate(() => {
+      const highlights = (CSS as any).highlights;
+      return highlights ? { all: highlights.has('hakdoc-find'), current: highlights.has('hakdoc-find-current') } : null;
+    });
+    if (painted) expect(painted.current).toBe(true);
+    await shot(page, testInfo, 'find-reading.png');
+    // The last hit is far down a long note: its block has to be brought in first.
+    await bar.locator('button[aria-label="Previous match"]').click();
+    await bar.locator('button[aria-label="Previous match"]').click();
+    await expect(count).toHaveText(/^(\d+) of \1$/);
+    await shot(page, testInfo, 'find-reading-last.png');
+    await page.keyboard.press('Escape');
+    await expect(bar).toHaveCount(0);
     expect(problems).toEqual([]);
   });
 });

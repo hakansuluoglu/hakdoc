@@ -71,6 +71,7 @@ export class SearchView extends View {
   private resultsInfoEl!: HTMLElement;
   private countEl!: HTMLElement;
   private sortEl!: HTMLSelectElement;
+  private resultsEl!: HTMLElement;
   private collapseToggle: { setValue(value: boolean): unknown } | null = null;
   private contextToggle: { setValue(value: boolean): unknown } | null = null;
   private list!: SearchResultList;
@@ -141,6 +142,7 @@ export class SearchView extends View {
     this.sortEl.addEventListener('change', () => this.update({ sortOrder: this.sortEl.value as SortOrder }));
 
     const resultsEl = root.createDiv('search-result-container mod-global-search node-insert-event');
+    this.resultsEl = resultsEl;
     this.list = new SearchResultList(this.app, resultsEl, {
       collapseAll: () => this.state.collapseAll,
       extraContext: () => this.state.extraContext,
@@ -307,6 +309,8 @@ export class SearchView extends View {
   private renderInfo(): void {
     const empty = this.state.query.trim() === '';
     this.resultsInfoEl.toggle(!empty);
+    // With nothing typed the options take the place of the list.
+    this.resultsEl.toggle(!empty);
     this.infoEl.empty();
     if (empty) {
       this.renderOptions();

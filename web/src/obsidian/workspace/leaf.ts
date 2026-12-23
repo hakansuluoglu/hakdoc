@@ -336,9 +336,11 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
   }
 
   loadIfDeferred(): Promise<void> {
+    // A load under way comes first: the real view replaces the placeholder at its start, long
+    // before its saved state is applied, and a caller must not act on the view in between.
+    if (this.deferredLoad) return this.deferredLoad;
     const view: unknown = this.view;
     if (!(view instanceof DeferredView)) return Promise.resolve();
-    if (this.deferredLoad) return this.deferredLoad;
     this.historyMuted += 1;
     // The whole saved state goes along: icon and title are what a placeholder for an unknown type shows.
     const load = this.setViewState(view.viewState, view.eState).finally(() => {

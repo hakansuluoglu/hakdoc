@@ -10,6 +10,13 @@ const STRINGS = {
   'embed.pdf.open': 'Open PDF',
   'mermaid.failed': 'This diagram could not be drawn.',
   'fold.toggle': 'Toggle fold',
+  'find.placeholder': 'Find in note…',
+  'find.clear': 'Clear',
+  'find.previous': 'Previous match',
+  'find.next': 'Next match',
+  'find.close': 'Close search',
+  'find.none': 'No matches',
+  'find.count': '{current} of {count}',
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

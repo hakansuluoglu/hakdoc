@@ -113,6 +113,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Phone: the navigation bar floats over the end of the drawer; the last rows scroll clear of it. */
+body.is-phone .workspace-leaf-content[data-type='search'] :is(.search-result-container, .search-info-container:has(> .search-suggest)) {
+  padding-block-end: var(--view-bottom-spacing);
+}
+
 /* --- Results ---------------------------------------------------------------------------------- */
 
 .search-result-container {

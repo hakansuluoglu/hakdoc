@@ -354,6 +354,18 @@ describe('phase 7.2: loadLayout', () => {
     expect(NoteView.opened).toBe(2);
   });
 
+  it('makes a second caller wait for a deferred load that is under way', async () => {
+    const { fake } = await load();
+    const other = fake.workspace.getLeafById('aaaaaaaaaaaaaaa3') as WorkspaceLeaf;
+    const first = other.loadIfDeferred();
+    // The real view is in place already; its saved state is not.
+    expect(other.isDeferred).toBe(false);
+    expect((other.view as unknown as NoteView).file).toBeNull();
+    await other.loadIfDeferred();
+    expect((other.view as unknown as NoteView).file?.path).toBe('Other.md');
+    await first;
+  });
+
   it('shows an unregistered view type through a placeholder that keeps the state', async () => {
     const { fake } = await load();
     const ghost = fake.workspace.getLeafById('aaaaaaaaaaaaaaa5') as WorkspaceLeaf;

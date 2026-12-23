@@ -36,6 +36,20 @@ export class GlobalSearchPlugin extends Plugin {
     this.registerMarkdownCodeBlockProcessor('query', (source, el, ctx) => {
       ctx.addChild(new QueryBlock(this.app, this.store, el, source, (query) => this.openGlobalSearch(query)));
     });
+    // Find in the note that is open: the hotkey has no touch equivalent, so the note's menu offers it.
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu, _file, source, leaf) => {
+        const view = leaf?.view as { showSearch?: (replace?: boolean) => void } | undefined;
+        if (source !== 'more-options' || typeof view?.showSearch !== 'function') return;
+        menu.addItem((item) =>
+          item
+            .setSection('action')
+            .setTitle(t('findInNote'))
+            .setIcon('lucide-search')
+            .onClick(() => view.showSearch?.(false)),
+        );
+      }),
+    );
     this.registerObsidianProtocolHandler('search', (params) => {
       this.openGlobalSearch(typeof params.query === 'string' ? params.query : '');
     });

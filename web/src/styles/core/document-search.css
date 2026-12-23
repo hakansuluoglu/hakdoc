@@ -1,0 +1,86 @@
+/*
+ * Find in the reading view (`.document-search-container`, built by obsidian/markdown/preview-search.ts).
+ * Wide screens: a small box floating at the top end of the note. Phone: a bar across the top, over
+ * the view header, so nothing depends on where the keyboard is.
+ */
+
+.markdown-reading-view {
+  position: relative;
+}
+
+.document-search-container {
+  position: absolute;
+  inset-block-start: var(--size-4-2);
+  inset-inline-end: var(--size-4-4);
+  z-index: var(--layer-popover);
+  width: min(380px, calc(100% - var(--size-4-8)));
+  padding: var(--size-2-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  animation: hd-drop-in var(--anim-duration-fast) var(--anim-motion-smooth);
+}
+
+.document-search {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+}
+
+.document-search .document-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  & input {
+    width: 100%;
+  }
+}
+
+.document-search-count {
+  flex: 0 0 auto;
+  min-width: 4.5em;
+  padding-inline: var(--size-2-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.document-search-container.mod-no-match .document-search-count {
+  color: var(--text-error);
+}
+
+.document-search-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+body.is-phone .document-search-container {
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: var(--layer-popover);
+  width: auto;
+  padding: calc(var(--safe-area-inset-top) + var(--size-4-2)) var(--size-4-2) var(--size-4-2);
+  border: none;
+  border-block-end: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  box-shadow: var(--shadow-s);
+}
+
+/* Hits are painted, not wrapped: the rendered note stays exactly as plugins and themes expect it. */
+::highlight(hakdoc-find) {
+  background-color: var(--highlight-background, var(--text-selection));
+  color: inherit;
+}
+
+::highlight(hakdoc-find-current) {
+  background-color: hsla(var(--interactive-accent-hsl), 0.55);
+  color: var(--text-normal);
+}

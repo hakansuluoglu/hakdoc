@@ -51,6 +51,7 @@ const strings = {
   embedTitle: 'Search: {query}',
   embedOpen: 'Open in search',
   embedEmpty: 'Empty query',
+  findInNote: 'Find in note…',
 } as const;
 
 export type SearchString = keyof typeof strings;
