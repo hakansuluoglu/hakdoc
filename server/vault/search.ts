@@ -1,4 +1,6 @@
+import { foldText } from '../../shared/text/fold.ts';
 import type { VaultFs } from './vault-fs.ts';
+import type { VaultChange } from './watcher.ts';
 
 export interface SearchMatch {
   /** 0-based line number. */
@@ -85,4 +87,144 @@ export async function searchVault(
     if (nameMatch || matches.length > 0) results.push({ path: entry.path, nameMatch, matches });
   }
   return { results, truncated: false };
+}
+
+// -------------------------------------------------------------------------------------------------
+// First pass for the client's search view
+// -------------------------------------------------------------------------------------------------
+
+/** Files whose content the search view looks into: notes and canvases, like the reference. */
+const INDEXED_EXTENSIONS = new Set(['md', 'canvas']);
+/** A bit per term in a JavaScript number that stays a small integer. */
+export const MAX_LOOKUP_TERMS = 30;
+/** Without change events (a watcher that is not running) the index is checked against the disk this often. */
+const RESYNC_AFTER_MS = 60_000;
+const READ_PARALLEL = 16;
+
+export interface TermLookup {
+  /** One entry per indexed file that contains at least one term: its path and a bit per term (bit i = `terms[i]`). */
+  files: Array<[path: string, mask: number]>;
+  /** Number of files the index covers. */
+  indexed: number;
+}
+
+interface IndexEntry {
+  mtime: number;
+  size: number;
+  /** The file's text, folded with the function the client matches with. */
+  folded: string;
+}
+
+/**
+ * The folded text of every note, kept in memory, so "which notes contain these words" is answered
+ * without touching the disk. The client asks this first and then matches exactly in the page; the
+ * answer may therefore name too many files but never too few.
+ */
+export class SearchIndex {
+  private readonly vault: VaultFs;
+  private readonly entries = new Map<string, IndexEntry>();
+  /** Paths to check against the disk before the next answer. */
+  private readonly dirty = new Set<string>();
+  private needsWalk = true;
+  private lastWalk = 0;
+  private syncing: Promise<void> | null = null;
+
+  constructor(vault: VaultFs) {
+    this.vault = vault;
+  }
+
+  /** A change reported by the watcher or made through the API. */
+  noteChange(change: Pick<VaultChange, 'event' | 'path'> & { stat?: { type: string } }): void {
+    const path = change.path;
+    if (INDEXED_EXTENSIONS.has(extensionOf(path)) && change.stat?.type !== 'folder') {
+      this.dirty.add(path);
+      return;
+    }
+    // A folder that went away takes its notes with it; one that appeared may have brought some.
+    if (change.event === 'delete') {
+      const prefix = `${path}/`;
+      for (const key of this.entries.keys()) if (key.startsWith(prefix)) this.entries.delete(key);
+    } else if (change.stat?.type === 'folder' || change.stat === undefined) {
+      this.needsWalk = true;
+    }
+  }
+
+  /** Forces a comparison with the disk before the next answer (after a rename or a folder operation). */
+  invalidate(): void {
+    this.needsWalk = true;
+  }
+
+  async lookup(terms: string[]): Promise<TermLookup> {
+    await this.sync();
+    const needles = terms.slice(0, MAX_LOOKUP_TERMS).map((term) => foldText(term));
+    const files: Array<[string, number]> = [];
+    for (const [path, entry] of this.entries) {
+      let mask = 0;
+      for (let i = 0; i < needles.length; i++) {
+        const needle = needles[i] as string;
+        if (needle !== '' && entry.folded.includes(needle)) mask |= 1 << i;
+      }
+      if (mask !== 0) files.push([path, mask]);
+    }
+    return { files, indexed: this.entries.size };
+  }
+
+  private sync(): Promise<void> {
+    // One sync at a time; a lookup that arrives meanwhile waits for it and then looks again.
+    if (this.syncing) return this.syncing.then(() => this.sync());
+    if (!this.needsWalk && this.dirty.size === 0) {
+      if (Date.now() - this.lastWalk > RESYNC_AFTER_MS) {
+        // A safety net, off the request's path: answer now, compare with the disk afterwards.
+        this.needsWalk = true;
+        this.syncing = this.run().finally(() => (this.syncing = null));
+        this.syncing.catch(() => undefined);
+      }
+      return Promise.resolve();
+    }
+    this.syncing = this.run().finally(() => (this.syncing = null));
+    return this.syncing;
+  }
+
+  private async run(): Promise<void> {
+    if (this.needsWalk) {
+      this.needsWalk = false;
+      this.dirty.clear();
+      const seen = new Set<string>();
+      const stale: Array<{ path: string; mtime: number; size: number }> = [];
+      for (const entry of await this.vault.tree()) {
+        if (entry.type !== 'file' || !INDEXED_EXTENSIONS.has(extensionOf(entry.path)) || entry.size > MAX_FILE_BYTES) continue;
+        seen.add(entry.path);
+        const known = this.entries.get(entry.path);
+        if (!known || known.mtime !== entry.mtime || known.size !== entry.size) stale.push({ path: entry.path, mtime: entry.mtime, size: entry.size });
+      }
+      for (const key of [...this.entries.keys()]) if (!seen.has(key)) this.entries.delete(key);
+      await this.load(stale.map((entry) => entry.path));
+      this.lastWalk = Date.now();
+      return;
+    }
+    const paths = [...this.dirty];
+    this.dirty.clear();
+    await this.load(paths);
+  }
+
+  /** Reads the given files into the index; a file that is gone, too large or unreadable leaves it. */
+  private async load(paths: string[]): Promise<void> {
+    for (let at = 0; at < paths.length; at += READ_PARALLEL) {
+      await Promise.all(
+        paths.slice(at, at + READ_PARALLEL).map(async (path) => {
+          try {
+            const stat = await this.vault.stat(path);
+            if (!stat || stat.type !== 'file' || stat.size > MAX_FILE_BYTES) {
+              this.entries.delete(path);
+              return;
+            }
+            const text = (await this.vault.read(path)).toString('utf8');
+            this.entries.set(path, { mtime: stat.mtime, size: stat.size, folded: foldText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) });
+          } catch {
+            this.entries.delete(path);
+          }
+        }),
+      );
+    }
+  }
 }

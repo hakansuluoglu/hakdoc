@@ -15,7 +15,7 @@ async function boot(page: Page): Promise<string[]> {
 
 /** The modifier the app calls `Mod` on the platform the page believes it runs on. */
 async function modKey(page: Page): Promise<'Meta' | 'Control'> {
-  return (await page.evaluate(() => (window as any).app.constructor && /Mac|iPhone|iPad/.test(navigator.platform + navigator.userAgent))) ? 'Meta' : 'Control';
+  return (await page.evaluate(() => document.body.classList.contains('mod-macos'))) ? 'Meta' : 'Control';
 }
 
 function isPhone(page: Page): Promise<boolean> {

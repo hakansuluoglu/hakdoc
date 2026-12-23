@@ -6,14 +6,14 @@
  * final place on the first frame (before the keyboard has reported its height) and stays there
  * however many results there are; only the hidden bottom edge follows the keyboard. This replaces
  * the top-hung prompt of mobile.css for every prompt, plugin prompts included, so they all feel the
- * same.
+ * same. The selectors carry `body` so they win whichever stylesheet comes first in the bundle.
  */
-.is-phone .modal-container:has(> .prompt) {
+body.is-phone .modal-container:has(> .prompt) {
   align-items: stretch;
   padding: calc(var(--safe-area-inset-top) + var(--size-4-3)) 0 var(--keyboard-height);
 }
 
-.is-phone .prompt {
+body.is-phone .prompt {
   --prompt-top: 0px;
   align-self: stretch;
   width: 100%;
@@ -61,7 +61,7 @@
   display: none;
 }
 
-.is-phone .prompt-cancel-button {
+body.is-phone .prompt-cancel-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -124,7 +124,7 @@ body:not(.is-phone) .prompt.mod-quick-switcher {
   }
 }
 
-.is-phone .prompt.mod-quick-switcher .suggestion-note {
+body.is-phone .prompt.mod-quick-switcher .suggestion-note {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
