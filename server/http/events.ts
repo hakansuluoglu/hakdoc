@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { VaultChange, VaultWatcher } from '../vault/watcher.ts';
-import { isSameOriginRequest } from './security.ts';
+import { isAllowedHost, isSameOriginRequest } from './security.ts';
 
 export const EVENTS_PATH = '/api/events';
 const PING_INTERVAL_MS = 25_000;
@@ -20,14 +20,21 @@ export interface EventsHandle {
  * Pushes vault changes to every connected client over a WebSocket at /api/events.
  * Clients reconnect and re-read the tree if the socket drops; no history is kept.
  */
-export function attachEvents(server: Server, watcher: VaultWatcher, version: string): EventsHandle {
+export function attachEvents(
+  server: Server,
+  watcher: VaultWatcher,
+  version: string,
+  allowedHosts: readonly string[] = [],
+): EventsHandle {
   const wss = new WebSocketServer({ noServer: true });
   const alive = new WeakSet<WebSocket>();
 
   server.on('upgrade', (req, socket, head) => {
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (pathname !== EVENTS_PATH) return;
-    if (!isSameOriginRequest(req)) {
+    const forwardedHost = req.headers['x-forwarded-host'];
+    const host = typeof forwardedHost === 'string' ? forwardedHost : req.headers.host;
+    if (!isAllowedHost(host, allowedHosts) || !isSameOriginRequest(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;

@@ -80,7 +80,18 @@ Targets in private, loopback, link-local or tailnet address space are refused
 
 ## Other
 
-- `GET /api/health` → `{ ok, name, version, vault }`.
+- `GET /api/health` → `{ ok, name, version, vault, vaultName, appId }`. `appId` is a 16-digit hex id
+  minted once per vault folder and kept in the data directory; `vaultName` is `HAKDOC_VAULT_NAME` or the
+  folder name.
+
+## Secrets — `/api/secrets`
+
+Backs `app.secretStorage`. Stored in `<data dir>/secrets.json` (mode 0600), never in the vault. Ids are
+lower-case letters, digits and dashes.
+
+- `GET /api/secrets` → `{ secrets: { [id]: value } }` (`Cache-Control: no-store`).
+- `PUT /api/secrets/:id` with `{ value }` (string, at most 16 KiB) → `{ ok: true }`.
+- `DELETE /api/secrets/:id` → `{ ok: true }`.
 
 ## Configuration (environment)
 
@@ -91,3 +102,5 @@ Targets in private, loopback, link-local or tailnet address space are refused
 | `HAKDOC_WEB_DIR` | `dist/web` | built client |
 | `HAKDOC_FOLLOW_SYMLINKS` | off | allow symlinks that leave the vault |
 | `HAKDOC_PROXY_ALLOW` | empty | private hosts the request proxy may reach |
+| `HAKDOC_VAULT_NAME` | folder name | name the client shows for the vault |
+| `HAKDOC_ALLOWED_HOSTS` | empty | extra host names the API answers to (loopback, IP addresses, single-label names and `*.ts.net` are always allowed; anything else is refused to stop DNS rebinding) |

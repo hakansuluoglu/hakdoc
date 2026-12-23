@@ -6,11 +6,14 @@ import type { ServerConfig } from './config.ts';
 import { VaultFs } from './vault/vault-fs.ts';
 import { VaultWatcher } from './vault/watcher.ts';
 import { apiErrorHandler, fsRoutes } from './http/fs-routes.ts';
-import { apiGuard } from './http/security.ts';
+import { apiGuard, hostGuard } from './http/security.ts';
 import { attachEvents, type EventsHandle } from './http/events.ts';
 import { requestProxyRoutes } from './http/request-proxy.ts';
+import { vaultAppId } from './http/identity.ts';
+import { SecretStore, secretRoutes } from './http/secrets.ts';
 
 export interface HakdocServer {
+  config: ServerConfig;
   app: Express;
   server: Server;
   vault: VaultFs;
@@ -31,10 +34,14 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
   const watcher = new VaultWatcher(config.vaultDir);
 
   const api = express.Router();
+  api.use(hostGuard(config.allowedHosts ?? []));
   api.use(apiGuard);
+  const appId = vaultAppId(config.dataDir, config.vaultDir);
+  const vaultName = config.vaultName ?? path.basename(config.vaultDir);
   api.get('/health', (_req, res) => {
-    res.json({ ok: true, name: 'hakdoc', version: config.version, vault: path.basename(config.vaultDir) });
+    res.json({ ok: true, name: 'hakdoc', version: config.version, vault: vaultName, vaultName, appId });
   });
+  api.use('/secrets', secretRoutes(new SecretStore(config.dataDir)));
   api.use('/fs', fsRoutes(vault, watcher));
   api.use('/request', requestProxyRoutes({ allowHosts: config.proxyAllowHosts }));
   app.use('/api', api);
@@ -64,9 +71,10 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
   }
 
   const server = createServer(app);
-  const events = attachEvents(server, watcher, config.version);
+  const events = attachEvents(server, watcher, config.version, config.allowedHosts ?? []);
 
   return {
+    config,
     app,
     server,
     vault,

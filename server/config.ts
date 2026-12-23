@@ -9,6 +9,8 @@ export interface ServerConfig {
   port: number;
   /** Absolute path of the vault folder (plain Markdown files plus `.obsidian/`). */
   vaultDir: string;
+  /** Name shown for the vault (`vault.getName()`); the folder name when unset. */
+  vaultName?: string;
   /** Absolute path for server-side state that must not live in the vault (agent sessions, secrets). */
   dataDir: string;
   /** Absolute path of the built web client. */
@@ -18,6 +20,8 @@ export interface ServerConfig {
   followSymlinks: boolean;
   /** Private hosts (`name` or `name:port`) that plugins may reach through the request proxy. */
   proxyAllowHosts: string[];
+  /** Extra host names the API answers to, besides loopback, IP addresses and tailnet names. */
+  allowedHosts?: string[];
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -46,10 +50,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     host: env.HAKDOC_HOST ?? '127.0.0.1',
     port: Number(env.HAKDOC_PORT ?? 14296),
     vaultDir,
+    vaultName: env.HAKDOC_VAULT_NAME?.trim() || undefined,
     dataDir,
     webDir: path.resolve(env.HAKDOC_WEB_DIR ?? path.join(root, 'dist', 'web')),
     version,
     followSymlinks: env.HAKDOC_FOLLOW_SYMLINKS === '1',
+    allowedHosts: (env.HAKDOC_ALLOWED_HOSTS ?? '')
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
     proxyAllowHosts: (env.HAKDOC_PROXY_ALLOW ?? '')
       .split(',')
       .map((entry) => entry.trim().toLowerCase())

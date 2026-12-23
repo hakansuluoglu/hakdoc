@@ -29,6 +29,39 @@ export function isSameOriginRequest(req: Pick<IncomingMessage, 'headers'>): bool
   return true;
 }
 
+/**
+ * DNS rebinding: a hostile page can point its own domain at 127.0.0.1 or a tailnet address, and its
+ * requests are then "same-origin" under that foreign name. So only names this server is meant to be
+ * reached by are served: loopback, bare IP addresses, tailnet names, and whatever the owner lists.
+ */
+export function isAllowedHost(hostHeader: string | undefined, extraHosts: readonly string[] = []): boolean {
+  if (!hostHeader) return false;
+  let hostname: string;
+  try {
+    hostname = new URL(`http://${hostHeader}`).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.startsWith('[')) return true;
+  if (hostname.endsWith('.ts.net')) return true;
+  // A single-label name is a machine on the local network or tailnet (MagicDNS short name).
+  if (!hostname.includes('.')) return true;
+  return extraHosts.includes(hostname);
+}
+
+export function hostGuard(extraHosts: readonly string[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const forwarded = req.headers['x-forwarded-host'];
+    const host = typeof forwarded === 'string' ? forwarded : req.headers.host;
+    if (!isAllowedHost(host, extraHosts)) {
+      res.status(403).json({ error: { code: 'EACCES', message: 'this host name is not allowed; add it to HAKDOC_ALLOWED_HOSTS' } });
+      return;
+    }
+    next();
+  };
+}
+
 export function apiGuard(req: Request, res: Response, next: NextFunction): void {
   if (!isSameOriginRequest(req)) {
     res.status(403).json({ error: { code: 'EACCES', message: 'cross-site requests are not allowed' } });

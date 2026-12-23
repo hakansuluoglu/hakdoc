@@ -124,8 +124,21 @@ export class ServerApi {
     return origin.replace(/^http/, 'ws') + '/api/events';
   }
 
-  async health(): Promise<{ ok: boolean; name: string; version: string; vault: string }> {
+  async health(): Promise<{ ok: boolean; name: string; version: string; vault: string; vaultName: string; appId: string }> {
     return this.json('GET', '/api/health');
+  }
+
+  /** Every stored secret (`app.secretStorage`); kept on the server outside the vault. */
+  async secrets(): Promise<Record<string, string>> {
+    return (await this.json<{ secrets: Record<string, string> }>('GET', '/api/secrets')).secrets;
+  }
+
+  async setSecret(id: string, value: string): Promise<void> {
+    await this.json('PUT', `/api/secrets/${encodeURIComponent(id)}`, { value });
+  }
+
+  async deleteSecret(id: string): Promise<void> {
+    await this.json('DELETE', `/api/secrets/${encodeURIComponent(id)}`);
   }
 
   async tree(): Promise<TreeEntry[]> {
