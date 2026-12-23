@@ -40,6 +40,27 @@ function dataPath(plugin: Plugin): string {
   return plugin.manifest.dir ? `${plugin.manifest.dir}/data.json` : asInternal(plugin.app).vault.getConfigFile(plugin.manifest.id);
 }
 
+/** How many of its latest own stamps a plugin's data file is compared with. */
+const OWN_STAMPS_KEPT = 32;
+// Per plugin, the modification times its `saveData` stamped on the data file lately, oldest first.
+const ownDataStamps = new WeakMap<object, number[]>();
+
+function rememberOwnStamp(plugin: Plugin, mtime: number): void {
+  const stamps = ownDataStamps.get(plugin) ?? [];
+  stamps.push(mtime);
+  if (stamps.length > OWN_STAMPS_KEPT) stamps.shift();
+  ownDataStamps.set(plugin, stamps);
+}
+
+/**
+ * Whether `mtime` is one that this plugin's own `saveData` put on its data file lately. Another
+ * client stamps the file with its own clock, which may run behind this one, so no ordering of
+ * times tells an echo from a foreign write; only an exact stamp does.
+ */
+export function isOwnDataStamp(plugin: object, mtime: number): boolean {
+  return ownDataStamps.get(plugin)?.includes(mtime) ?? false;
+}
+
 async function dataModifiedTime(plugin: Plugin): Promise<number> {
   try {
     return (await plugin.app.vault.adapter.stat(dataPath(plugin)))?.mtime ?? 0;
@@ -308,6 +329,7 @@ export abstract class Plugin extends Component implements O.Plugin {
     // foreign one later: its modification time equals `_lastDataModifiedTime`.
     const mtime = Date.now();
     this._lastDataModifiedTime = mtime;
+    rememberOwnStamp(this, mtime);
     try {
       await this.app.vault.adapter.write(dataPath(this), JSON.stringify(data, undefined, 2) ?? '', { mtime });
     } catch {
