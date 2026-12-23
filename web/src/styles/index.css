@@ -1,0 +1,26 @@
+/*
+ * HakDoc base stylesheet. Imported once, from main.ts.
+ *
+ * Class, element and custom-property names are the theme contract (design/compat/dom-and-css.md);
+ * every value and rule is HakDoc's own. Order matters: tokens, then the document, then areas from
+ * the outside in, then the adjustments that must win (touch, print, motion).
+ */
+@import './tokens-palette.css';
+@import './tokens-core.css';
+@import './tokens-workspace.css';
+@import './tokens-content.css';
+@import './tokens-controls.css';
+@import './tokens-touch.css';
+@import './base.css';
+@import './forms.css';
+@import './workspace.css';
+@import './view-header.css';
+@import './navigation.css';
+@import './markdown.css';
+@import './properties.css';
+@import './editor.css';
+@import './overlays.css';
+@import './settings.css';
+@import './mobile.css';
+@import './print.css';
+@import './motion.css';

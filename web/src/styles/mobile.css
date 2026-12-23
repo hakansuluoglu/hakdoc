@@ -1,0 +1,744 @@
+/*
+ * Form factor. `body.is-phone`: one pane, drawers over the note, floating header groups, a
+ * navigation pill, sheets from the bottom. `body.is-tablet`: the docked layout of workspace.css,
+ * with the strip-shaped chrome hidden where no precise pointer exists.
+ *
+ * Sizes that grow for fingers are not here; they follow `--hd-touch` (tokens-touch.css).
+ */
+
+/* ------------------------------------------------------------------------------------------------
+ * Shared mobile-profile chrome
+ * --------------------------------------------------------------------------------------------- */
+
+.mobile-navbar {
+  display: none;
+}
+
+/* The status strip and its small type are for a pointer; on touch they stay out of the way. */
+.is-mobile .status-bar {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .is-tablet .status-bar {
+    display: flex;
+  }
+}
+
+/* Editing toolbar: shown while an editor has focus on a touch device. */
+.mobile-toolbar {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  body.mod-toolbar-open .mobile-toolbar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: var(--keyboard-height);
+    z-index: var(--layer-status-bar);
+    display: block;
+    padding: var(--size-2-3) max(var(--size-4-2), var(--safe-area-inset-left)) var(--size-2-3) max(var(--size-4-2), var(--safe-area-inset-right));
+    pointer-events: none;
+  }
+}
+
+.mobile-toolbar-options-container {
+  display: flex;
+  justify-content: center;
+}
+
+.mobile-toolbar-options-list-container {
+  max-width: 100%;
+  border-radius: calc(var(--mobile-toolbar-height) / 2);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.mobile-toolbar-options-list {
+  display: flex;
+  height: var(--mobile-toolbar-height);
+  padding-inline: var(--size-2-3);
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.mobile-toolbar-option {
+  display: flex;
+  flex: 0 0 var(--toolbar-option-width);
+  align-items: center;
+  justify-content: center;
+  color: var(--icon-color);
+  cursor: var(--cursor);
+
+  &:active {
+    color: var(--icon-color-focused);
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--icon-color-active);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Phone
+ * --------------------------------------------------------------------------------------------- */
+
+.is-phone {
+  /* One pane: the tab row gives way to the tab switcher. */
+  & .mod-root .workspace-tab-header-container {
+    display: none;
+  }
+
+  & .workspace-leaf-resize-handle {
+    display: none !important;
+  }
+
+  /* Drawers slide over the note; the note dims behind them. */
+  & .workspace-drawer {
+    position: absolute;
+    inset-block: 0;
+    z-index: var(--layer-sidedock);
+    width: var(--mobile-sidebar-width);
+    max-width: calc(100% - var(--size-4-10));
+    padding-block: var(--safe-area-inset-top) var(--safe-area-inset-bottom);
+    border: none;
+    box-shadow: var(--shadow-l);
+    animation: hd-drawer-in var(--anim-duration-moderate) var(--anim-motion-smooth);
+
+    &.mod-left {
+      inset-inline-start: 0;
+      --hd-drawer-from: -100%;
+    }
+
+    &.mod-right {
+      inset-inline-end: 0;
+      --hd-drawer-from: 100%;
+    }
+  }
+
+  & .workspace:is(.is-left-sidedock-open, .is-right-sidedock-open) > .workspace-split.mod-root::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--layer-cover);
+    background-color: var(--background-modifier-cover);
+    animation: hd-fade-in var(--anim-duration-moderate) ease;
+  }
+
+  & .workspace-drawer-ribbon {
+    display: none;
+  }
+
+  & .workspace-drawer-header {
+    min-height: var(--touch-size-l);
+    padding-inline: var(--size-4-4) var(--size-4-2);
+  }
+
+  & .workspace-drawer-header-name {
+    font-size: var(--font-ui-medium);
+  }
+
+  & .workspace-drawer-tab-options {
+    margin-inline: var(--size-4-3);
+  }
+
+  & .nav-files-container,
+  & .tag-container,
+  & .search-result-container,
+  & .backlink-pane,
+  & .outgoing-link-pane {
+    padding-inline: var(--size-4-3);
+  }
+
+  /* View header: groups of controls floating over the note, which scrolls beneath. */
+  & .mod-root .view-header {
+    position: absolute;
+    inset-block-start: var(--view-header-top-offset);
+    inset-inline: 0;
+    padding-inline: var(--size-4-3);
+    border: none;
+    background-color: transparent;
+    pointer-events: none;
+
+    /* A veil so text passing under the floating groups fades out instead of colliding. */
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block: calc(var(--view-header-top-offset) * -1) calc(var(--size-4-4) * -1);
+      z-index: -1;
+      background: linear-gradient(to bottom, var(--background-primary) 35%, transparent);
+      opacity: var(--view-top-fade-opacity);
+      pointer-events: none;
+    }
+  }
+
+  & .mod-root .view-header-left,
+  & .mod-root .view-actions {
+    padding: 0 var(--size-2-1);
+    border-radius: calc(var(--view-header-height) / 2);
+    background-color: var(--raised-background);
+    box-shadow: var(--raised-shadow);
+    backdrop-filter: var(--raised-blur);
+    -webkit-backdrop-filter: var(--raised-blur);
+    pointer-events: auto;
+
+    & .clickable-icon {
+      border-radius: 50%;
+    }
+  }
+
+  & .mod-root .view-header-left .view-header-nav-buttons {
+    display: none;
+  }
+
+  & .mod-root .view-header-title-container {
+    align-self: stretch;
+    pointer-events: auto;
+  }
+
+  & .view-header-title-parent {
+    display: none;
+  }
+
+  & .mod-root .view-header-title {
+    padding: var(--size-4-1) var(--size-4-3);
+    border-radius: calc(var(--view-header-height) / 2);
+    font-weight: var(--font-semibold);
+  }
+
+  /* More than a few actions do not fit beside a title on a phone; the rest live in the menu. */
+  & .mod-root .view-actions > .view-action:nth-last-child(n + 4) {
+    display: none;
+  }
+
+  & .mod-root .view-content {
+    padding-block-start: var(--view-top-spacing);
+  }
+
+  & .workspace-leaf-content[data-type='markdown'] > .view-content {
+    padding-block-start: 0;
+  }
+
+  & .markdown-preview-view,
+  & .markdown-source-view.mod-cm6 .cm-scroller {
+    padding-block-end: var(--view-bottom-spacing);
+  }
+
+  & .empty-state {
+    padding-block-end: var(--view-bottom-spacing);
+  }
+
+  /* Navigation pill */
+  & .mobile-navbar {
+    position: var(--navbar-position);
+    inset-block-end: var(--navbar-bottom-offset);
+    inset-inline: 0;
+    z-index: var(--layer-status-bar);
+    display: flex;
+    width: var(--navbar-width);
+    max-width: var(--navbar-max-width);
+    height: var(--navbar-height);
+    margin-inline: auto;
+    border-radius: var(--navbar-radius);
+    transition:
+      transform var(--anim-duration-moderate) var(--anim-motion-smooth),
+      opacity var(--anim-duration-moderate) ease;
+  }
+
+  & .mobile-navbar-actions {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    padding-inline: var(--size-2-2);
+  }
+
+  & .mobile-navbar-action {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+
+    & .clickable-icon {
+      position: relative;
+      width: 100%;
+      max-width: var(--touch-size-l);
+      border-radius: calc(var(--navbar-radius) - var(--size-2-2));
+    }
+  }
+
+  & .mobile-navbar-tabs-number {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-block-start: 3px;
+    font-size: 10px;
+    font-weight: var(--font-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  & .navbar-action-flair {
+    position: absolute;
+    inset-block-start: var(--size-4-2);
+    inset-inline-end: calc(50% - 14px);
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--background-primary);
+    border-radius: 50%;
+    background-color: var(--interactive-accent);
+
+    &:empty:not(.is-visible) {
+      display: none;
+    }
+  }
+
+  /* While typing, the editing toolbar replaces the navigation pill. */
+  &.mod-toolbar-open .mobile-navbar,
+  &.is-hidden-nav .mobile-navbar {
+    opacity: 0;
+    transform: translateY(calc(100% + var(--navbar-bottom-offset)));
+    pointer-events: none;
+  }
+
+  /* Modals rise from the bottom edge as sheets. */
+  & .modal-container {
+    align-items: flex-end;
+    padding: var(--safe-area-inset-top) 0 0;
+  }
+
+  & .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100% - var(--size-4-6));
+    padding: var(--size-4-5) var(--size-4-4) max(var(--size-4-4), var(--safe-area-inset-bottom));
+    border-width: 0;
+    border-radius: var(--modal-radius) var(--modal-radius) 0 0;
+    animation: hd-sheet-in var(--anim-duration-slow) var(--anim-motion-smooth);
+
+    &.mod-lg,
+    &.mod-settings,
+    &.mod-community-modal {
+      width: 100%;
+      height: calc(100% - var(--size-4-3));
+      max-width: 100%;
+      max-height: none;
+    }
+  }
+
+  & .modal-content {
+    margin-inline: calc(var(--size-4-4) * -1);
+    padding-inline: var(--size-4-4);
+  }
+
+  /* Stacked buttons are tall; pinned, they would cover a third of a small screen. */
+  & .modal-content > .modal-button-container:last-child {
+    position: static;
+    margin-inline: 0;
+    padding: 0;
+    background: none;
+  }
+
+  & .modal-button-container {
+    flex-direction: column-reverse;
+
+    & button {
+      width: 100%;
+    }
+  }
+
+  & .modal-header-button,
+  & .modal-close-button {
+    inset-block-start: var(--size-4-2);
+    inset-inline-end: var(--size-4-2);
+  }
+
+  /* The prompt hangs from the top so results stay above the keyboard. */
+  & .modal-container:has(> .prompt) {
+    align-items: flex-start;
+    padding: 0;
+  }
+
+  & .prompt {
+    --prompt-top: 0px;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100% - var(--keyboard-height) - var(--size-4-4));
+    padding-block-start: var(--safe-area-inset-top);
+    border-width: 0;
+    border-radius: 0 0 var(--modal-radius) var(--modal-radius);
+    animation: hd-drop-in var(--anim-duration-moderate) var(--anim-motion-smooth);
+  }
+
+  & .prompt-instructions {
+    display: none;
+  }
+
+  & .suggestion-hotkey,
+  & .empty-state-hotkey {
+    display: none;
+  }
+
+  /* Settings: the list of tabs, or one tab. A tab is open when one nav item is active. */
+  & .modal.mod-sidebar-layout {
+    padding: 0;
+
+    & > .modal-header {
+      display: flex;
+      align-items: center;
+      min-height: var(--touch-size-l);
+      margin: 0;
+      padding: var(--size-4-2) var(--size-4-12);
+      border-block-end: 1px solid var(--divider-color);
+    }
+
+    & .modal-title {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      font-size: var(--font-ui-medium);
+    }
+
+    & > .modal-content {
+      margin: 0;
+      padding: 0;
+    }
+  }
+
+  & .vertical-tab-header {
+    flex: 1 1 auto;
+    padding: var(--size-4-3) var(--size-4-3) max(var(--size-4-6), var(--safe-area-inset-bottom));
+    border: none;
+    background-color: transparent;
+  }
+
+  & .vertical-tab-header-group-items {
+    gap: 0;
+    border: var(--setting-items-border-width) solid var(--setting-items-border-color);
+    border-radius: var(--setting-items-radius);
+    background-color: var(--setting-items-background);
+    overflow: hidden;
+  }
+
+  & .vertical-tab-nav-item {
+    padding-inline: var(--size-4-3);
+    border-radius: 0;
+    color: var(--text-normal);
+    font-size: var(--font-ui-medium);
+
+    & + .vertical-tab-nav-item {
+      box-shadow: inset 0 1px 0 var(--setting-items-divider-color);
+    }
+  }
+
+  & .vertical-tab-nav-item-chevron {
+    display: flex;
+  }
+
+  & .vertical-tab-content-container {
+    display: none;
+  }
+
+  & .vertical-tab-content {
+    padding: var(--size-4-4) var(--size-4-4) max(var(--size-4-8), var(--safe-area-inset-bottom));
+  }
+
+  & .vertical-tabs-container:has(.vertical-tab-nav-item.is-active) {
+    & > .vertical-tab-header {
+      display: none;
+    }
+
+    & > .vertical-tab-content-container {
+      display: block;
+    }
+  }
+
+  & .modal.mod-sidebar-layout:has(.vertical-tab-nav-item.is-active) .modal-setting-back-button {
+    position: absolute;
+    inset-inline-start: var(--size-4-2);
+    display: inline-flex;
+
+    &.mod-raised {
+      background-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+
+  /* A row's control drops below its text when the two cannot share a line. */
+  & .setting-item {
+    flex-wrap: wrap;
+  }
+
+  & .setting-item-control {
+    & input[type='text'],
+    & input[type='number'],
+    & input[type='password'],
+    & input:not([type]),
+    & textarea,
+    & .search-input-container,
+    & select {
+      flex: 1 1 100%;
+      width: 100%;
+    }
+  }
+
+  & .setting-item:has(> .setting-item-control > :is(input[type='text'], input:not([type]), textarea, select, .search-input-container)) > .setting-item-control {
+    flex: 1 1 100%;
+  }
+
+  /* Notices span the top. */
+  & .notice-container {
+    inset-inline: var(--size-4-3);
+    align-items: stretch;
+    max-width: none;
+  }
+
+  & .notice {
+    max-width: none;
+  }
+
+  & .hover-popover {
+    max-height: 60vh;
+  }
+
+  & .suggestion-container {
+    max-width: calc(100vw - var(--size-4-4));
+  }
+}
+
+.mod-rtl.is-phone .modal.mod-sidebar-layout .modal-setting-back-button .svg-icon {
+  transform: scaleX(-1);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Bottom sheet menu (phone)
+ * --------------------------------------------------------------------------------------------- */
+
+.suggestion-bg {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--layer-menu) - 1);
+  background-color: var(--background-modifier-cover);
+  animation: hd-fade-in var(--anim-duration-moderate) ease;
+}
+
+.menu.mod-sheet {
+  position: fixed;
+  /* The menu component writes a pointer position inline; a sheet ignores it. */
+  inset: auto var(--size-4-2) max(var(--size-4-2), var(--safe-area-inset-bottom)) !important;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: min(72vh, calc(100% - var(--safe-area-inset-top) - var(--size-4-8)));
+  border-radius: var(--touch-radius-xl);
+  box-shadow: var(--shadow-l);
+  font-size: var(--font-ui-medium);
+  animation: hd-sheet-in var(--anim-duration-slow) var(--anim-motion-smooth);
+
+  & .menu-grabber {
+    display: block;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 4px;
+    margin: var(--size-4-2) auto 0;
+    border-radius: 2px;
+    background-color: var(--background-modifier-border-hover);
+  }
+
+  & .menu-scroll {
+    padding: var(--size-4-2);
+  }
+
+  & .menu-item {
+    gap: var(--size-4-3);
+    min-height: var(--touch-size-l);
+    padding-inline: var(--size-4-3);
+    border-radius: var(--touch-radius-m);
+  }
+
+  & .menu-separator {
+    margin: var(--size-4-1) var(--size-4-3);
+  }
+
+  & .menu-item-icon {
+    width: var(--icon-m);
+
+    & .svg-icon {
+      width: var(--icon-m);
+      height: var(--icon-m);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Tab switcher (phone)
+ * --------------------------------------------------------------------------------------------- */
+
+.mobile-tab-switcher {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-modal);
+  display: flex;
+  flex-direction: column;
+  padding-block-start: var(--safe-area-inset-top);
+  background-color: var(--tab-switcher-background);
+  animation: hd-fade-in var(--anim-duration-moderate) ease;
+}
+
+.mobile-tab-switcher-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.mobile-tab-switcher-inner-scroll {
+  padding: var(--size-4-4) var(--size-4-4) var(--size-4-18);
+}
+
+.mobile-tab-group-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--size-4-5) var(--size-4-4);
+}
+
+.mobile-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  min-width: 0;
+  cursor: var(--cursor);
+}
+
+.mobile-tab-preview {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--tab-switcher-preview-radius);
+  background-color: var(--background-primary);
+  box-shadow: var(--tab-switcher-preview-shadow);
+  overflow: hidden;
+  transition: box-shadow var(--anim-duration-fast) ease;
+}
+
+.mobile-tab.is-active .mobile-tab-preview {
+  box-shadow: var(--tab-switcher-preview-shadow-active);
+}
+
+.mobile-tab-preview-embed {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.mobile-tab-preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--size-4-4);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}
+
+.mobile-tab-preview .close-button,
+.mobile-tab-pin {
+  position: absolute;
+  inset-block-start: var(--size-2-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-size-xs);
+  height: var(--touch-size-xs);
+  border-radius: 50%;
+  background-color: var(--raised-background);
+  box-shadow: var(--raised-shadow);
+  backdrop-filter: var(--raised-blur);
+  -webkit-backdrop-filter: var(--raised-blur);
+  color: var(--icon-color);
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+}
+
+.mobile-tab-preview .close-button {
+  inset-inline-end: var(--size-2-3);
+
+  /* The visible disc is small; the touch area around it is not. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
+
+.mobile-tab-pin {
+  inset-inline-start: var(--size-2-3);
+  color: var(--text-accent);
+}
+
+.mobile-tab-title {
+  padding-inline: var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-tab.is-active .mobile-tab-title {
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+}
+
+.mobile-tab-switcher-menubar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: flex;
+  align-items: center;
+  padding: var(--size-4-6) var(--size-4-3) max(var(--size-4-3), var(--safe-area-inset-bottom));
+  background: var(--tab-switcher-menubar-background);
+}
+
+.mobile-tab-switcher-menu-spacer {
+  flex: 1 1 0;
+}
+
+.mobile-tab-switcher-menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-size-m);
+  min-height: var(--touch-size-m);
+  padding: 0 var(--size-4-3);
+  border-radius: calc(var(--touch-size-m) / 2);
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-medium);
+  cursor: var(--cursor);
+
+  &:active {
+    background-color: var(--background-modifier-hover);
+  }
+}

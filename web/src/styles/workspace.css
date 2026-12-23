@@ -1,0 +1,1316 @@
+/*
+ * App shell and workspace: containers, splits, tab groups, tab headers, leaves, resize handles,
+ * ribbon, sidebars (docked splits and drawers), sidebar toggles, status bar, empty tab.
+ *
+ * HakDoc always runs the mobile-profile tree (drawers, design/compat/dom-and-css.md section 9); the
+ * desktop tree of section 3 is styled as well because themes and plugins address both.
+ */
+
+.app-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  /* Keeps fixed chrome clear of the notch and the home indicator in a standalone PWA. */
+  padding-inline: var(--safe-area-inset-left) var(--safe-area-inset-right);
+
+  /* During boot and around a theme switch nothing should animate into place. */
+  &.no-transition * {
+    transition: none !important;
+  }
+}
+
+.horizontal-main-container {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.workspace {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--background-secondary);
+}
+
+.titlebar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Splits
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-split {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+
+  &.mod-vertical {
+    flex-direction: row;
+  }
+
+  &.mod-horizontal {
+    flex-direction: column;
+  }
+
+  &.mod-root {
+    background-color: var(--background-primary);
+  }
+}
+
+.workspace-tabs {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Resize handles: the first child of each split item, lying on the edge it shares with the item before. */
+.workspace-leaf-resize-handle {
+  display: none;
+  position: absolute;
+  z-index: var(--layer-cover);
+  margin: 0;
+  border: 0 solid var(--divider-color);
+  background-color: transparent;
+  transition: background-color var(--anim-duration-fast) ease;
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--divider-color-hover);
+    }
+  }
+
+  &:active {
+    background-color: var(--divider-color-hover);
+  }
+}
+
+.workspace-split.mod-vertical > * > .workspace-leaf-resize-handle {
+  display: block;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--divider-width-hover);
+  height: auto;
+  border-inline-start-width: var(--divider-width);
+  cursor: col-resize;
+}
+
+.workspace-split.mod-horizontal > * > .workspace-leaf-resize-handle {
+  display: block;
+  inset-inline: 0;
+  inset-block-start: 0;
+  height: var(--divider-width-hover);
+  border-block-start-width: var(--divider-width);
+  cursor: row-resize;
+}
+
+/* The first item of a split has nothing before it. */
+.workspace-split > :is(:first-child, .workspace-leaf-resize-handle + *) > .workspace-leaf-resize-handle {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Tab row
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-tab-header-container {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-2-1);
+  height: var(--header-height);
+  padding-inline: var(--tab-container-padding-start) var(--tab-container-padding-end);
+  background-color: var(--tab-container-background);
+  box-shadow: inset 0 calc(var(--tab-outline-width) * -1) 0 var(--tab-outline-color);
+}
+
+.workspace-tab-header-container-inner {
+  display: flex;
+  flex: 0 1 auto;
+  align-self: flex-end;
+  min-width: 0;
+  height: calc(var(--header-height) - var(--size-4-2));
+  /* Room for the active tab's corner fillets, which sit outside its box. */
+  margin-inline: calc(var(--tab-curve) * -1);
+  padding-inline: var(--tab-curve);
+  /* More tabs than fit: the strip scrolls sideways under the pointer, without a bar. */
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.workspace-tab-header {
+  position: relative;
+  display: flex;
+  flex: 0 1 var(--tab-width);
+  min-width: var(--size-4-18);
+  max-width: var(--tab-max-width);
+  padding: 0 1px var(--size-4-1);
+  border: var(--tab-outline-width) solid transparent;
+  border-bottom: none;
+  border-radius: var(--tab-radius-active);
+  background-color: var(--tab-background);
+  color: var(--tab-text-color);
+  font-size: var(--tab-font-size);
+  font-weight: var(--tab-font-weight);
+  cursor: var(--cursor);
+
+  /* Hairline between resting tabs. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: calc(var(--tab-outline-width) * -1 - 1px);
+    inset-block: 9px 13px;
+    width: 1px;
+    background-color: var(--tab-divider-color);
+  }
+
+  &:last-child::after,
+  &.is-active::after,
+  &:has(+ .is-active)::after,
+  &.is-before-active::after {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(.is-active) .workspace-tab-header-inner {
+      background-color: var(--tab-inner-background-hover);
+      color: var(--tab-text-color-active);
+    }
+
+    &:hover .workspace-tab-header-inner-close-button {
+      opacity: 1;
+    }
+  }
+
+  &.is-active {
+    z-index: 1;
+    border-color: var(--tab-outline-color);
+    background-color: var(--tab-background-active);
+    color: var(--tab-text-color-active);
+
+    /* Fillets: the active tab flows into the row's baseline with a curve on each side. */
+    &::before,
+    & > .workspace-tab-header-inner::after {
+      content: '';
+      position: absolute;
+      inset-block-end: 0;
+      width: calc(var(--tab-curve) + var(--tab-outline-width));
+      height: var(--tab-curve);
+      pointer-events: none;
+    }
+
+    &::before {
+      inset-inline-start: calc((var(--tab-curve) + var(--tab-outline-width)) * -1);
+      background: radial-gradient(
+        circle at 0 0,
+        transparent calc(var(--tab-curve) - var(--tab-outline-width)),
+        var(--tab-outline-color) calc(var(--tab-curve) - var(--tab-outline-width)),
+        var(--tab-outline-color) var(--tab-curve),
+        var(--tab-background-active) var(--tab-curve)
+      );
+    }
+
+    & > .workspace-tab-header-inner::after {
+      inset-inline-end: calc((var(--tab-curve) + var(--tab-outline-width)) * -1 - 1px);
+      background: radial-gradient(
+        circle at 100% 0,
+        transparent calc(var(--tab-curve) - var(--tab-outline-width)),
+        var(--tab-outline-color) calc(var(--tab-curve) - var(--tab-outline-width)),
+        var(--tab-outline-color) var(--tab-curve),
+        var(--tab-background-active) var(--tab-curve)
+      );
+    }
+
+    & .workspace-tab-header-inner-close-button {
+      opacity: 1;
+    }
+  }
+
+  &.is-highlighted {
+    color: var(--tab-text-color-focused-highlighted);
+  }
+
+  &.has-active-menu .workspace-tab-header-inner {
+    background-color: var(--tab-inner-background-hover);
+  }
+}
+
+.mod-rtl .workspace-tab-header.is-active::before {
+  transform: scaleX(-1);
+}
+
+.mod-rtl .workspace-tab-header.is-active > .workspace-tab-header-inner::after {
+  transform: scaleX(-1);
+}
+
+/* The window's active tab reads strongest. */
+.mod-root .workspace-tabs.mod-active .workspace-tab-header.is-active {
+  color: var(--tab-text-color-focused-active-current);
+}
+
+.mod-root .workspace-tab-header {
+  color: var(--tab-text-color-focused);
+}
+
+.workspace-tab-header-inner {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--size-2-3);
+  min-width: 0;
+  padding-inline: var(--size-4-2) var(--size-4-1);
+  border: var(--tab-inner-border-width) solid var(--tab-inner-border-color);
+  border-radius: var(--tab-radius);
+  background-color: var(--tab-inner-background);
+  transition:
+    background-color var(--anim-duration-fast) ease,
+    color var(--anim-duration-fast) ease;
+}
+
+.workspace-tab-header.is-active > .workspace-tab-header-inner {
+  position: static;
+  border-color: var(--tab-inner-border-color-active);
+  background-color: var(--tab-inner-background-active);
+}
+
+.workspace-tab-header-inner-icon {
+  display: none;
+  align-items: center;
+  color: inherit;
+
+  & .svg-icon {
+    width: var(--icon-s);
+    height: var(--icon-s);
+  }
+}
+
+.workspace-tab-header-inner-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  /* A fade reads better than an ellipsis in a narrow tab. */
+  -webkit-mask-image: linear-gradient(to var(--inset-end), #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to var(--inset-end), #000 calc(100% - 16px), transparent);
+}
+
+.workspace-tab-header-status-container {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-2-1);
+}
+
+.workspace-tab-header-status-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-faint);
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+
+  &.mod-linked {
+    color: var(--text-accent);
+  }
+}
+
+.workspace-tab-header-inner-close-button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--icon-xs) + var(--size-4-2));
+  height: calc(var(--icon-xs) + var(--size-4-2));
+  border-radius: var(--radius-s);
+  color: var(--icon-color);
+  opacity: 0;
+  transition:
+    background-color var(--anim-duration-fast) ease,
+    opacity var(--anim-duration-fast) ease;
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+      color: var(--icon-color-hover);
+    }
+  }
+
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+
+.workspace-tab-header-new-tab,
+.workspace-tab-header-tab-list {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.workspace-tab-header-new-tab {
+  margin-inline-start: var(--size-2-2);
+}
+
+.workspace-tab-header-spacer {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: var(--size-4-2);
+}
+
+/* Sidebar toggles. The copy in a tab row shows where a sidebar meets that row. */
+.sidebar-toggle-button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+
+  & .sidebar-toggle-icon-inner {
+    fill: currentColor;
+    stroke: none;
+    transition: width var(--anim-duration-moderate) var(--anim-motion-smooth);
+  }
+}
+
+.sidebar-toggle-button.mod-left .sidebar-toggle-icon-inner {
+  width: var(--sidebar-left-toggle-inner-width);
+}
+
+.sidebar-toggle-button.mod-right {
+  & .svg-icon {
+    transform: scaleX(-1);
+  }
+
+  & .sidebar-toggle-icon-inner {
+    width: var(--sidebar-right-toggle-inner-width);
+  }
+}
+
+.workspace.is-left-sidedock-open .sidebar-toggle-button.mod-left .sidebar-toggle-icon-inner {
+  width: var(--sidebar-left-toggle-inner-width-open);
+}
+
+.workspace.is-right-sidedock-open .sidebar-toggle-button.mod-right .sidebar-toggle-icon-inner {
+  width: var(--sidebar-right-toggle-inner-width-open);
+}
+
+.mod-rtl .sidebar-toggle-button.mod-left .svg-icon {
+  transform: scaleX(-1);
+}
+
+.mod-rtl .sidebar-toggle-button.mod-right .svg-icon {
+  transform: none;
+}
+
+.workspace-tab-container {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Sidebar tab groups (desktop tree): icon-only tabs. */
+.mod-sidedock .workspace-tab-header-container {
+  background-color: var(--sidebar-tab-container-background);
+  box-shadow: none;
+}
+
+.mod-sidedock .workspace-tab-header-container-inner {
+  align-self: center;
+  gap: var(--size-2-1);
+  height: auto;
+}
+
+.mod-sidedock .workspace-tab-header {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--clickable-icon-radius);
+
+  &::after,
+  &::before {
+    display: none;
+  }
+
+  & .workspace-tab-header-inner {
+    padding: var(--size-4-1) var(--size-2-3);
+  }
+
+  & .workspace-tab-header-inner::after {
+    display: none;
+  }
+
+  & .workspace-tab-header-inner-icon {
+    display: flex;
+  }
+
+  & .workspace-tab-header-inner-title {
+    display: var(--sidebar-tab-text-display);
+  }
+
+  & .workspace-tab-header-inner-close-button,
+  & .workspace-tab-header-status-container {
+    display: none;
+  }
+
+  &.is-active {
+    background-color: var(--background-modifier-hover);
+    color: var(--icon-color-focused);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Stacked tabs: each tab is a vertical spine next to its pane
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-tabs.mod-stacked {
+  & > .workspace-tab-container {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  & .workspace-tab-header {
+    position: sticky;
+    z-index: 1;
+    flex: 0 0 var(--tab-stacked-header-width);
+    width: var(--tab-stacked-header-width);
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: none;
+    border-inline-start: var(--divider-width) solid var(--divider-color);
+    border-radius: 0;
+    background-color: var(--background-primary);
+    box-shadow: var(--tab-stacked-shadow);
+    font-size: var(--tab-stacked-font-size);
+    font-weight: var(--tab-stacked-font-weight);
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+
+  & .workspace-tab-header-inner {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--size-4-2);
+    padding: var(--size-4-3) 0;
+    border-radius: 0;
+
+    &::after {
+      display: none;
+    }
+  }
+
+  & .workspace-tab-header-inner-title {
+    flex: 1 1 0;
+    min-height: 0;
+    text-align: var(--tab-stacked-text-align);
+    text-overflow: ellipsis;
+    transform: var(--tab-stacked-text-transform);
+    writing-mode: var(--tab-stacked-text-writing-mode);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  & .workspace-tab-header-inner-close-button {
+    opacity: 1;
+  }
+
+  & .workspace-leaf {
+    flex: 0 0 var(--tab-stacked-pane-width);
+    width: var(--tab-stacked-pane-width);
+    max-width: 100%;
+
+    &.is-hidden {
+      visibility: hidden;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Leaf
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-leaf {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  contain: layout;
+
+  &.is-highlighted::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--layer-cover);
+    background-color: var(--hd-accent-wash);
+    pointer-events: none;
+    animation: hd-fade-out 1.2s var(--anim-motion-smooth) forwards;
+  }
+}
+
+@keyframes hd-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.workspace-leaf-content {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.view-content {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background-color: var(--background-primary);
+}
+
+/* Drag and drop */
+.workspace-drop-overlay,
+.workspace-fake-target-overlay {
+  position: fixed;
+  z-index: var(--layer-dragged-item);
+  border-radius: var(--radius-m);
+  background-color: var(--hd-accent-wash);
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+  pointer-events: none;
+  transition: all var(--anim-duration-fast) var(--anim-motion-smooth);
+}
+
+.drag-ghost,
+.drag-reorder-ghost {
+  position: fixed;
+  z-index: var(--layer-dragged-item);
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-3);
+  max-width: 300px;
+  padding: var(--size-2-3) var(--size-4-3);
+  border-radius: var(--radius-m);
+  background-color: var(--drag-ghost-background);
+  box-shadow: var(--shadow-s);
+  color: var(--drag-ghost-text-color);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  pointer-events: none;
+
+  &.mod-hidden,
+  & .drag-ghost-hidden {
+    display: none;
+  }
+}
+
+.drag-ghost-self {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-ghost-action {
+  opacity: 0.7;
+}
+
+.drag-reorder-ghost {
+  background-color: var(--drag-item-background);
+  box-shadow: var(--drag-item-shadow);
+  color: var(--text-normal);
+}
+
+body.is-grabbing,
+body.is-grabbing * {
+  cursor: grabbing !important;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Empty tab
+ * --------------------------------------------------------------------------------------------- */
+
+.empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: var(--size-4-8) var(--size-4-4);
+}
+
+.empty-state-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-5);
+  width: 100%;
+  max-width: 360px;
+}
+
+.empty-state-title {
+  color: var(--text-faint);
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-medium);
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty-state-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  width: 100%;
+}
+
+.empty-state-action {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: calc(var(--input-height) + var(--size-4-1));
+  border-radius: var(--radius-m);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+
+  &.mod-pill {
+    border-radius: var(--radius-m);
+    background-color: transparent;
+    box-shadow: none;
+    color: var(--text-muted);
+  }
+
+  & .text-button-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (hover: hover) {
+    &:hover,
+    &.mod-pill:hover {
+      background-color: var(--background-modifier-hover);
+      box-shadow: none;
+      color: var(--text-normal);
+    }
+  }
+}
+
+.empty-state-hotkey {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Ribbon
+ * --------------------------------------------------------------------------------------------- */
+
+.side-dock-ribbon {
+  display: flex;
+  flex: 0 0 var(--ribbon-width);
+  flex-direction: column;
+  align-items: center;
+  width: var(--ribbon-width);
+  padding: var(--ribbon-padding);
+  background-color: var(--ribbon-background);
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  &.is-collapsed {
+    background-color: var(--ribbon-background-collapsed);
+  }
+}
+
+.workspace-ribbon.mod-secondary,
+.workspace-ribbon.mod-right {
+  display: none;
+}
+
+body:not(.show-ribbon) .side-dock-ribbon {
+  display: none;
+}
+
+.side-dock-actions,
+.side-dock-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-2-2);
+}
+
+.side-dock-actions {
+  flex: 1 1 auto;
+}
+
+.side-dock-ribbon-action {
+  width: calc(var(--ribbon-width) - var(--size-4-3));
+  padding-block: var(--size-2-3);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Sidebars, desktop tree: docked splits
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-split.mod-sidedock {
+  flex: 0 0 auto;
+  width: 300px;
+  background-color: var(--background-secondary);
+  transition: width var(--anim-duration-moderate) var(--anim-motion-smooth);
+
+  &.is-sidedock-collapsed {
+    width: 0 !important;
+    overflow: hidden;
+  }
+
+  & > .workspace-leaf-resize-handle {
+    display: block;
+    inset-block: 0;
+    width: var(--divider-width-hover);
+    height: auto;
+    cursor: col-resize;
+  }
+
+  &.mod-left-split > .workspace-leaf-resize-handle {
+    inset-inline-end: 0;
+    border-inline-end-width: var(--divider-width);
+  }
+
+  &.mod-right-split > .workspace-leaf-resize-handle {
+    inset-inline-start: 0;
+    border-inline-start-width: var(--divider-width);
+  }
+
+  & .view-content {
+    background-color: transparent;
+  }
+}
+
+.workspace-sidedock-vault-profile {
+  display: var(--vault-profile-display);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-4-1);
+  order: var(--vault-profile-order);
+  padding: var(--size-4-2);
+  border-block-start: var(--divider-width) solid var(--divider-color);
+}
+
+.workspace-drawer-vault-switcher {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--size-2-3);
+  min-width: 0;
+  padding: var(--size-2-3) var(--size-4-2);
+  border-radius: var(--vault-profile-radius);
+  color: var(--vault-profile-color);
+  font-size: var(--vault-profile-font-size);
+  font-weight: var(--vault-profile-font-weight);
+  cursor: var(--cursor);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+      color: var(--vault-profile-color-hover);
+    }
+  }
+
+  &.has-active-menu {
+    background-color: var(--background-modifier-hover);
+  }
+}
+
+.workspace-drawer-vault-switcher-icon {
+  display: flex;
+  color: var(--text-faint);
+}
+
+.workspace-drawer-vault-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-drawer-vault-actions {
+  display: var(--vault-profile-actions-display);
+  flex: 0 0 auto;
+  gap: var(--size-2-1);
+}
+
+.workspace-sidedock-empty-state {
+  display: none;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  padding: var(--size-4-6);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}
+
+.workspace-sidedock-empty-state:only-child,
+.workspace-drawer-active-tab-content > .workspace-sidedock-empty-state {
+  display: flex;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Sidebars, mobile-profile tree: drawers. Closed unless the workspace carries the open flag.
+ * --------------------------------------------------------------------------------------------- */
+
+.workspace-drawer {
+  position: relative;
+  z-index: var(--layer-sidedock);
+  display: none;
+  flex: 0 0 auto;
+  width: var(--mobile-sidebar-width);
+  min-width: var(--mobile-sidebar-min-width);
+  max-width: min(var(--mobile-sidebar-max-width), 100%);
+  background-color: var(--mobile-sidebar-background);
+
+  &.mod-left {
+    border-inline-end: var(--divider-width) solid var(--divider-color);
+  }
+
+  &.mod-right {
+    border-inline-start: var(--divider-width) solid var(--divider-color);
+  }
+
+  &.is-pinned {
+    width: var(--mobile-sidebar-width-pinned);
+  }
+
+  & > .workspace-leaf-resize-handle {
+    display: block;
+    inset-block: 0;
+    width: var(--divider-width-hover);
+    height: auto;
+    cursor: col-resize;
+  }
+
+  &.mod-left > .workspace-leaf-resize-handle {
+    inset-inline-end: calc(var(--divider-width-hover) * -1 + var(--divider-width));
+  }
+
+  &.mod-right > .workspace-leaf-resize-handle {
+    inset-inline-start: calc(var(--divider-width-hover) * -1 + var(--divider-width));
+  }
+
+  & .view-content {
+    background-color: transparent;
+  }
+}
+
+.workspace.is-left-sidedock-open > .workspace-drawer.mod-left,
+.workspace.is-right-sidedock-open > .workspace-drawer.mod-right {
+  display: flex;
+}
+
+/* A tablet drawer that is not pinned floats over the note as a panel. */
+.is-tablet .workspace-drawer:not(.is-pinned) {
+  position: absolute;
+  inset-block: var(--size-4-2);
+  z-index: var(--layer-popover);
+  border: var(--divider-width) solid var(--background-modifier-border-hover);
+  border-radius: var(--mobile-sidebar-radius);
+  box-shadow: var(--shadow-l);
+  overflow: hidden;
+  animation: hd-drawer-in var(--anim-duration-moderate) var(--anim-motion-smooth);
+
+  &.mod-left {
+    inset-inline-start: var(--size-4-2);
+    --hd-drawer-from: -24px;
+  }
+
+  &.mod-right {
+    inset-inline-end: var(--size-4-2);
+    --hd-drawer-from: 24px;
+  }
+
+  & > .workspace-leaf-resize-handle {
+    display: none;
+  }
+}
+
+@keyframes hd-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--hd-drawer-from, 0px) * var(--direction)));
+  }
+}
+
+.workspace-drawer-inner {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-drawer-ribbon {
+  grid-row: 1 / -1;
+  grid-column: 1;
+  border-inline-end: var(--divider-width) solid var(--divider-color);
+}
+
+.workspace-drawer-header {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: var(--size-2-1);
+  min-width: 0;
+  min-height: calc(var(--header-height) + var(--size-4-2));
+  padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) var(--size-4-3);
+}
+
+.workspace-drawer-header-left {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.workspace-drawer-header-name {
+  display: flex;
+  min-width: 0;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.005em;
+}
+
+.workspace-drawer-header-switcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: calc(var(--size-2-3) * -1);
+  padding: var(--size-2-1) var(--size-2-3);
+  border-radius: var(--radius-s);
+  cursor: var(--cursor);
+
+  /* The native select is the real control; it lies invisibly over the label. */
+  & select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+    }
+  }
+
+  &:has(select:focus-visible) {
+    outline: 2px solid var(--hd-focus-color);
+  }
+}
+
+.workspace-drawer-header-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-drawer-header-name-chevron {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+}
+
+.workspace-drawer-header-info {
+  display: flex;
+  gap: var(--size-4-2);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-drawer-header-info-item {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-drawer-header-icon {
+  flex: 0 0 auto;
+
+  &.mod-raised {
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+.workspace-drawer-tab-container {
+  display: flex;
+  grid-column: 2;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-drawer-active-tab-container {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Pane picker: the current pane as a row; opening it lists the others in place. */
+.workspace-drawer-tab-options {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  margin: 0 var(--size-4-2) var(--size-4-1);
+
+  & .workspace-tab-header {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: none;
+    border-radius: var(--nav-item-radius);
+    background-color: transparent;
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+
+  & .workspace-tab-header-inner {
+    gap: var(--size-4-2);
+    min-height: calc(var(--input-height) + var(--size-2-1));
+    padding-inline: var(--size-4-2);
+    border-radius: var(--nav-item-radius);
+
+    &::after {
+      display: none;
+    }
+  }
+
+  & .workspace-tab-header-inner-icon {
+    display: flex;
+    color: var(--icon-color);
+  }
+
+  & .workspace-tab-header-inner-title {
+    -webkit-mask-image: none;
+    mask-image: none;
+    text-overflow: ellipsis;
+  }
+}
+
+.workspace-drawer-tab-select {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+
+  & .workspace-tab-header-inner {
+    background-color: var(--background-modifier-hover);
+  }
+}
+
+.workspace-tab-header-inner-chevron {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  transition: transform var(--anim-duration-fast) var(--anim-motion-smooth);
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+}
+
+.workspace-drawer-tab-options:not(.is-collapsed) .workspace-tab-header-inner-chevron {
+  transform: rotate(180deg);
+}
+
+.workspace-drawer-tab-options-list {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + var(--size-4-1));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 60vh;
+  padding: var(--menu-padding);
+  border: var(--menu-border-width) solid var(--menu-border-color);
+  border-radius: var(--menu-radius);
+  background-color: var(--menu-background);
+  box-shadow: var(--menu-shadow);
+  overflow-y: auto;
+  animation: hd-drop-in var(--anim-duration-fast) var(--anim-motion-smooth);
+
+  & .workspace-tab-header {
+    @media (hover: hover) {
+      &:hover .workspace-tab-header-inner {
+        background-color: var(--background-modifier-hover);
+        color: var(--text-normal);
+      }
+    }
+
+    &.is-active {
+      color: var(--text-normal);
+      font-weight: var(--font-medium);
+
+      & .workspace-tab-header-inner-icon {
+        color: var(--icon-color-active);
+      }
+    }
+  }
+}
+
+.workspace-drawer-tab-options.is-collapsed .workspace-drawer-tab-options-list {
+  display: none;
+}
+
+.workspace-drawer-active-tab-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Panes in a sidebar carry no view header. */
+.workspace-drawer .view-header,
+.mod-sidedock .view-header {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Status bar: a quiet strip in the bottom corner
+ * --------------------------------------------------------------------------------------------- */
+
+.status-bar {
+  position: var(--status-bar-position);
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  z-index: var(--layer-status-bar);
+  display: flex;
+  align-items: center;
+  max-width: min(100%, 720px);
+  min-height: 24px;
+  padding-inline: var(--size-4-2) var(--size-4-1);
+  border: 0 solid var(--status-bar-border-color);
+  border-width: var(--status-bar-border-width);
+  border-radius: var(--status-bar-radius);
+  background-color: var(--status-bar-background);
+  color: var(--status-bar-text-color);
+  font-size: var(--status-bar-font-size);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mod-rtl .status-bar {
+  border-width: 1px 1px 0 0;
+  border-radius: 0 var(--radius-l) 0 0;
+}
+
+.status-bar-item {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--size-2-2);
+  min-width: 0;
+  padding: var(--size-2-2) var(--size-2-3);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:empty {
+    display: none;
+  }
+
+  &.mod-clickable {
+    cursor: var(--cursor);
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--background-modifier-hover);
+        color: var(--text-normal);
+      }
+    }
+  }
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+
+  &.mod-loading .progress-bar-indicator {
+    width: 64px;
+  }
+}
+
+.status-bar-item-icon {
+  display: inline-flex;
+}
+
+.status-bar-item-segment {
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  & + .status-bar-item-segment {
+    margin-inline-start: var(--size-2-3);
+  }
+}

@@ -1,0 +1,23 @@
+/*
+ * Reduced motion. Animations and transitions collapse to an instant; they are shortened, never
+ * removed: `.node-insert-event` signals an element's insertion through `animationstart`
+ * (base/globals/node-inserted.css), and removing animations would silence it.
+ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A spinner that cannot spin still has to show that work is going on. */
+  .notice.is-loading .notice-message::before,
+  button.mod-loading::after {
+    animation-duration: 2.4s !important;
+  }
+}

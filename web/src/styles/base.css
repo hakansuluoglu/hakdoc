@@ -1,0 +1,458 @@
+/*
+ * Document, reset and the primitives every area shares: icons, icon buttons, focus, selection,
+ * scrollbars, utility classes.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  /* The app sets an inline size from the user's base font size; this is the size before it runs. */
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-weight);
+  line-height: var(--line-height-tight);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  /* Chrome is not selectable; text surfaces opt back in below. */
+  user-select: none;
+  -webkit-user-select: none;
+  accent-color: var(--interactive-accent);
+  caret-color: var(--caret-color);
+}
+
+.markdown-rendered,
+.markdown-preview-view,
+.cm-content,
+.modal-content,
+.setting-item-description,
+.notice,
+input,
+textarea,
+[contenteditable='true'],
+[contenteditable=''] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background-color: var(--text-selection);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin-block: 0;
+}
+
+a {
+  color: var(--link-color);
+  cursor: var(--cursor-link);
+  text-decoration-line: var(--link-decoration);
+  text-decoration-thickness: var(--link-decoration-thickness);
+  text-underline-offset: 0.18em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  outline: none;
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--link-color-hover);
+      text-decoration-color: currentColor;
+    }
+  }
+}
+
+img,
+video,
+svg {
+  max-width: 100%;
+}
+
+hr {
+  height: 0;
+  margin: var(--size-4-4) 0;
+  border: none;
+  border-top: var(--hr-thickness) solid var(--hr-color);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.1em 0.45em;
+  border-radius: var(--hotkey-radius);
+  background-color: var(--hotkey-background);
+  box-shadow: inset 0 -1px 0 var(--background-modifier-border-hover);
+  color: var(--text-muted);
+  font-family: var(--hotkey-font);
+  font-size: var(--hotkey-font-size);
+  font-weight: var(--font-medium);
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Focus
+ * --------------------------------------------------------------------------------------------- */
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--hd-focus-color);
+  outline-offset: 2px;
+}
+
+/* Text fields show focus on their own border instead; rows and containers manage it themselves. */
+[tabindex='-1']:focus-visible,
+[contenteditable]:focus-visible,
+.cm-content:focus-visible {
+  outline: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Icons and icon buttons
+ * --------------------------------------------------------------------------------------------- */
+
+.svg-icon {
+  flex-shrink: 0;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  stroke-width: var(--icon-stroke);
+  vertical-align: middle;
+}
+
+/* The fold arrow is drawn pointing down (open); it turns towards the text start when folded. */
+.svg-icon.right-triangle {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6px;
+}
+
+.collapse-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--collapse-icon-color);
+  cursor: var(--cursor);
+
+  & .svg-icon {
+    transition: transform var(--anim-duration-fast) var(--anim-motion-smooth);
+  }
+
+  &.is-collapsed {
+    color: var(--collapse-icon-color-collapsed);
+
+    & .svg-icon {
+      transform: rotate(calc(var(--direction) * -90deg));
+    }
+  }
+}
+
+.clickable-icon {
+  --icon-color-focus: var(--icon-color-focused);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: calc(var(--touch-size-m) * var(--hd-touch));
+  min-height: calc(var(--touch-size-m) * var(--hd-touch));
+  margin: 0;
+  padding: var(--size-4-1) var(--size-2-3);
+  border: none;
+  border-radius: var(--clickable-icon-radius);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--icon-color);
+  opacity: var(--icon-opacity);
+  cursor: var(--cursor);
+  font: inherit;
+  line-height: 1;
+  transition:
+    background-color var(--anim-duration-fast) ease,
+    color var(--anim-duration-fast) ease,
+    opacity var(--anim-duration-fast) ease;
+  -webkit-app-region: no-drag;
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+      color: var(--icon-color-hover);
+      opacity: var(--icon-opacity-hover);
+    }
+  }
+
+  &:active {
+    background-color: var(--background-modifier-hover);
+    color: var(--icon-color-focused);
+    opacity: var(--icon-opacity-hover);
+  }
+
+  &.is-active,
+  &.has-active-menu {
+    background-color: var(--background-modifier-hover);
+    color: var(--icon-color-active);
+    opacity: var(--icon-opacity-active);
+  }
+
+  &.mod-warning {
+    color: var(--text-error);
+  }
+
+  &[aria-disabled='true'],
+  &:disabled,
+  &.is-disabled {
+    background-color: transparent;
+    color: var(--text-faint);
+    opacity: 0.45;
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+/* The tooltip handler skips an element whose computed `--no-tooltip` is `true`. A row that already
+   shows its whole label needs no echo of it. */
+.menu-item,
+.suggestion-item,
+.vertical-tab-nav-item {
+  --no-tooltip: true;
+}
+
+/* Raised chrome: a group of controls floating over content. */
+.mod-raised {
+  --raised: 1;
+  background-color: var(--raised-background);
+  box-shadow: var(--raised-shadow);
+  backdrop-filter: var(--raised-blur);
+  -webkit-backdrop-filter: var(--raised-blur);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Small shared pieces
+ * --------------------------------------------------------------------------------------------- */
+
+.flair,
+.tree-item-flair,
+.suggestion-flair,
+.nav-file-tag {
+  flex-shrink: 0;
+  color: var(--flair-color);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.flair {
+  display: inline-block;
+  padding: 3px var(--size-2-3);
+  border-radius: var(--radius-s);
+  background-color: var(--flair-background);
+  font-weight: var(--font-medium);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  vertical-align: baseline;
+
+  &.mod-pop {
+    background-color: var(--hd-accent-wash);
+    color: var(--text-accent);
+  }
+}
+
+.pane-empty {
+  padding: var(--size-4-6) var(--size-4-4);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.u-muted {
+  color: var(--text-muted);
+}
+
+.u-faded-text {
+  color: var(--text-faint);
+}
+
+.u-small {
+  font-size: var(--font-ui-small);
+}
+
+.u-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.u-center-text {
+  text-align: center;
+}
+
+.u-pop {
+  color: var(--text-accent);
+}
+
+.u-break-word {
+  overflow-wrap: anywhere;
+}
+
+.u-clickable {
+  cursor: var(--cursor-link);
+}
+
+.is-loading,
+.mod-loading {
+  cursor: progress;
+}
+
+@keyframes hd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hd-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hd-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+@keyframes hd-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes hd-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* A linear progress bar: boot, long operations. */
+.progress-bar {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-cover);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-4-4);
+  background-color: var(--background-primary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.progress-bar-indicator,
+.setting-progress-bar {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background-color: var(--background-modifier-border);
+}
+
+.progress-bar-indicator {
+  width: min(240px, 60vw);
+}
+
+.progress-bar-line,
+.setting-progress-bar-inner {
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--interactive-accent);
+  transition: width var(--anim-duration-moderate) var(--anim-motion-smooth);
+}
+
+.progress-bar-subline {
+  position: absolute;
+  inset-block: 0;
+  width: 40%;
+  border-radius: inherit;
+  background-color: var(--interactive-accent);
+  animation: hd-progress-slide 1.6s var(--anim-motion-delay) infinite;
+
+  &.mod-decrease {
+    animation-delay: 0.8s;
+  }
+}
+
+@keyframes hd-progress-slide {
+  from {
+    inset-inline-start: -40%;
+  }
+
+  to {
+    inset-inline-start: 100%;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Scrollbars: the platform's own on macOS and touch; drawn where the platform's are heavy.
+ * --------------------------------------------------------------------------------------------- */
+
+body.styled-scrollbars {
+  & ::-webkit-scrollbar {
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-height);
+    background-color: var(--scrollbar-bg);
+  }
+
+  & ::-webkit-scrollbar-thumb {
+    min-height: 40px;
+    border: var(--scrollbar-border-width) solid transparent;
+    border-radius: var(--scrollbar-radius);
+    background-color: var(--scrollbar-thumb-bg);
+    background-clip: padding-box;
+  }
+
+  & ::-webkit-scrollbar-thumb:hover,
+  & ::-webkit-scrollbar-thumb:active {
+    background-color: var(--scrollbar-active-thumb-bg);
+  }
+
+  & ::-webkit-scrollbar-corner {
+    background-color: transparent;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  body.styled-scrollbars * {
+    scrollbar-color: var(--scrollbar-thumb-bg) var(--scrollbar-bg);
+    scrollbar-width: thin;
+  }
+}

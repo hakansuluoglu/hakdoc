@@ -1,0 +1,70 @@
+/* Harness only: the index page that lists the surfaces. Nothing here may match an app class. */
+.gallery-index {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: 24px;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #1f2328;
+  background: #fff;
+}
+
+.gallery-index-title {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.gallery-index-note {
+  margin: 0 0 16px;
+  color: #59636e;
+}
+
+.gallery-index-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-index-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.gallery-index-name {
+  flex: 1;
+  font-family: ui-monospace, monospace;
+}
+
+.gallery-index-link {
+  color: #0969da;
+}
+
+/* Spreads the tooltip anchors of the tooltip-notice surface. */
+.gallery-tooltip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: 48px 24px;
+  padding: 56px 24px;
+}
+
+/* Groups the bare controls of the forms surface into labelled rows. */
+.gallery-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.gallery-form-label {
+  flex: 0 0 100%;
+  font-size: 11px;
+  opacity: 0.6;
+}

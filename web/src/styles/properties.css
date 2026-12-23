@@ -1,0 +1,356 @@
+/*
+ * Properties: the frontmatter editor above a note and in the file-properties pane.
+ * A quiet two-column list; fields show their edges only when used.
+ */
+
+.metadata-container {
+  display: var(--metadata-display-reading);
+  max-width: var(--metadata-max-width);
+  margin-block-end: var(--size-4-6);
+  padding: var(--metadata-padding);
+  border: var(--metadata-border-width) solid var(--metadata-border-color);
+  border-radius: var(--metadata-border-radius);
+  background-color: var(--metadata-background);
+  font-family: var(--metadata-input-font);
+  font-size: var(--metadata-input-font-size);
+  line-height: var(--line-height-tight);
+  outline: none;
+  /* Lets the rows stack label over value when the container itself is narrow (sidebar, phone). */
+  container-type: inline-size;
+
+  &.is-collapsed .metadata-content {
+    display: none;
+  }
+
+  &.mod-error .metadata-error-container {
+    display: block;
+  }
+}
+
+.markdown-source-view .metadata-container {
+  display: var(--metadata-display-editing);
+}
+
+/* Shown only where the setting asks for properties in the document. */
+.markdown-preview-view:not(.show-properties) .mod-header .metadata-container,
+.markdown-source-view:not(.show-properties) .metadata-container,
+.markdown-embed .metadata-container {
+  display: none;
+}
+
+.metadata-error-container {
+  display: none;
+  margin-block-end: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  background-color: rgba(var(--background-modifier-error-rgb), 0.12);
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+.metadata-properties-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  margin-block-end: var(--size-4-1);
+  border-radius: var(--radius-s);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: var(--cursor);
+
+  & .collapse-indicator {
+    position: absolute;
+    inset-inline-start: calc(var(--file-folding-offset) * -1);
+    width: var(--file-folding-offset);
+    height: 100%;
+    opacity: 0;
+    transition: opacity var(--anim-duration-fast) ease;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--text-muted);
+    }
+
+    &:hover .collapse-indicator {
+      opacity: 1;
+    }
+  }
+
+  @media (hover: none) {
+    & .collapse-indicator {
+      opacity: 0.45;
+    }
+  }
+}
+
+.metadata-container.is-collapsed .metadata-properties-heading .collapse-indicator {
+  opacity: 1;
+}
+
+.metadata-properties {
+  display: flex;
+  flex-direction: column;
+  gap: var(--metadata-gap);
+}
+
+.metadata-property {
+  --hd-metadata-row: max(var(--metadata-input-height), calc(1em * var(--line-height-tight)));
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--metadata-property-padding);
+  border-block-end: var(--metadata-divider-width) solid var(--metadata-divider-color);
+  border-radius: var(--metadata-property-radius);
+  background-color: var(--metadata-property-background);
+  box-shadow: var(--metadata-property-box-shadow);
+  outline: none;
+
+  @media (hover: hover) {
+    &:hover {
+      border-radius: var(--metadata-property-radius-hover);
+      background-color: var(--metadata-property-background-hover);
+      box-shadow: var(--metadata-property-box-shadow-hover);
+    }
+  }
+
+  &:focus-within,
+  &.has-focus {
+    border-radius: var(--metadata-property-radius-focus);
+    background-color: var(--metadata-property-background-active);
+  }
+
+  &:focus-visible,
+  &.has-focus {
+    box-shadow: var(--metadata-property-box-shadow-focus);
+  }
+}
+
+.metadata-property-key {
+  display: flex;
+  flex: 0 0 var(--metadata-label-width);
+  align-items: center;
+  width: var(--metadata-label-width);
+  min-width: 0;
+  min-height: var(--hd-metadata-row);
+  border-radius: var(--metadata-property-radius);
+  background-color: var(--metadata-label-background);
+  color: var(--metadata-label-text-color);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--metadata-label-background-hover);
+      color: var(--metadata-label-text-color-hover);
+    }
+  }
+
+  &:focus-within {
+    background-color: var(--metadata-label-background-active);
+  }
+}
+
+.metadata-property-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--icon-s) + var(--size-4-3));
+  color: inherit;
+  cursor: var(--cursor);
+
+  & .svg-icon {
+    width: var(--icon-s);
+    height: var(--icon-s);
+  }
+}
+
+.metadata-container input.metadata-property-key-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: var(--hd-metadata-row);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-family: var(--metadata-label-font);
+  font-size: var(--metadata-label-font-size);
+  font-weight: var(--metadata-label-font-weight);
+  text-overflow: ellipsis;
+}
+
+.metadata-property-value {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--hd-metadata-row);
+  border-radius: var(--metadata-property-radius);
+  background-color: var(--metadata-input-background);
+  color: var(--metadata-input-text-color);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--metadata-input-background-hover);
+    }
+  }
+
+  &:focus-within {
+    background-color: var(--metadata-input-background-active);
+  }
+
+  & .multi-select-container {
+    flex: 1 1 auto;
+    min-height: var(--hd-metadata-row);
+    padding: var(--size-2-1) var(--size-4-1);
+  }
+
+  & .clickable-icon {
+    margin-inline-end: var(--size-2-1);
+  }
+}
+
+.metadata-container input.metadata-input,
+.metadata-input-longtext {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding: var(--metadata-input-padding);
+  border: none;
+  border-radius: var(--metadata-property-radius);
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-family: var(--metadata-input-font);
+  font-size: var(--metadata-input-font-size);
+}
+
+.metadata-container input.metadata-input {
+  height: var(--hd-metadata-row);
+}
+
+.metadata-input-longtext {
+  display: -webkit-box;
+  max-height: calc(1em * var(--line-height-normal) * var(--metadata-input-longtext-lines) + var(--size-4-2));
+  line-height: var(--line-height-normal);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  outline: none;
+  cursor: text;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--metadata-input-longtext-lines);
+  line-clamp: var(--metadata-input-longtext-lines);
+
+  &:focus {
+    display: block;
+    max-height: none;
+    -webkit-line-clamp: none;
+    line-clamp: none;
+  }
+
+  &:empty::before {
+    content: attr(placeholder);
+    color: var(--input-placeholder-color);
+  }
+}
+
+.metadata-property-value[data-property-type='checkbox'] {
+  padding-inline: var(--size-4-2);
+}
+
+.metadata-property-value[data-property-type='number'] input {
+  font-variant-numeric: tabular-nums;
+}
+
+.metadata-link {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--size-2-2);
+  min-width: 0;
+  padding: var(--metadata-input-padding);
+}
+
+.metadata-link-inner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata-link-flair {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  cursor: var(--cursor);
+
+  & .svg-icon {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+}
+
+.metadata-property-warning-icon {
+  flex: 0 0 auto;
+  color: var(--text-warning);
+}
+
+.metadata-add-button {
+  margin-block-start: var(--size-4-1);
+  margin-inline-start: calc(var(--size-2-3) * -1);
+  padding-inline: var(--size-2-3) var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+
+  & .text-button-icon {
+    color: inherit;
+  }
+
+  & .svg-icon {
+    width: var(--icon-s);
+    height: var(--icon-s);
+  }
+}
+
+/* In a sidebar the pane is narrow: labels sit above their values. */
+.workspace-leaf-content[data-type='file-properties'] {
+  & > .view-content {
+    padding: var(--size-4-1) var(--size-4-3) var(--size-4-6);
+  }
+
+  & .metadata-container {
+    display: block;
+    margin: 0;
+  }
+
+  & .metadata-properties-heading {
+    display: none;
+  }
+
+  & .metadata-property-key input.metadata-property-key-input {
+    font-size: var(--metadata-sidebar-label-font-size);
+  }
+
+  & input.metadata-input,
+  & .metadata-input-longtext {
+    font-size: var(--metadata-sidebar-input-font-size);
+  }
+}
+
+@container (max-width: 320px) {
+  .metadata-property {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .metadata-property-key {
+    flex-basis: auto;
+    width: 100%;
+  }
+}

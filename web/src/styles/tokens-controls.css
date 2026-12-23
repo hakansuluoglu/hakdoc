@@ -1,0 +1,365 @@
+/*
+ * Control, form and overlay tokens, and the tokens of feature views (properties, bases, canvas,
+ * graph, sync). Dense pointer values here; touch values in tokens-touch.css.
+ */
+
+body {
+  /* Buttons and inputs */
+  --button-radius: var(--input-radius);
+  --button-corner-shape: round;
+  --button-transition: background-color var(--anim-duration-fast) ease, box-shadow var(--anim-duration-fast) ease, color var(--anim-duration-fast) ease;
+
+  --input-radius: calc(var(--radius-m) + 3px * var(--hd-touch));
+  --input-corner-shape: round;
+  --input-padding: 0 calc(8px + 4px * var(--hd-touch));
+  --input-border-width: 1px;
+  --input-border-width-focus: 2px;
+  --input-icon-inset: var(--size-4-2);
+  --input-font-weight: var(--font-normal);
+  --input-transition: box-shadow var(--anim-duration-fast) ease, border-color var(--anim-duration-fast) ease, background-color var(--anim-duration-fast) ease;
+  --input-placeholder-color: var(--text-faint);
+  --input-date-separator: var(--text-faint);
+
+  --textarea-radius: var(--input-radius);
+  --textarea-padding: var(--size-2-3) var(--size-4-2);
+
+  /* The chevron is a literal because a data URL cannot read a variable; mid grey reads on both schemes. */
+  --hd-dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8f9a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.25 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  --dropdown-background: var(--interactive-normal);
+  --dropdown-background-hover: var(--interactive-hover);
+  --dropdown-background-blend-mode: normal;
+  --dropdown-background-position: right var(--dropdown-icon-inset) center;
+  --dropdown-background-size: var(--dropdown-icon-width) var(--dropdown-icon-width);
+  --dropdown-icon-background: transparent;
+  --dropdown-icon-width: 14px;
+  --dropdown-icon-inset: var(--size-2-3);
+  --dropdown-padding-start: var(--size-4-2);
+  --dropdown-padding-end: calc(var(--dropdown-icon-width) + var(--dropdown-icon-inset) * 2);
+  --dropdown-padding: 0 var(--dropdown-padding-end) 0 var(--dropdown-padding-start);
+  --dropdown-text-align: start;
+  --dropdown-transition: var(--button-transition);
+
+  /* Toggle */
+  --toggle-border-width: 2px;
+  --toggle-width: calc(34px + 14px * var(--hd-touch));
+  --toggle-radius: 20px;
+  --toggle-thumb-color: #ffffff;
+  --toggle-thumb-radius: 16px;
+  --toggle-thumb-height: calc(16px + 8px * var(--hd-touch));
+  --toggle-thumb-width: calc(16px + 8px * var(--hd-touch));
+  --toggle-thumb-opacity-active: 1;
+  --toggle-s-border-width: 2px;
+  --toggle-s-width: 28px;
+  --toggle-s-thumb-height: 12px;
+  --toggle-s-thumb-width: 12px;
+
+  /* Slider */
+  --slider-thumb-border-width: 1px;
+  --slider-thumb-border-color: var(--background-modifier-border-hover);
+  --slider-thumb-background: #ffffff;
+  --slider-thumb-background-hover: #ffffff;
+  --slider-thumb-height: calc(16px + 8px * var(--hd-touch));
+  --slider-thumb-width: calc(16px + 8px * var(--hd-touch));
+  --slider-thumb-height-active: var(--slider-thumb-height);
+  --slider-thumb-width-active: var(--slider-thumb-width);
+  --slider-thumb-y: calc((var(--slider-track-height) - var(--slider-thumb-height)) / 2);
+  --slider-thumb-y-active: var(--slider-thumb-y);
+  --slider-thumb-radius: 50%;
+  --slider-thumb-opacity-active: 1;
+  --slider-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --slider-thumb-shadow-hover: 0 1px 3px rgba(0, 0, 0, 0.36);
+  --slider-thumb-shadow-active: 0 0 0 4px hsla(var(--interactive-accent-hsl), 0.22), 0 1px 3px rgba(0, 0, 0, 0.36);
+  --slider-thumb-shadow-focus: 0 0 0 3px hsla(var(--interactive-accent-hsl), 0.45), 0 1px 3px rgba(0, 0, 0, 0.36);
+  --slider-s-thumb-size: 12px;
+  --slider-s-thumb-position: -4px;
+  --slider-track-height: 4px;
+  --slider-track-background: var(--color-base-35);
+  --slider-fill-background: var(--interactive-accent);
+  --slider-value-font-size: var(--font-ui-smaller);
+  --slider-value-font-weight: var(--font-normal);
+
+  --swatch-radius: 7px;
+  --swatch-height: calc(24px + 6px * var(--hd-touch));
+  --swatch-width: calc(24px + 6px * var(--hd-touch));
+  --swatch-shadow: inset 0 0 0 1px rgba(var(--mono-rgb-100), 0.16);
+
+  /* Pills (multi-select values) */
+  --pill-color: var(--text-muted);
+  --pill-color-hover: var(--text-normal);
+  --pill-color-remove: var(--text-faint);
+  --pill-color-remove-hover: var(--text-accent);
+  --pill-decoration: none;
+  --pill-decoration-hover: none;
+  --pill-background: transparent;
+  --pill-background-hover: var(--background-modifier-hover);
+  --pill-border-color: var(--background-modifier-border-hover);
+  --pill-border-color-hover: var(--color-base-40);
+  --pill-border-width: 1px;
+  --pill-padding-x: 0.6em;
+  --pill-padding-y: 0.1em;
+  --pill-radius: 0.5em;
+  --pill-weight: inherit;
+  --pill-focus-width: 2px;
+  --pill-focus-left-adjust: 0px;
+
+  /* Properties editor */
+  --metadata-background: transparent;
+  --metadata-display-reading: block;
+  --metadata-display-editing: block;
+  --metadata-max-width: none;
+  --metadata-padding: var(--size-4-2) 0;
+  --metadata-border-color: var(--background-modifier-border);
+  --metadata-border-radius: 0px;
+  --metadata-border-width: 0px;
+  --metadata-divider-color: var(--background-modifier-border);
+  --metadata-divider-color-hover: transparent;
+  --metadata-divider-color-focus: transparent;
+  --metadata-divider-width: 0px;
+  --metadata-gap: 2px;
+  --metadata-property-padding: 0px;
+  --metadata-property-radius: var(--radius-m);
+  --metadata-property-radius-hover: var(--radius-m);
+  --metadata-property-radius-focus: var(--radius-m);
+  --metadata-property-corner-shape: round;
+  --metadata-property-corner-shape-hover: round;
+  --metadata-property-corner-shape-focus: round;
+  --metadata-property-background: transparent;
+  --metadata-property-background-hover: transparent;
+  --metadata-property-background-active: var(--background-modifier-hover);
+  --metadata-property-box-shadow: none;
+  --metadata-property-box-shadow-hover: 0 0 0 1px var(--background-modifier-border);
+  --metadata-property-box-shadow-focus: 0 0 0 2px hsla(var(--interactive-accent-hsl), 0.6);
+  --metadata-label-background: transparent;
+  --metadata-label-background-hover: transparent;
+  --metadata-label-background-active: var(--background-modifier-hover);
+  --metadata-label-font: var(--font-interface);
+  --metadata-label-font-size: var(--font-ui-small);
+  --metadata-label-font-weight: inherit;
+  --metadata-label-text-color: var(--text-faint);
+  --metadata-label-text-color-hover: var(--text-muted);
+  --metadata-label-width: 9.5em;
+  --metadata-input-height: calc(28px + 12px * var(--hd-touch));
+  --metadata-input-text-color: var(--text-normal);
+  --metadata-input-font: var(--font-interface);
+  --metadata-input-font-size: var(--font-ui-small);
+  --metadata-input-padding: var(--size-4-1) var(--size-4-2);
+  --metadata-input-background: transparent;
+  --metadata-input-background-hover: transparent;
+  --metadata-input-background-active: var(--background-modifier-hover);
+  --metadata-input-longtext-lines: 3;
+  --metadata-sidebar-label-font-size: var(--font-ui-small);
+  --metadata-sidebar-input-font-size: var(--font-ui-small);
+
+  /* Settings */
+  --settings-background: var(--modal-background);
+  --setting-group-heading-color: var(--text-normal);
+  --setting-group-heading-size: var(--font-ui-medium);
+  --setting-group-heading-weight: var(--font-semibold);
+  --setting-group-max-width: 720px;
+  --setting-items-background: rgba(var(--mono-rgb-100), 0.035);
+  --setting-items-border-color: var(--background-modifier-border);
+  --setting-items-border-width: 1px;
+  --setting-items-divider-color: var(--background-modifier-border);
+  --setting-items-divider-width: 1px;
+  --setting-items-padding-x: var(--size-4-4);
+  --setting-items-padding-y: var(--size-4-3);
+  --setting-items-radius: calc(var(--radius-l) + 8px * var(--hd-touch));
+  --setting-item-name-color: var(--text-normal);
+  --setting-item-name-size: var(--font-ui-medium);
+  --setting-item-name-weight: var(--font-normal);
+
+  /* Overlays */
+  --dialog-width: 520px;
+  --dialog-max-width: 86vw;
+  --dialog-max-height: 86vh;
+
+  --modal-background: var(--hd-surface-raised);
+  --modal-sidebar-background: var(--background-secondary);
+  --modal-border-color: var(--background-modifier-border-hover);
+  --modal-border-width: 1px;
+  --modal-radius: var(--radius-xl);
+  --modal-width: 90vw;
+  --modal-height: 86vh;
+  --modal-max-width: 1040px;
+  --modal-max-height: 920px;
+  --modal-max-width-narrow: 760px;
+  --modal-header-height: 52px;
+  --modal-community-sidebar-width: 290px;
+  --modal-shadow: var(--shadow-l);
+
+  --prompt-background: var(--hd-surface-raised);
+  --prompt-backdrop-filter: none;
+  --prompt-border-color: var(--background-modifier-border-hover);
+  --prompt-border-width: 1px;
+  --prompt-input-height: calc(44px + 8px * var(--hd-touch));
+  --prompt-width: 640px;
+  --prompt-max-width: 82vw;
+  --prompt-max-height: 68vh;
+
+  --suggestion-background: var(--hd-surface-raised);
+  --suggestion-backdrop-filter: none;
+
+  --menu-background: var(--hd-surface-raised);
+  --menu-backdrop-filter: none;
+  --menu-border-color: var(--background-modifier-border-hover);
+  --menu-border-width: 1px;
+  --menu-corner-shape: round;
+  --menu-divider-color: var(--background-modifier-border);
+  --menu-divider-width: 1px;
+  --menu-padding: var(--size-4-1);
+  --menu-radius: var(--radius-l);
+  --menu-scroll-mask: none;
+  --menu-shadow: var(--shadow-s), 0 10px 30px var(--background-modifier-box-shadow);
+
+  --notice-background: var(--hd-surface-raised);
+  --notice-border: 1px solid var(--background-modifier-border-hover);
+  --notice-color: var(--text-normal);
+  --notice-corner-shape: round;
+  --notice-font-size: var(--font-ui-small);
+  --notice-font-weight: var(--font-normal);
+  --notice-line-height: var(--line-height-tight);
+  --notice-max-width: 340px;
+  --notice-padding: var(--size-4-3) var(--size-4-4);
+  --notice-radius: var(--radius-l);
+  --notice-shadow: var(--shadow-l);
+
+  --tooltip-background: var(--background-modifier-message);
+  --tooltip-color: #f1f2f6;
+  --tooltip-corner-shape: round;
+  --tooltip-font-size: var(--font-ui-smaller);
+  --tooltip-font-weight: var(--font-medium);
+  --tooltip-line-height: var(--line-height-tight);
+  --tooltip-max-width: 300px;
+  --tooltip-padding: var(--size-4-1) var(--size-4-2);
+  --tooltip-radius: var(--radius-m);
+  --tooltip-shadow: var(--shadow-edges), var(--shadow-xs);
+
+  --popover-width: 440px;
+  --popover-height: 380px;
+  --popover-max-height: 92vh;
+  --popover-pdf-width: 620px;
+  --popover-pdf-height: 760px;
+  --popover-font-size: var(--font-text-size);
+
+  --hotkey-background: var(--background-modifier-hover);
+  --hotkey-corner-shape: round;
+  --hotkey-font: var(--font-interface);
+  --hotkey-font-size: var(--font-ui-smaller);
+  --hotkey-radius: 5px;
+
+  --lightbox-background: rgba(6, 8, 12, 0.9);
+  --lightbox-titlebar-color: #f1f2f6;
+  --lightbox-titlebar-display: flex;
+
+  --scroll-mask-small: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+
+  /* Graph */
+  --graph-controls-width: 240px;
+  --graph-text: var(--text-normal);
+  --graph-line: var(--color-base-35);
+  --graph-node: var(--text-muted);
+  --graph-node-unresolved: var(--text-faint);
+  --graph-node-focused: var(--text-accent);
+  --graph-node-tag: var(--color-green);
+  --graph-node-attachment: var(--color-yellow);
+
+  /* Canvas */
+  --canvas-background: var(--background-primary);
+  --canvas-card-label-color: var(--text-faint);
+  --canvas-color: var(--mono-rgb-100);
+  --canvas-color-1: var(--color-red-rgb);
+  --canvas-color-2: var(--color-orange-rgb);
+  --canvas-color-3: var(--color-yellow-rgb);
+  --canvas-color-4: var(--color-green-rgb);
+  --canvas-color-5: var(--color-cyan-rgb);
+  --canvas-color-6: var(--color-purple-rgb);
+  --canvas-dot-pattern: var(--color-base-30);
+  --canvas-controls-radius: var(--radius-m);
+  --canvas-controls-icon-size: var(--icon-m);
+  --canvas-controls-icon-stroke: var(--icon-m-stroke-width);
+
+  /* Sync avatars */
+  --sync-avatar-color-current-user: transparent;
+  --sync-avatar-color-1: var(--color-red);
+  --sync-avatar-color-2: var(--color-orange);
+  --sync-avatar-color-3: var(--color-yellow);
+  --sync-avatar-color-4: var(--color-green);
+  --sync-avatar-color-5: var(--color-cyan);
+  --sync-avatar-color-6: var(--color-blue);
+  --sync-avatar-color-7: var(--color-purple);
+  --sync-avatar-color-8: var(--color-pink);
+
+  /* Bases (database views) */
+  --bases-header-border-width: 0 0 1px 0;
+  --bases-header-height: 40px;
+  --bases-header-padding-start: var(--size-4-3);
+  --bases-header-padding-end: var(--size-4-3);
+  --bases-embed-border-width: 1px;
+  --bases-embed-border-color: var(--background-modifier-border);
+  --bases-embed-border-radius: var(--radius-l);
+  --bases-embed-width: 100%;
+  --bases-embed-transform: none;
+  --bases-filter-menu-width: 520px;
+  --bases-filter-input-background: var(--background-modifier-form-field);
+  --bases-toolbar-label-display: inline;
+  --bases-toolbar-badge-display: inline-flex;
+  --bases-group-heading-property-color: var(--text-muted);
+  --bases-group-heading-property-display: inline;
+  --bases-group-heading-property-size: var(--font-ui-smaller);
+  --bases-group-heading-property-weight: var(--font-normal);
+  --bases-group-heading-value-size: var(--font-ui-medium);
+  --bases-group-heading-value-weight: var(--font-semibold);
+  --bases-table-container-border-width: 0px;
+  --bases-table-container-border-radius: 0px;
+  --bases-table-header-color: var(--text-muted);
+  --bases-table-header-background: var(--background-primary);
+  --bases-table-header-background-hover: var(--background-modifier-hover);
+  --bases-table-header-weight: var(--font-normal);
+  --bases-table-header-icon-display: flex;
+  --bases-table-header-sort-mask: linear-gradient(to left, transparent 24px, #000 40px);
+  --bases-table-summary-background: var(--background-primary);
+  --bases-table-summary-background-hover: var(--background-modifier-hover);
+  --bases-table-border-color: var(--table-border-color);
+  --bases-table-column-border-width: 1px;
+  --bases-table-column-max-width: 600;
+  --bases-table-column-min-width: 40;
+  --bases-table-group-background: var(--background-primary-alt);
+  --bases-table-group-gap: var(--size-4-8);
+  --bases-table-row-border-width: 1px;
+  --bases-table-row-height: 30px;
+  --bases-table-row-background-hover: transparent;
+  --bases-table-font-size: var(--font-ui-small);
+  --bases-table-cell-shadow-active: 0 0 0 2px var(--interactive-accent);
+  --bases-table-cell-shadow-focus: 0 0 0 2px var(--background-modifier-border-focus);
+  --bases-table-cell-background-active: var(--background-primary);
+  --bases-table-cell-background-disabled: var(--background-primary-alt);
+  --bases-table-cell-background-selected: var(--table-selection);
+  --bases-table-cell-radius-active: 2px;
+  --bases-table-cell-radius-focus: 2px;
+  --bases-cards-background: var(--background-primary);
+  --bases-cards-container-background: var(--background-primary);
+  --bases-cards-cover-background: var(--background-primary-alt);
+  --bases-cards-border-width: 1px;
+  --bases-cards-corner-shape: round;
+  --bases-cards-font-size: var(--font-ui-small);
+  --bases-cards-line-height: 24px;
+  --bases-cards-radius: var(--radius-l);
+  --bases-cards-scale: 1;
+  --bases-cards-shadow: 0 0 0 1px var(--background-modifier-border);
+  --bases-cards-shadow-hover: 0 0 0 1px var(--background-modifier-border-hover), var(--shadow-xs);
+  --bases-kanban-container-background: var(--background-primary);
+  --bases-kanban-container-gap: var(--size-4-3);
+  --bases-kanban-container-padding: var(--size-4-3);
+  --bases-kanban-column-background: var(--background-secondary);
+  --bases-kanban-column-header-background: transparent;
+  --bases-kanban-column-box-shadow: none;
+  --bases-kanban-column-radius: var(--radius-l);
+  --bases-kanban-card-background: var(--background-primary);
+  --bases-kanban-card-corner-shape: round;
+  --bases-kanban-card-radius: var(--radius-m);
+  --bases-kanban-card-shadow: 0 0 0 1px var(--background-modifier-border);
+  --bases-kanban-card-shadow-hover: 0 0 0 1px var(--background-modifier-border-hover), var(--shadow-xs);
+  --bases-kanban-card-shadow-focus: 0 0 0 2px var(--interactive-accent);
+  --bases-kanban-cover-background: var(--background-primary-alt);
+  --bases-kanban-line-height: 20px;
+}

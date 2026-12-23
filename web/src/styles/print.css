@@ -1,0 +1,122 @@
+/*
+ * Print: the active note alone, on white, in the print font. Chrome and overlays are dropped, and
+ * every scroll container on the way to the note lets its content run to full length.
+ */
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+  }
+
+  body {
+    --background-primary: white;
+    --background-primary-alt: white;
+    --background-secondary: white;
+    --text-normal: black;
+    --text-muted: black;
+    --text-faint: dimgray;
+    --code-background: white;
+    --font-text: var(--font-print);
+    --file-margins: 0;
+    --view-top-spacing-markdown: 0px;
+    background-color: white;
+    color: black;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .workspace-drawer,
+  .workspace-split.mod-sidedock,
+  .side-dock-ribbon,
+  .workspace-tab-header-container,
+  .workspace-leaf-resize-handle,
+  .view-header,
+  .status-bar,
+  .mobile-navbar,
+  .mobile-toolbar,
+  .mobile-tab-switcher,
+  .modal-container,
+  .menu,
+  .suggestion-bg,
+  .suggestion-container,
+  .popover,
+  .tooltip,
+  .notice-container,
+  .titlebar,
+  .copy-code-button,
+  .embed-actions,
+  .markdown-embed-link,
+  .heading-collapse-indicator,
+  .list-collapse-indicator,
+  .metadata-add-button,
+  .workspace-leaf:not(.mod-active),
+  .workspace-tabs:not(.mod-active) {
+    display: none !important;
+  }
+
+  .app-container,
+  .horizontal-main-container,
+  .workspace,
+  .workspace-split,
+  .workspace-tabs,
+  .workspace-tab-container,
+  .workspace-leaf,
+  .workspace-leaf-content,
+  .view-content,
+  .markdown-reading-view,
+  .markdown-preview-view,
+  .markdown-source-view.mod-cm6,
+  .markdown-source-view.mod-cm6 .cm-editor,
+  .markdown-source-view.mod-cm6 .cm-scroller {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    contain: none !important;
+    background: none !important;
+  }
+
+  .markdown-preview-sizer {
+    max-width: none !important;
+    min-height: 0 !important;
+    padding-block-end: 0 !important;
+  }
+
+  .markdown-rendered {
+    & pre,
+    & blockquote,
+    & table,
+    & .callout,
+    & img,
+    & .math-block,
+    & .mermaid {
+      break-inside: avoid;
+    }
+
+    & h1,
+    & h2,
+    & h3,
+    & h4,
+    & h5,
+    & h6 {
+      break-after: avoid;
+    }
+
+    & pre {
+      white-space: pre-wrap;
+    }
+  }
+
+  a {
+    color: inherit;
+  }
+
+  @page {
+    margin: 18mm 16mm;
+  }
+}
