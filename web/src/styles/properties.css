@@ -239,6 +239,7 @@
 
 .metadata-input-longtext {
   display: -webkit-box;
+  white-space: pre-wrap;
   max-height: calc(1em * var(--line-height-normal) * var(--metadata-input-longtext-lines) + var(--size-4-2));
   line-height: var(--line-height-normal);
   overflow: hidden;
@@ -279,6 +280,12 @@
   padding: var(--metadata-input-padding);
 }
 
+.metadata-link-inner.is-unresolved {
+  opacity: var(--link-unresolved-opacity);
+  text-decoration-style: var(--link-unresolved-decoration-style);
+  text-decoration-color: var(--link-unresolved-decoration-color);
+}
+
 .metadata-link-inner {
   min-width: 0;
   overflow: hidden;
@@ -287,6 +294,7 @@
 }
 
 .metadata-link-flair {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   color: var(--text-faint);
@@ -296,6 +304,20 @@
     width: var(--icon-xs);
     height: var(--icon-xs);
   }
+}
+
+/* The pencil is a small glyph; on touch the area around it takes the tap. */
+.metadata-link-flair::after {
+  content: '';
+  position: absolute;
+  inset: calc(-14px * var(--hd-touch));
+}
+
+/* Date fields are as wide as a date, not as the row; the picker button follows the value. */
+.metadata-container input.metadata-input:is(.mod-date, .mod-datetime) {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
 }
 
 .metadata-property-warning-icon {

@@ -21,6 +21,8 @@
 @import './editor.css';
 @import './overlays.css';
 @import './settings.css';
+@import './community.css';
+@import './media.css';
 @import './mobile.css';
 @import './print.css';
 @import './motion.css';

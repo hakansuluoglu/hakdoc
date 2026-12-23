@@ -148,6 +148,32 @@
   }
 }
 
+/* The secondary action of a dialog: a plain button, quieter than the primary one. */
+.modal-button-container button.mod-secondary {
+  --text-color: var(--text-muted);
+}
+
+/* Prompt dialog: a message, one field, and the reason the entry was refused. */
+.modal-prompt-message {
+  margin-block-end: var(--size-4-3);
+  color: var(--text-muted);
+}
+
+.modal-content input.modal-prompt-input {
+  width: 100%;
+}
+
+.modal-prompt-error {
+  min-height: 1.5em;
+  margin-block-start: var(--size-2-3);
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+
+  &:empty {
+    visibility: hidden;
+  }
+}
+
 /* Inside scrolling content the buttons stay within reach. */
 .modal-content > .modal-button-container:last-child {
   position: sticky;
@@ -415,6 +441,11 @@
 }
 
 .menu-grabber {
+  display: none;
+}
+
+/* A menu none of whose items has an icon keeps no empty column for them. */
+.menu.mod-no-icon .menu-item-icon:not(.mod-checked, .mod-submenu) {
   display: none;
 }
 

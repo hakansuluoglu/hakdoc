@@ -133,7 +133,7 @@ body {
   --metadata-label-background-hover: transparent;
   --metadata-label-background-active: var(--background-modifier-hover);
   --metadata-label-font: var(--font-interface);
-  --metadata-label-font-size: var(--font-ui-small);
+  --metadata-label-font-size: var(--hd-field-font-size);
   --metadata-label-font-weight: inherit;
   --metadata-label-text-color: var(--text-faint);
   --metadata-label-text-color-hover: var(--text-muted);
@@ -141,14 +141,14 @@ body {
   --metadata-input-height: calc(28px + 12px * var(--hd-touch));
   --metadata-input-text-color: var(--text-normal);
   --metadata-input-font: var(--font-interface);
-  --metadata-input-font-size: var(--font-ui-small);
+  --metadata-input-font-size: var(--hd-field-font-size);
   --metadata-input-padding: var(--size-4-1) var(--size-4-2);
   --metadata-input-background: transparent;
   --metadata-input-background-hover: transparent;
   --metadata-input-background-active: var(--background-modifier-hover);
   --metadata-input-longtext-lines: 3;
-  --metadata-sidebar-label-font-size: var(--font-ui-small);
-  --metadata-sidebar-input-font-size: var(--font-ui-small);
+  --metadata-sidebar-label-font-size: var(--hd-field-font-size);
+  --metadata-sidebar-input-font-size: var(--hd-field-font-size);
 
   /* Settings */
   --settings-background: var(--modal-background);

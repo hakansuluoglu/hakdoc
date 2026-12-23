@@ -115,6 +115,13 @@ kbd {
   white-space: nowrap;
 }
 
+/* An empty editable element shows its `placeholder` attribute, as a text field would. */
+[contenteditable][placeholder]:empty::before {
+  content: attr(placeholder);
+  color: var(--input-placeholder-color);
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Focus
  * --------------------------------------------------------------------------------------------- */

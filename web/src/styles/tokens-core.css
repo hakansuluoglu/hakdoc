@@ -295,6 +295,9 @@ body {
   --font-ui-medium: calc(14px + 2px * var(--hd-touch));
   --font-ui-large: calc(19px + 2px * var(--hd-touch));
 
+  /* Text a person types into. iOS zooms the page when a focused field is set below 16 px. */
+  --hd-field-font-size: max(var(--font-ui-small), calc(16px * var(--hd-touch)));
+
   --font-weight: 400;
   --font-thin: 100;
   --font-extralight: 200;
