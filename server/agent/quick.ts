@@ -77,6 +77,8 @@ export async function handleQuick(service: AgentService, vault: VaultFs, req: Re
   const abort = new AbortController();
   const stop = (): void => abort.abort();
   res.on('close', stop);
+  // A write to a connection that just went away must not surface as an unhandled error.
+  res.on('error', stop);
   const unregister = service.onClose(stop);
   try {
     const result = await backend.streamText(

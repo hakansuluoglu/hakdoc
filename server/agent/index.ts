@@ -138,6 +138,7 @@ export function createAgent(options: { dataDir: string; vault: VaultFs; watcher:
       clearInterval(ping);
       unsubscribe();
       unregister();
+      session.streamClosers.delete(end);
       // When the server ends the stream (shutdown, slow reader) the connection goes with it: a
       // client that is not reading would otherwise hold up `server.close`.
       res.end(() => req.socket.destroy());
@@ -151,7 +152,10 @@ export function createAgent(options: { dataDir: string; vault: VaultFs; watcher:
       if (!ended) res.write(': ping\n\n');
     }, PING_INTERVAL_MS);
     ping.unref();
+    // A write to a connection that just went away must not surface as an unhandled error.
+    res.on('error', () => end());
     const unregister = service.onClose(() => end());
+    session.streamClosers.add(end);
     unsubscribe = service.store.subscribe(session, after, send);
     // The replay itself can overrun a slow client; then the subscription must not outlive it.
     if (ended) unsubscribe();

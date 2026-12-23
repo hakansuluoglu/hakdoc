@@ -162,7 +162,8 @@ export class AgentService {
     this.config = new AgentConfig(options.dataDir, options.agent ?? {});
     this.store = new SessionStore(this.config.agentDir);
     this.index = new VaultIndex(options.vault, options.watcher);
-    this.paths = new AgentPaths(options.vault, () => this.config.current.excludedFolders);
+    // Read straight from the stored settings: this runs for every path a tool looks at.
+    this.paths = new AgentPaths(options.vault, () => this.config.storedSettings.excludedFolders);
     this.changes = new ChangeStore(this.config.agentDir, options.vault, options.watcher, this.index);
     this.ready = this.init();
   }
@@ -685,7 +686,7 @@ export class AgentService {
     const decision: Decision = auto ? { approve: true, by: 'user' } : await this.awaitDecision(change, session, settings.limits.approvalTimeoutMs, signal);
 
     if (!decision.approve) {
-      await this.changes.setStatus(change.id, 'rejected', decision.note ? { note: decision.note } : {});
+      await this.changes.setStatus(change.id, 'rejected', decision.note ? { note: decision.note } : {}).catch(() => undefined);
       this.store.emit(session, turn.id, {
         type: 'change.rejected',
         changeId: change.id,
@@ -711,6 +712,7 @@ export class AgentService {
       outcome = { status: 'failed', error: `Could not write ${change.files[0]?.path ?? ''}: ${code}` };
       await this.changes.setStatus(change.id, 'failed', { error: outcome.error }).catch(() => undefined);
     }
+    // Whatever happened, the request that decided gets its answer: it is waiting on this.
     decision.respond?.(outcome.status === 'applied' ? { status: 'applied' } : { status: outcome.status, error: outcome.error });
 
     if (outcome.status !== 'applied') {

@@ -177,8 +177,8 @@ describe('AgentApi', () => {
     const errors: ApiError[] = [];
     const stream = api.events(session.id, { onEvent: () => undefined, onState: (state) => states.push(state), onError: (error) => errors.push(error) });
     await expect.poll(() => stream.state).toBe('open');
+    // Deleting the session ends its streams; the reconnect then finds it gone.
     await api.deleteSession(session.id);
-    t.hakdoc.server.closeAllConnections();
     await expect.poll(() => errors.length, { timeout: 10_000 }).toBe(1);
     expect(errors[0]).toMatchObject({ code: 'ENOENT', status: 404 });
     expect(stream.state).toBe('closed');

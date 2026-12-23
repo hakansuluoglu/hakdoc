@@ -66,6 +66,8 @@ export class LiveSession {
   readonly events: AgentEvent[];
   readonly openBlocks = new Map<string, OpenBlock>();
   readonly listeners = new Set<Listener>();
+  /** Ends each open event stream of this session (the session was deleted). */
+  readonly streamClosers = new Set<() => void>();
   /** Hash of each note as the model last saw it, for the changed-since-read check. In memory only. */
   readonly readHashes = new Map<string, string>();
   /** The turn in progress, if any. Owned by the service. */
@@ -340,7 +342,9 @@ export class SessionStore {
     const session = this.live.get(id);
     if (session) {
       await session.io.catch(() => undefined);
-      for (const listener of [...session.listeners]) session.listeners.delete(listener);
+      // Connected clients are cut off; when they reconnect they learn that the session is gone.
+      for (const close of [...session.streamClosers]) close();
+      session.listeners.clear();
     }
     for (const [turnId, owner] of this.turnOwners) if (owner === id) this.turnOwners.delete(turnId);
     this.live.delete(id);
