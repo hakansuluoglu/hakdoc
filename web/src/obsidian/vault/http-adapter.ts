@@ -357,6 +357,8 @@ export class HttpAdapter implements O.DataAdapter, I.HttpAdapter, I.HttpAdapterB
       try {
         await this.call(() => this.api.rmdir(path, recursive));
       } catch (error) {
+        // Already gone on the server: edits queued for files in it must not bring them back.
+        if (recursive && isNotFound(error)) await this.discardWithin(path);
         throw toAdapterError(error, 'rmdir', path);
       }
       if (recursive) await this.discardWithin(path);

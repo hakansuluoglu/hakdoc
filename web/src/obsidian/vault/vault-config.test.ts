@@ -206,14 +206,39 @@ describe('Vault settings: changing and saving', () => {
     expect(JSON.parse(h.server.text('.obsidian/app.json')!)).toEqual({ tabSize: 6, vimMode: true });
   });
 
-  it('queues the save while offline and delivers it later', async () => {
+  it('keeps a setting changed offline, also across a reload, and merges it when the server is back', async () => {
+    const server = new FakeServer({ '.obsidian/app.json': '{"vimMode": false}', '.obsidian/appearance.json': '{"showRibbon": true}' });
+    const first = await load({}, 'tab-1', server);
+    server.offline = true;
+    first.vault.setConfig('tabSize', 2);
+    first.vault.setConfig('vimMode', undefined);
+    await first.vault.saveConfig();
+    // Nothing was written blindly, and nothing sits in the write queue to overwrite others later.
+    expect(first.vault.pendingWrites).toBe(0);
+    first.vault.dispose();
+
+    // Meanwhile another device changes a different setting.
+    server.put('.obsidian/app.json', '{"vimMode": false, "spellcheck": false}');
+    server.offline = false;
+    const second = await load({}, 'tab-2', server);
+    expect(second.vault.getConfig('tabSize')).toBe(2);
+    expect('vimMode' in second.vault.config).toBe(false);
+    await second.vault.saveConfig();
+    expect(JSON.parse(server.text('.obsidian/app.json')!)).toEqual({ spellcheck: false, tabSize: 2 });
+    // Saved: the next page load starts clean.
+    expect(localStorage.getItem(`${APP_ID}-hakdoc-unsaved-config`)).toBeNull();
+  });
+
+  it('saves on its own once the server answers again', async () => {
     const h = await load({ '.obsidian/app.json': '{}', '.obsidian/appearance.json': '{"showRibbon": true}' });
     h.server.offline = true;
     h.vault.setConfig('tabSize', 2);
     await h.vault.saveConfig();
-    expect(h.vault.pendingWrites).toBeGreaterThan(0);
+    expect(h.adapter.isOnline).toBe(false);
     h.server.offline = false;
-    await h.adapter.flush();
+    await h.adapter.probe();
+    h.vault.requestSaveConfig.run();
+    await settle(6);
     expect(JSON.parse(h.server.text('.obsidian/app.json')!)).toEqual({ tabSize: 2 });
   });
 });

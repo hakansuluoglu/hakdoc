@@ -1053,6 +1053,33 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     `loadPlugin(def)` and replaces it with the parsed data file before `onload`; a superset of the
     observation, chosen so that one owner (the manager) writes the field.
 
+25. **Writes carry the version they are based on.** `vault.modify`, `modifyBinary`, `process`, `create`
+    and the settings save send `ifMtime` (server-api.md); nothing replaces a version this client has
+    not seen. `modify` takes the base from its `ifMtime` option (`VaultWriteOptions`) and otherwise
+    from `file.stat.mtime` at the moment the write runs, so a caller that holds text across a remote
+    `modify` event (an editor with unsaved changes) passes the `stat.mtime` it loaded the text at.
+    A refusal is settled silently only when nothing can be lost (the server already holds that
+    content, or still holds the base content with another time); otherwise the call rejects with a
+    `VaultConflict` (`code === 'ECONFLICT'`, also an `ApiError`) after `file.stat` was moved to the
+    server's version and `modify` fired. "Keep mine" is writing again, "take theirs" is reading.
+    `process` re-runs its callback on the newer text instead. `adapter.write` without `ifMtime` stays
+    unconditional, as plugins expect of it.
+26. **Offline writes are queued, never merged blindly.** A write the server cannot receive (`EOFFLINE`)
+    resolves normally: it is stored per path in memory and IndexedDB (`<appId>-hakdoc-writes`), the
+    tree and every read show it, and it is sent when the server answers again, against the version it
+    was first based on. If that version is gone the queued content is written next to the file as
+    `<name> (conflict <date> <time>).<ext>`, the file keeps the server's version, and the vault fires
+    `hakdoc:conflict`; a file deleted on the server in the meantime is written back. Folder
+    operations, renames and deletions are not queued: offline they reject with `code: 'EOFFLINE'`.
+    `vault.isOnline`, `vault.pendingWrites` and the `hakdoc:sync` event expose the state.
+27. **The event `origin` is not used.** The server attributes changes by path and a ten-second
+    window, so foreign changes carry this client's id too. The vault instead applies every reported
+    state idempotently (same size and modification time: nothing to do), holds reports about a path
+    while its own operation on that path is in flight, and recognises late echoes of its own
+    superseded writes by their stat. A deletion and a creation with equal size and modification time
+    that arrive within 500 ms, in either order, become one `rename` of the same `TFile`; a remote
+    folder rename is reported as a `rename` per file plus `create` / `delete` for the folders.
+
 ## 7. Open requests
 
 Things outside these files that the contracts assume.

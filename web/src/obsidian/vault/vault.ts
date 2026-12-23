@@ -93,6 +93,8 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
   private ownStats: Map<string, OwnStat[]>;
   private reconciling: Promise<void> | null;
   private reconcileAgain: boolean;
+  /** The event socket opened after this vault was constructed and before the tree was populated. */
+  private resyncAfterPopulate: boolean;
   private configDirty: Set<string>;
   /** Modification time of each settings file as this client last wrote or read it. */
   private configMtime: Record<ConfigFile, number>;
@@ -128,6 +130,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     this.ownStats = new Map();
     this.reconciling = null;
     this.reconcileAgain = false;
+    this.resyncAfterPopulate = false;
     this.configDirty = new Set();
     this.configMtime = { app: 0, appearance: 0 };
     this.configSaving = null;
@@ -293,8 +296,8 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
         return;
       }
       const stat = result?.stat ?? (await this.statAfterWrite(path));
-      if (before !== undefined) this.textCache.set(path, stat.mtime, before + data);
-      else this.textCache.delete(path);
+      // The server appended to whatever it held, which is not necessarily the text cached here.
+      this.textCache.delete(path);
       this.finishWrite(file as TFile, stat, options);
     });
   }
@@ -455,6 +458,8 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
       this.config.showRibbon = hadConfigDir;
       this.configDirty.add('showRibbon');
     }
+    // Settings changed on this device that a previous page could not save (it was offline).
+    this.restoreUnsavedConfig();
     if (this.configDirty.size > 0 && !appearance.failed && !app.failed) this.requestSaveConfig();
   }
 
@@ -480,6 +485,10 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     }
     this.populated = true;
     this.endBuffering();
+    if (this.resyncAfterPopulate) {
+      this.resyncAfterPopulate = false;
+      void this.resynchronise();
+    }
   }
 
   // -------------------------------------------------------------------------------------------
@@ -505,6 +514,7 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
       this.config[key] = value;
     }
     this.configDirty.add(key);
+    this.rememberUnsavedConfig();
     this.requestSaveConfig();
     this.trigger('config-changed', key);
   }
@@ -1029,10 +1039,14 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     if (events) {
       this.disposers.push(
         events.on('change', (change) => this.onServerChange(change)),
-        events.on('open', ({ reconnected }) => {
+        events.on('open', () => {
           this.adapter.setOnline(true);
           void this.adapter.flush();
-          if (reconnected) void this.resynchronise();
+          // Whatever happened while the socket was not open was not reported: compare with the
+          // server. That includes a first connection that completes only now, after the tree
+          // listing was requested.
+          if (this.populated) void this.resynchronise();
+          else this.resyncAfterPopulate = true;
         }),
         // The socket closing does not prove the server is gone; ask it.
         events.on('close', () => void this.adapter.probe()),
@@ -1077,6 +1091,10 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
   private onAdapterSync(event: AdapterSyncEvent): void {
     switch (event.type) {
       case 'online':
+        this.publishSyncState();
+        // Settings changed while the server was away can be merged and saved now.
+        if (event.online && this.configDirty.size > 0) this.requestSaveConfig();
+        break;
       case 'queue':
         this.publishSyncState();
         break;
@@ -1093,7 +1111,9 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
         break;
       case 'conflict':
         this.publishSyncState();
-        if (this.populated && !isHiddenPath(event.path)) {
+        if (this.buffering && !isHiddenPath(event.path)) {
+          this.bufferedPaths.add(event.path).add(event.conflictPath);
+        } else if (this.populated && !isHiddenPath(event.path)) {
           // The note shows the server's version again; the unsent edit is a new file beside it.
           this.textCache.delete(event.path);
           this.sync.apply(
@@ -1264,31 +1284,31 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
     for (let attempt = 0; attempt < 4; attempt++) {
       const appearance = await this.readConfigFile('appearance', false);
       const app = await this.readConfigFile('app', false);
-      const offline = !this.adapter.isOnline;
-      if ((appearance.failed || app.failed) && !offline) {
-        // The files could not be read for another reason: writing now could wipe settings. Try later.
-        this.requestSaveConfig();
+      if (appearance.failed || app.failed) {
+        // Without the files' current content a write could wipe what another device saved. The
+        // changes stay in memory (and in localStorage, for a reload) until the files can be read:
+        // offline that is the next time the server answers, otherwise soon.
+        if (this.adapter.isOnline) this.requestSaveConfig();
         return;
       }
       const saving = [...this.configDirty];
-      if (!offline) {
-        // Settings changed on another device since we last looked are adopted, not overwritten.
-        for (const key of this.adoptConfig(appearance.object, app.object)) this.trigger('config-changed', key);
-      }
+      // Settings changed on another device since we last looked are adopted, not overwritten.
+      for (const key of this.adoptConfig(appearance.object, app.object)) this.trigger('config-changed', key);
       const parts = splitConfig(this.config);
       try {
         for (const [which, current] of [['appearance', appearance], ['app', app]] as const) {
           const text = serializeConfig(parts[which]);
-          if (!offline && current.text === text) continue;
-          // Offline the write is queued without a base; online it is tied to the version just read.
-          const options: AdapterWriteOptions = offline ? {} : { ifMtime: current.mtime };
-          const result = (await this.adapter.write(this.getConfigFile(which), text, options)) as unknown as WriteResult | undefined;
+          if (current.text === text) continue;
+          // Tied to the version just read: if another device saves in between, we merge again.
+          const result = (await this.adapter.write(this.getConfigFile(which), text, { ifMtime: current.mtime } as AdapterWriteOptions)) as unknown as
+            | WriteResult
+            | undefined;
           if (result?.stat) this.configMtime[which] = result.stat.mtime;
         }
         for (const key of saving) this.configDirty.delete(key);
+        this.rememberUnsavedConfig();
         return;
       } catch (error) {
-        // Another device saved between our read and our write: read again and merge.
         if (!isConflict(error)) {
           console.error('[hakdoc] could not save the settings', error);
           this.requestSaveConfig();
@@ -1297,6 +1317,49 @@ export class Vault extends Events implements O.Vault, I.VaultInternal, I.VaultBo
       }
     }
     this.requestSaveConfig();
+  }
+
+  /** Keeps the settings that are changed but not saved in localStorage, so a reload while offline does not drop them. */
+  private rememberUnsavedConfig(): void {
+    const storage = this.localStorage();
+    const appId = this.app?.appId;
+    if (!storage || !appId) return;
+    const key = `${appId}-hakdoc-unsaved-config`;
+    try {
+      if (this.configDirty.size === 0) {
+        storage.removeItem(key);
+        return;
+      }
+      const set: Record<string, unknown> = {};
+      const removed: string[] = [];
+      for (const name of this.configDirty) {
+        if (own(this.config, name)) set[name] = this.config[name];
+        else removed.push(name);
+      }
+      storage.setItem(key, JSON.stringify({ set, removed }));
+    } catch {
+      // Storage full or disabled: the changes still live in memory.
+    }
+  }
+
+  private restoreUnsavedConfig(): void {
+    const appId = this.app?.appId;
+    if (!appId) return;
+    try {
+      const raw = this.localStorage()?.getItem(`${appId}-hakdoc-unsaved-config`);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { set?: Record<string, unknown>; removed?: string[] };
+      for (const [name, value] of Object.entries(saved.set ?? {})) {
+        this.config[name] = value;
+        this.configDirty.add(name);
+      }
+      for (const name of saved.removed ?? []) {
+        delete this.config[name];
+        this.configDirty.add(name);
+      }
+    } catch {
+      // Unreadable: nothing to restore.
+    }
   }
 
   /** A change event for one of the two settings files that is not the echo of our own save reloads the store. */
