@@ -1,0 +1,1137 @@
+/*
+ * Editor: Source mode and Live Preview (design/compat/editor.md sections 5 to 7).
+ *
+ * CodeMirror injects its own base theme under generated class names with two-class selectors, and
+ * its style element comes first in the document. Every rule here is scoped under
+ * `.markdown-source-view.mod-cm6` so it outranks that theme by specificity, not by order.
+ */
+
+.markdown-source-view.mod-cm6 {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  color: var(--text-normal);
+  font-family: var(--font-text);
+  font-size: var(--font-text-size);
+  line-height: var(--line-height-normal);
+  --list-padding-inline-start: 0px;
+  --list-marker-space: 0.3em;
+
+  & .cm-editor {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+    background-color: transparent;
+    color: inherit;
+    outline: none;
+  }
+
+  & .cm-scroller {
+    padding: var(--file-margins);
+    padding-block-start: calc(var(--file-margins-y) + var(--view-top-spacing-markdown));
+    font-family: var(--font-text);
+    line-height: var(--line-height-normal);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-start: calc(var(--view-top-spacing-markdown) + var(--size-4-4));
+  }
+
+  /* Host wrapper that carries the title, the properties and the content as one column. */
+  & .cm-sizer {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    min-height: 100%;
+  }
+
+  &.is-readable-line-width .cm-sizer {
+    max-width: var(--file-line-width);
+    margin-inline: auto;
+  }
+
+  & .cm-contentContainer {
+    position: relative;
+    display: flex;
+    flex: 1 0 auto;
+    min-width: 0;
+  }
+
+  & .cm-content {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    caret-color: var(--caret-color);
+    font-family: inherit;
+    tab-size: var(--indent-size);
+    overflow-wrap: anywhere;
+  }
+
+  & .cm-line {
+    position: relative;
+    padding: 0;
+  }
+
+  & .cm-placeholder {
+    color: var(--text-faint);
+  }
+
+  /* Cursor and selection */
+  & .cm-cursor,
+  & .cm-dropCursor {
+    border-inline-start: 1.5px solid var(--caret-color);
+    margin-inline-start: -0.75px;
+  }
+
+  & .cm-cursor-secondary {
+    border-inline-start-color: var(--text-accent);
+  }
+
+  & .cm-selectionBackground,
+  & .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+    background-color: var(--text-selection);
+  }
+
+  & .cm-content ::selection,
+  & .cm-line::selection {
+    background-color: var(--text-selection);
+  }
+
+  & .cm-searchMatch {
+    border-radius: 2px;
+    background-color: var(--highlight-background);
+    outline: none;
+  }
+
+  & .cm-searchMatch-selected {
+    background-color: hsla(var(--interactive-accent-hsl), 0.42);
+    box-shadow: 0 0 0 1px var(--interactive-accent);
+  }
+
+  & .cm-selectionMatch {
+    background-color: rgba(var(--mono-rgb-100), 0.08);
+  }
+
+  & .cm-matchingBracket,
+  & .cm-nonmatchingBracket {
+    background-color: var(--code-bracket-background);
+    outline: none;
+  }
+
+  & .cm-foldPlaceholder {
+    margin-inline: var(--size-2-2);
+    padding: 0 var(--size-2-3);
+    border: none;
+    border-radius: var(--radius-s);
+    background-color: var(--background-modifier-hover);
+    color: var(--text-faint);
+  }
+
+  & .cm-tooltip {
+    border: var(--menu-border-width) solid var(--menu-border-color);
+    border-radius: var(--radius-m);
+    background-color: var(--menu-background);
+    box-shadow: var(--menu-shadow);
+    color: var(--text-normal);
+    font-family: var(--font-interface);
+    font-size: var(--font-ui-small);
+  }
+
+  & .cm-panels {
+    border-color: var(--divider-color);
+    background-color: var(--background-secondary);
+    color: var(--text-normal);
+  }
+
+  /* Gutter: line numbers only; folding is inline. */
+  & .cm-gutters {
+    border: none;
+    background-color: transparent;
+    color: var(--text-faint);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-smaller);
+    font-variant-numeric: tabular-nums;
+    line-height: inherit;
+    margin-inline-end: var(--size-4-3);
+  }
+
+  & .cm-lineNumbers .cm-gutterElement {
+    min-width: 2.5ch;
+    padding: 0 var(--size-2-2) 0 0;
+    text-align: end;
+    /* Numbers are set smaller than the text; this keeps them on the text's baseline. */
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    line-height: calc(var(--font-text-size) * var(--line-height-normal));
+  }
+
+  & .cm-gutterElement.cm-active {
+    color: var(--text-normal);
+  }
+
+  /* Fold arrows hang in the margin, as in the reading view. */
+  & .cm-fold-indicator {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(var(--file-folding-offset) * -1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--file-folding-offset);
+    height: calc(1em * var(--line-height-normal));
+    opacity: 0;
+    cursor: var(--cursor);
+    transition: opacity var(--anim-duration-fast) ease;
+
+    &.is-collapsed {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      opacity: 0.45;
+    }
+  }
+
+  @media (hover: hover) {
+    & .cm-line:hover .cm-fold-indicator {
+      opacity: 1;
+    }
+  }
+
+  &:not(.is-folding) .cm-fold-indicator {
+    display: none;
+  }
+
+  & .cm-indent {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: var(--indentation-guide-source-indent);
+      border-inline-start: var(--indentation-guide-width) solid var(--indentation-guide-color);
+    }
+  }
+
+  & .cm-active .cm-indent::before {
+    border-inline-start-color: var(--indentation-guide-color-active);
+    border-inline-start-width: var(--indentation-guide-width-active);
+  }
+}
+
+.markdown-source-view.mod-cm6.is-rtl .cm-scroller {
+  direction: rtl;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Line classes
+ * --------------------------------------------------------------------------------------------- */
+
+.markdown-source-view.mod-cm6 {
+  & .HyperMD-header {
+    padding-block: 0.5em 0.1em;
+    text-wrap: balance;
+  }
+
+  & .HyperMD-header-1 {
+    color: var(--h1-color);
+    font-family: var(--h1-font);
+    font-size: var(--h1-size);
+    font-style: var(--h1-style);
+    font-variant: var(--h1-variant);
+    font-weight: var(--h1-weight);
+    letter-spacing: var(--h1-letter-spacing);
+    line-height: var(--h1-line-height);
+  }
+
+  & .HyperMD-header-2 {
+    color: var(--h2-color);
+    font-family: var(--h2-font);
+    font-size: var(--h2-size);
+    font-style: var(--h2-style);
+    font-variant: var(--h2-variant);
+    font-weight: var(--h2-weight);
+    letter-spacing: var(--h2-letter-spacing);
+    line-height: var(--h2-line-height);
+  }
+
+  & .HyperMD-header-3 {
+    color: var(--h3-color);
+    font-family: var(--h3-font);
+    font-size: var(--h3-size);
+    font-style: var(--h3-style);
+    font-variant: var(--h3-variant);
+    font-weight: var(--h3-weight);
+    letter-spacing: var(--h3-letter-spacing);
+    line-height: var(--h3-line-height);
+  }
+
+  & .HyperMD-header-4 {
+    color: var(--h4-color);
+    font-family: var(--h4-font);
+    font-size: var(--h4-size);
+    font-style: var(--h4-style);
+    font-variant: var(--h4-variant);
+    font-weight: var(--h4-weight);
+    letter-spacing: var(--h4-letter-spacing);
+    line-height: var(--h4-line-height);
+  }
+
+  & .HyperMD-header-5 {
+    color: var(--h5-color);
+    font-family: var(--h5-font);
+    font-size: var(--h5-size);
+    font-style: var(--h5-style);
+    font-variant: var(--h5-variant);
+    font-weight: var(--h5-weight);
+    letter-spacing: var(--h5-letter-spacing);
+    line-height: var(--h5-line-height);
+  }
+
+  & .HyperMD-header-6 {
+    color: var(--h6-color);
+    font-family: var(--h6-font);
+    font-size: var(--h6-size);
+    font-style: var(--h6-style);
+    font-variant: var(--h6-variant);
+    font-weight: var(--h6-weight);
+    letter-spacing: var(--h6-letter-spacing);
+    line-height: var(--h6-line-height);
+  }
+
+  & .HyperMD-header .cm-fold-indicator {
+    inset-block-start: 0.5em;
+    height: calc(1em * var(--line-height-tight));
+    font-size: var(--font-text-size);
+  }
+
+  /* Fenced code: lines share one tinted block. */
+  & .HyperMD-codeblock {
+    padding-inline: var(--size-4-4);
+    color: var(--code-normal);
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+    font-variant-ligatures: none;
+    line-height: 1.6;
+  }
+
+  & .HyperMD-codeblock-bg {
+    background-color: var(--code-background);
+    box-shadow:
+      inset var(--code-border-width) 0 0 var(--code-border-color),
+      inset calc(var(--code-border-width) * -1) 0 0 var(--code-border-color);
+  }
+
+  & .HyperMD-codeblock-begin-bg {
+    padding-block-start: var(--size-4-1);
+    border-start-start-radius: var(--code-radius);
+    border-start-end-radius: var(--code-radius);
+    box-shadow:
+      inset var(--code-border-width) 0 0 var(--code-border-color),
+      inset calc(var(--code-border-width) * -1) 0 0 var(--code-border-color),
+      inset 0 var(--code-border-width) 0 var(--code-border-color);
+  }
+
+  & .HyperMD-codeblock-end-bg {
+    padding-block-end: var(--size-4-1);
+    border-end-start-radius: var(--code-radius);
+    border-end-end-radius: var(--code-radius);
+    box-shadow:
+      inset var(--code-border-width) 0 0 var(--code-border-color),
+      inset calc(var(--code-border-width) * -1) 0 0 var(--code-border-color),
+      inset 0 calc(var(--code-border-width) * -1) 0 var(--code-border-color);
+  }
+
+  & .HyperMD-table-row {
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+    white-space: pre;
+  }
+
+  & .HyperMD-footnote {
+    color: var(--text-muted);
+    font-size: var(--footnote-size);
+  }
+
+  & .HyperMD-math {
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+  }
+
+  & .HyperMD-quote {
+    color: var(--blockquote-color);
+    font-style: var(--blockquote-font-style);
+  }
+
+  & .HyperMD-task-line:is([data-task='x'], [data-task='X']) {
+    color: var(--checklist-done-color);
+    text-decoration: var(--checklist-done-decoration);
+    text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+  }
+
+  & .HyperMD-task-line[data-task='-'] {
+    color: var(--text-faint);
+    text-decoration: line-through;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Token classes
+ * --------------------------------------------------------------------------------------------- */
+
+.markdown-source-view.mod-cm6 {
+  /* Syntax markers recede; the text they shape stays in front. */
+  & .cm-formatting {
+    color: var(--text-faint);
+    font-weight: var(--font-normal);
+  }
+
+  & .cm-formatting-header {
+    color: var(--heading-formatting);
+    letter-spacing: 0;
+  }
+
+  & .cm-strong {
+    color: var(--bold-color);
+    font-weight: var(--bold-weight);
+  }
+
+  & .cm-em {
+    color: var(--italic-color);
+    font-style: italic;
+  }
+
+  & .cm-strikethrough {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  }
+
+  & .cm-highlight {
+    background-color: var(--highlight-background);
+  }
+
+  & .cm-highlight-red {
+    background-color: var(--highlight-background-red);
+  }
+
+  & .cm-highlight-orange {
+    background-color: var(--highlight-background-orange);
+  }
+
+  & .cm-highlight-yellow {
+    background-color: var(--highlight-background-yellow);
+  }
+
+  & .cm-highlight-green {
+    background-color: var(--highlight-background-green);
+  }
+
+  & .cm-highlight-blue {
+    background-color: var(--highlight-background-blue);
+  }
+
+  & .cm-highlight-purple {
+    background-color: var(--highlight-background-purple);
+  }
+
+  & .cm-inline-code {
+    padding-block: 0.14em;
+    background-color: var(--code-background);
+    box-shadow:
+      inset 0 var(--code-border-width) 0 var(--code-border-color),
+      inset 0 calc(var(--code-border-width) * -1) 0 var(--code-border-color);
+    color: var(--code-normal);
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+    font-variant-ligatures: none;
+  }
+
+  & .cm-inline-code.cm-formatting-code {
+    padding-inline: 0.2em 0;
+    border-start-start-radius: 0.38em;
+    border-end-start-radius: 0.38em;
+  }
+
+  & .cm-inline-code.cm-formatting-code-end {
+    padding-inline: 0 0.2em;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: 0.38em;
+    border-end-end-radius: 0.38em;
+  }
+
+  & .cm-hmd-indented-code {
+    box-shadow: none;
+  }
+
+  /* Links */
+  & .cm-link,
+  & .cm-hmd-internal-link {
+    color: var(--link-color);
+  }
+
+  & .cm-url {
+    color: var(--link-external-color);
+    overflow-wrap: anywhere;
+  }
+
+  /* The address inside `[text](address)` is plumbing. */
+  & .cm-string.cm-url,
+  & .cm-hmd-footnote-url,
+  & .cm-hmd-footnote-url-title {
+    color: var(--text-faint);
+  }
+
+  & .cm-formatting-link,
+  & .cm-formatting-link-string,
+  & .cm-link-alias-pipe {
+    color: var(--text-faint);
+  }
+
+  & .cm-link-has-alias {
+    color: var(--text-muted);
+  }
+
+  & .cm-image-marker,
+  & .cm-formatting-embed {
+    color: var(--text-accent);
+  }
+
+  & .cm-underline {
+    text-decoration-line: var(--link-decoration);
+    text-decoration-thickness: var(--link-decoration-thickness);
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 0.18em;
+    cursor: var(--cursor-link);
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--link-color-hover);
+        text-decoration-color: currentColor;
+      }
+    }
+  }
+
+  & .is-unresolved {
+    opacity: var(--link-unresolved-opacity);
+
+    & .cm-underline {
+      text-decoration-style: var(--link-unresolved-decoration-style);
+      text-decoration-color: var(--link-unresolved-decoration-color);
+    }
+  }
+
+  & .external-link {
+    display: inline-block;
+    width: 0.8em;
+    color: var(--link-external-color);
+    font-size: 0;
+
+    &::after {
+      font-size: var(--font-text-size);
+    }
+  }
+
+  /* Tags: two spans that read as one chip. */
+  & .cm-hashtag {
+    padding-block: var(--tag-padding-y);
+    border: 0 solid var(--tag-border-color);
+    border-block-width: var(--tag-border-width);
+    background-color: var(--tag-background);
+    color: var(--tag-color);
+    font-size: var(--tag-size);
+    font-weight: var(--tag-weight);
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  & .cm-hashtag-begin {
+    padding-inline-start: var(--tag-padding-x);
+    border-inline-start-width: var(--tag-border-width);
+    border-start-start-radius: var(--tag-radius);
+    border-end-start-radius: var(--tag-radius);
+    color: var(--tag-color);
+  }
+
+  & .cm-hashtag-end {
+    padding-inline-end: var(--tag-padding-x);
+    border-inline-end-width: var(--tag-border-width);
+    border-start-end-radius: var(--tag-radius);
+    border-end-end-radius: var(--tag-radius);
+  }
+
+  & .cm-comment {
+    color: var(--text-faint);
+  }
+
+  & .cm-quote {
+    color: var(--blockquote-color);
+  }
+
+  & .cm-formatting-quote {
+    color: var(--blockquote-border-color);
+  }
+
+  & .cm-hmd-callout {
+    color: var(--text-accent);
+    font-weight: var(--font-medium);
+  }
+
+  & .cm-formatting-list,
+  & .cm-list-number {
+    color: var(--list-marker-color);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .cm-formatting-task {
+    color: var(--text-muted);
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+  }
+
+  & .cm-footref,
+  & .cm-hmd-footnote,
+  & .cm-blockid {
+    color: var(--text-accent);
+    font-size: 0.86em;
+  }
+
+  & .cm-blockid {
+    color: var(--text-faint);
+    font-family: var(--font-monospace);
+  }
+
+  & .cm-inline-footnote {
+    color: var(--text-muted);
+  }
+
+  & .cm-hr {
+    color: var(--text-faint);
+    letter-spacing: 0.3em;
+  }
+
+  & .cm-math {
+    color: var(--code-value);
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+  }
+
+  & .cm-hmd-table-sep {
+    color: var(--text-faint);
+  }
+
+  & .cm-escape,
+  & .cm-hmd-escape-char {
+    color: inherit;
+  }
+
+  & .cm-hmd-escape-backslash {
+    color: var(--text-faint);
+  }
+
+  /* Frontmatter as source. */
+  & .cm-hmd-frontmatter {
+    color: var(--text-muted);
+    font-family: var(--font-monospace);
+    font-size: var(--code-size);
+  }
+
+  & .cm-hmd-frontmatter.cm-atom {
+    color: var(--code-property);
+  }
+
+  & .cm-hmd-frontmatter.cm-def,
+  & .cm-hmd-frontmatter.cm-meta {
+    color: var(--text-faint);
+  }
+
+  /* Code tokens: the legacy vocabulary of the language modes inside fences, HTML and math. */
+  & .cm-keyword {
+    color: var(--code-keyword);
+  }
+
+  & .cm-def,
+  & .cm-variable-3,
+  & .cm-type {
+    color: var(--code-function);
+  }
+
+  & .cm-string,
+  & .cm-string-2 {
+    color: var(--code-string);
+  }
+
+  & .cm-number,
+  & .cm-atom,
+  & .cm-builtin {
+    color: var(--code-value);
+  }
+
+  & .cm-property,
+  & .cm-attribute,
+  & .cm-variable-2,
+  & .cm-qualifier {
+    color: var(--code-property);
+  }
+
+  & .cm-operator {
+    color: var(--code-operator);
+  }
+
+  & .cm-tag {
+    color: var(--code-tag);
+  }
+
+  & .cm-bracket,
+  & .cm-punctuation {
+    color: var(--code-punctuation);
+  }
+
+  & .cm-meta {
+    color: var(--text-muted);
+  }
+
+  & .cm-error {
+    color: var(--text-error);
+  }
+
+  & .cm-hmd-codeblock.cm-comment {
+    color: var(--code-comment);
+    font-style: italic;
+  }
+
+  /* A code token that is also Markdown plumbing keeps the plumbing colour. */
+  & .cm-formatting.cm-formatting-code-block {
+    color: var(--text-faint);
+  }
+
+  & .cm-hashtag.cm-meta {
+    color: var(--tag-color);
+  }
+
+  & .cm-formatting-task.cm-property,
+  & .cm-formatting-task.cm-meta {
+    color: var(--text-muted);
+  }
+
+  & .cm-string.cm-url.cm-formatting {
+    color: var(--text-faint);
+  }
+
+  & .cm-math.cm-keyword.cm-formatting {
+    color: var(--text-faint);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Live Preview
+ * --------------------------------------------------------------------------------------------- */
+
+.markdown-source-view.mod-cm6.is-live-preview {
+  --list-padding-inline-start: 0.1em;
+
+  /* Hidden markers leave the code span alone; it closes its own shape. */
+  & .cm-inline-code:not(.cm-formatting) {
+    padding-inline: 0.36em;
+    border-radius: 0.38em;
+    box-shadow: inset 0 0 0 var(--code-border-width) var(--code-border-color);
+  }
+
+  & .cm-highlight {
+    border-radius: 0.25em;
+  }
+
+  /* Quotes: the marker is kept but invisible; a bar stands in for it. */
+  & .cm-transparent {
+    color: transparent;
+  }
+
+  & .HyperMD-quote::before,
+  & .cm-blockquote-border::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    border-inline-start: var(--blockquote-border-thickness) solid var(--blockquote-border-color);
+  }
+
+  & .HyperMD-quote::before {
+    inset-inline-start: 0;
+  }
+
+  & .cm-blockquote-border {
+    position: relative;
+    display: inline-block;
+    width: 1.2em;
+  }
+
+  /* Bullets: the typed character becomes a drawn dot. */
+  & .list-bullet {
+    position: relative;
+    color: transparent;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-start: 50%;
+      width: var(--list-bullet-size);
+      height: var(--list-bullet-size);
+      border: var(--list-bullet-border);
+      border-radius: var(--list-bullet-radius);
+      background-color: var(--list-marker-color);
+      transform: translate(calc(-50% * var(--direction)), -50%) var(--list-bullet-transform);
+    }
+  }
+
+  & .list-number {
+    color: var(--list-marker-color);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .task-list-label {
+    display: inline-flex;
+    align-items: center;
+    height: calc(1em * var(--line-height-normal));
+    margin-inline-end: var(--list-marker-space);
+    vertical-align: top;
+    cursor: var(--cursor);
+  }
+
+  /* The fence text is hidden; its lines stay as the block's top and bottom padding. */
+  & .HyperMD-codeblock-begin,
+  & .HyperMD-codeblock-end {
+    min-height: var(--size-4-2);
+  }
+
+  & .code-block-flair {
+    position: absolute;
+    inset-block-start: var(--size-2-2);
+    inset-inline-end: var(--size-2-3);
+    padding: var(--size-2-1) var(--size-2-3);
+    border-radius: var(--radius-s);
+    color: var(--text-faint);
+    font-family: var(--font-interface);
+    font-size: var(--font-ui-smaller);
+    cursor: var(--cursor);
+
+    & .svg-icon {
+      width: var(--icon-xs);
+      height: var(--icon-xs);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--background-modifier-hover);
+        color: var(--text-normal);
+      }
+    }
+  }
+
+  & .cm-line.hr,
+  & .hr.cm-line {
+    position: relative;
+
+    & hr {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-start: 50%;
+      margin: 0;
+    }
+  }
+
+  & .math.math-inline,
+  & span.math {
+    cursor: var(--cursor);
+  }
+
+  & .cm-html-embed {
+    cursor: var(--cursor);
+  }
+
+  & .cm-image-reveal-gap {
+    display: block;
+  }
+}
+
+/* Block widgets: rendered pieces standing where their source lines were. */
+.cm-embed-block {
+  position: relative;
+  border-radius: var(--radius-m);
+  outline: none;
+  transition: box-shadow var(--anim-duration-fast) ease;
+
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: var(--embed-block-shadow-hover);
+    }
+
+    &:hover > .embed-actions,
+    &:hover > .markdown-rendered > .embed-actions {
+      opacity: 1;
+    }
+  }
+
+  & > .markdown-rendered > :last-child,
+  & > :last-child:not(.embed-actions) {
+    margin-block-end: 0;
+  }
+
+  &.cm-callout:hover,
+  &.cm-table-widget:hover {
+    box-shadow: none;
+  }
+}
+
+.cm-preview-code-block,
+.cm-html-embed.cm-embed-block {
+  padding: var(--size-4-1) 0;
+}
+
+.embed-actions {
+  position: absolute;
+  inset-block-start: var(--size-2-2);
+  inset-inline-end: var(--size-2-2);
+  z-index: 1;
+  display: flex;
+  gap: var(--size-2-1);
+  padding: var(--embed-actions-padding);
+  border-radius: var(--embed-actions-radius);
+  background-color: var(--embed-actions-background);
+  box-shadow: var(--embed-actions-shadow);
+  backdrop-filter: var(--embed-actions-blur);
+  -webkit-backdrop-filter: var(--embed-actions-blur);
+  opacity: 0;
+  transition: opacity var(--anim-duration-fast) ease;
+
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+
+.embed-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--touch-size-s) * var(--hd-touch));
+  min-height: calc(var(--touch-size-s) * var(--hd-touch));
+  padding: var(--size-2-2);
+  border-radius: var(--embed-action-radius);
+  color: var(--embed-action-color);
+  cursor: var(--cursor);
+
+  & .svg-icon {
+    width: var(--icon-s);
+    height: var(--icon-s);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+      color: var(--icon-color-hover);
+    }
+  }
+}
+
+/* The image widget shows its actions and its resize corner on approach. */
+.image-embed:hover > .embed-actions,
+.internal-embed:hover > .embed-actions {
+  opacity: 1;
+}
+
+.image-wrapper {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.image-resize-corner {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: var(--size-4-5);
+  height: var(--size-4-5);
+  border-end-end-radius: var(--image-radius);
+  background: linear-gradient(to bottom right, transparent 50%, var(--interactive-accent) 50%);
+  opacity: 0;
+  cursor: nwse-resize;
+  transition: opacity var(--anim-duration-fast) ease;
+}
+
+.image-wrapper:hover > .image-resize-corner {
+  opacity: 0.85;
+}
+
+.mod-rtl .image-resize-corner {
+  background: linear-gradient(to bottom left, transparent 50%, var(--interactive-accent) 50%);
+  cursor: nesw-resize;
+}
+
+/* Table widget: cells are edited in place, handles appear at the edges. */
+.cm-table-widget {
+  --table-drag-handle-size: 14px;
+  padding-block: var(--table-drag-handle-size) var(--size-4-5);
+  padding-inline-start: var(--table-drag-handle-size);
+  overflow-x: auto;
+
+  & .table-wrapper {
+    position: relative;
+    width: fit-content;
+    max-width: none;
+  }
+
+  & table.table-editor {
+    margin: 0;
+  }
+
+  & .table-cell-wrapper {
+    min-height: calc(1em * var(--table-line-height));
+    outline: none;
+  }
+
+  & :is(th, td) {
+    position: relative;
+    cursor: text;
+  }
+
+  & :is(th, td).is-selected {
+    background-color: var(--table-selection);
+    box-shadow: inset 0 0 0 var(--table-selection-border-width) var(--table-selection-border-color);
+    mix-blend-mode: var(--table-selection-blend-mode);
+  }
+
+  &.has-focus :is(th, td):focus-within {
+    box-shadow: inset 0 0 0 var(--table-selection-border-width) var(--table-selection-border-color);
+    border-radius: var(--table-selection-border-radius);
+  }
+
+  & .table-col-drag-handle,
+  & .table-row-drag-handle {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-s);
+    background-color: var(--table-drag-handle-background);
+    color: var(--table-drag-handle-color);
+    opacity: 0;
+    cursor: grab;
+    transition: opacity var(--anim-duration-fast) ease;
+
+    &::before {
+      content: '';
+      border-radius: 2px;
+      background-color: currentColor;
+    }
+
+    &:active,
+    &.is-active {
+      background-color: var(--table-drag-handle-background-active);
+      color: var(--table-drag-handle-color-active);
+      opacity: 1;
+    }
+  }
+
+  & .table-col-drag-handle {
+    inset-inline: 0;
+    inset-block-start: calc(var(--table-drag-handle-size) * -1);
+    height: var(--table-drag-handle-size);
+
+    &::before {
+      width: 18px;
+      height: 3px;
+    }
+  }
+
+  & .table-row-drag-handle {
+    inset-block: 0;
+    inset-inline-start: calc(var(--table-drag-handle-size) * -1);
+    width: var(--table-drag-handle-size);
+
+    &::before {
+      width: 3px;
+      height: 14px;
+    }
+  }
+
+  @media (hover: hover) {
+    & th:hover > .table-col-drag-handle,
+    & tr:hover .table-row-drag-handle {
+      opacity: 1;
+    }
+  }
+
+  @media (hover: none) {
+    & .table-col-drag-handle,
+    & .table-row-drag-handle {
+      opacity: 0.6;
+    }
+  }
+
+  /* "Add row" below, "add column" at the end. */
+  & .table-row-btn,
+  & .table-col-btn {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: var(--table-add-button-border-width) dashed var(--table-add-button-border-color);
+    border-radius: var(--radius-s);
+    background-color: var(--table-add-button-background);
+    color: var(--text-faint);
+    opacity: 0;
+    cursor: var(--cursor);
+    transition:
+      opacity var(--anim-duration-fast) ease,
+      color var(--anim-duration-fast) ease;
+
+    &::before {
+      content: '+';
+      font-family: var(--font-interface);
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--interactive-accent);
+        color: var(--text-accent);
+      }
+    }
+  }
+
+  & .table-row-btn {
+    inset-inline: 0;
+    inset-block-start: calc(100% + 3px);
+    height: 14px;
+  }
+
+  & .table-col-btn {
+    inset-block: 0;
+    inset-inline-start: calc(100% + 3px);
+    width: 14px;
+  }
+
+  @media (hover: hover) {
+    &:hover .table-row-btn,
+    &:hover .table-col-btn {
+      opacity: 1;
+    }
+  }
+
+  @media (hover: none) {
+    & .table-row-btn,
+    & .table-col-btn {
+      opacity: 0.7;
+    }
+  }
+}
+
+.HyperMD-table-rtl {
+  direction: rtl;
+}

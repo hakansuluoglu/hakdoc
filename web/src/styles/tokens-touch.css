@@ -44,7 +44,7 @@
   --file-header-justify: center;
 
   --view-header-height: 44px;
-  --view-header-position: fixed;
+  --view-header-position: absolute;
   --view-header-top-offset: calc(var(--safe-area-inset-top) + var(--size-4-1));
   --view-top-spacing: calc(var(--view-header-height) + var(--view-header-top-offset) + var(--size-4-2));
   --view-top-spacing-markdown: calc(var(--view-header-height) + var(--view-header-top-offset) + var(--size-4-2));

@@ -1,0 +1,151 @@
+/*
+ * View header: navigation buttons, breadcrumb and title, view actions.
+ * In flow above the content with a pointer; floating over the content on a phone (mobile.css).
+ */
+
+.view-header {
+  position: var(--view-header-position);
+  z-index: 2;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-4-2);
+  height: var(--view-header-height);
+  padding-inline: var(--size-4-2);
+  border-block-end: var(--file-header-border);
+  background-color: var(--file-header-background);
+  color: var(--text-muted);
+  font-family: var(--file-header-font);
+  font-size: var(--file-header-font-size);
+  font-weight: var(--file-header-font-weight);
+
+  &.is-highlighted {
+    background-color: var(--hd-accent-wash);
+  }
+}
+
+.workspace-leaf.mod-active .view-header {
+  background-color: var(--file-header-background-focused);
+}
+
+/* The setting "Show tab title bar" hides it where a tab row already names the note. */
+body.is-tablet:not(.show-view-header) .mod-root .view-header {
+  display: none;
+}
+
+.view-header-left,
+.view-header-nav-buttons,
+.view-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-2-1);
+}
+
+.view-actions {
+  justify-content: flex-end;
+  border-radius: var(--view-header-action-radius);
+
+  /* Raised only where the header floats. */
+  &.mod-raised {
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+.view-action {
+  border-radius: var(--view-header-action-radius);
+
+  &.mod-bookmarked,
+  &.mod-filled {
+    color: var(--icon-color-active);
+
+    & .svg-icon {
+      fill: currentColor;
+    }
+  }
+}
+
+/* The header's own drawer toggle exists for touch; with a tab row the toggle lives there. */
+.view-header .sidebar-toggle-button.mod-raised {
+  background-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.is-tablet .view-header .mod-left-split-toggle {
+  display: none;
+}
+
+.view-header-title-container {
+  --scroll-fade-offset-left: 0px;
+  --scroll-fade-offset-right: 0px;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: var(--file-header-justify);
+  gap: var(--size-2-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &.mod-fade {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--size-4-4), #000 calc(100% - var(--size-4-4)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--size-4-4), #000 calc(100% - var(--size-4-4)), transparent);
+    padding-inline: var(--size-4-4);
+  }
+}
+
+.view-header-title-parent {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--size-2-1);
+  color: var(--text-faint);
+}
+
+.view-header-breadcrumb {
+  padding: var(--size-2-1) var(--size-2-2);
+  border-radius: var(--radius-s);
+  cursor: var(--cursor);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+      color: var(--text-normal);
+    }
+  }
+
+  &.has-active-menu {
+    background-color: var(--background-modifier-hover);
+    color: var(--text-normal);
+  }
+}
+
+.view-header-breadcrumb-separator {
+  color: var(--text-faint);
+  opacity: 0.6;
+}
+
+.view-header-title {
+  flex: 0 0 auto;
+  padding: var(--size-2-1) var(--size-2-2);
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+  outline: none;
+  cursor: text;
+
+  &:focus {
+    background-color: var(--background-modifier-hover);
+    box-shadow: 0 0 0 1px var(--background-modifier-border-hover);
+  }
+}
