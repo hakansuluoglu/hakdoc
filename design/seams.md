@@ -1162,6 +1162,15 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     `plugins.loadErrors` (id → why an enabled plugin is not running), `plugins.deprecations`,
     `internalPlugins.setPluginEnabled(id, enabled)`, `secretStorage.deleteSecret(id)`,
     `customCss.loaded` (promise of the first load).
+30. **HakDoc's own core plugins carry a `hakdoc-` id.** The agent is a core plugin the reference app
+    does not have. `InternalPluginDefinition.id` is therefore `CorePluginId | HakdocCorePluginId`;
+    the two reference unions (30 ids, 21 on by default) stay exactly as observed. An own id always
+    starts with `hakdoc-` (no reference id and no registry plugin id can collide with it), is on by
+    default, and is stored like any other: one more key in `core-plugins.json` and its options in
+    `<configDir>/<id>.json`. What another app does with a key it does not know was not observed;
+    HakDoc's side of the bargain is that a key that went missing falls back to on (the manager's
+    `defaultOn` rule), and that keys HakDoc does not know are carried over untouched. First such
+    id: `hakdoc-agent`.
 
 ## 7. Open requests
 

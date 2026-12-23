@@ -38,6 +38,12 @@ Nothing else has to be edited: the composition module collects the definitions w
 - **`id` is one of the reference ids** (`CorePluginId` in `obsidian/internal.ts`), so
   `core-plugins.json` stays interchangeable and plugins that look a core plugin up by id find it.
   `defaultOn` must match `CorePluginDefaultOnId`.
+- **HakDoc's own core plugins.** A feature the reference app does not have (the agent) is still a
+  core plugin, with an id from `HakdocCorePluginId`: always prefixed `hakdoc-`, so it cannot collide
+  with a reference id or a community plugin, and on by default. Its switch is one more key in
+  `core-plugins.json` and its options are `<configDir>/<id>.json`; if another app drops the key,
+  the plugin is simply on again (seams Decision 30). Everything else in this file applies
+  unchanged.
 - **`create` runs once at start-up, whether or not the plugin is enabled.** It only constructs the
   instance: no DOM, no requests, no workspace, no file tree. `onload` runs when the plugin is
   switched on, `onunload` when it is switched off; both can happen many times in one session.

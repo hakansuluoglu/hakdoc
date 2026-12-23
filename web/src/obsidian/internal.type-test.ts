@@ -16,6 +16,7 @@ import type {
   ComponentInternal,
   CorePluginDefaultOnId,
   CorePluginId,
+  HakdocCorePluginId,
   CorePluginInstanceMembers,
   CustomCss,
   EditorBuiltins,
@@ -598,7 +599,9 @@ export type CorePlugins = [
   Assert<Equal<UnionSize<CorePluginDefaultOnId>, 21>>,
   Assert<Extends<CorePluginDefaultOnId, CorePluginId>>,
   Assert<Extends<keyof CorePluginInstanceMembers, CorePluginId>>,
-  Assert<Equal<InternalPluginDefinition['id'], CorePluginId>>,
+  Assert<Equal<InternalPluginDefinition['id'], CorePluginId | HakdocCorePluginId>>,
+  Assert<Equal<Extract<HakdocCorePluginId, CorePluginId>, never>>,
+  Assert<Extends<HakdocCorePluginId, `hakdoc-${string}`>>,
 ];
 
 // ---------------------------------------------------------------------------------------------

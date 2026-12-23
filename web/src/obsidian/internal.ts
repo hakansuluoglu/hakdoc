@@ -280,6 +280,13 @@ export type CorePluginDefaultOnId =
   | 'bases';
 
 /**
+ * Core plugins the reference app does not have: HakDoc's own features that are built the same way
+ * (seams Decision 30). Their ids start with `hakdoc-`, so they can never collide with a reference id
+ * or a community plugin's, and every one of them is on by default.
+ */
+export type HakdocCorePluginId = 'hakdoc-agent';
+
+/**
  * What `web/src/core/<id>/index.ts` default-exports [ARCH internal plugins]. A core feature is an
  * ordinary `Plugin` subclass written against the public API. `create` runs once at registration,
  * whether or not the plugin is enabled, so `internalPlugins.plugins[id].instance` always exists;
@@ -288,13 +295,13 @@ export type CorePluginDefaultOnId =
  * `saveData` read and write `<configDir>/<id>.json` [PL §6.4].
  */
 export interface InternalPluginDefinition {
-  /** One of the 30 observed ids, so `core-plugins.json` stays interchangeable [PL §6.4]. */
-  id: CorePluginId;
+  /** One of the 30 observed ids, so `core-plugins.json` stays interchangeable [PL §6.4], or one of HakDoc's own. */
+  id: CorePluginId | HakdocCorePluginId;
   /** Display name [PL §6.4]. */
   name: string;
   /** Shown in settings [PL §6.4]. */
   description?: string;
-  /** Enabled when `core-plugins.json` has no entry for the id; must match {@link CorePluginDefaultOnId} [ARCH internal plugins]. */
+  /** Enabled when `core-plugins.json` has no entry for the id; must match {@link CorePluginDefaultOnId} (HakDoc's own ids are on) [ARCH internal plugins]. */
   defaultOn: boolean;
   /** Returns the `Plugin` subclass instance; must not touch the workspace layout or the file tree [ARCH internal plugins]. */
   create(app: O.App, manifest: O.PluginManifest): O.Plugin;
