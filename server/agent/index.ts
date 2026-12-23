@@ -138,7 +138,9 @@ export function createAgent(options: { dataDir: string; vault: VaultFs; watcher:
       clearInterval(ping);
       unsubscribe();
       unregister();
-      res.end();
+      // When the server ends the stream (shutdown, slow reader) the connection goes with it: a
+      // client that is not reading would otherwise hold up `server.close`.
+      res.end(() => req.socket.destroy());
     };
     const send = (event: AgentEvent): void => {
       if (ended) return;
