@@ -38,8 +38,21 @@ export interface SyncDisplay {
   detail: string;
 }
 
-/** How long after the last keystroke a save normally lands: the editor waits 2 s, the request takes the rest. */
-export const SAVE_GRACE_MS = 8000;
+/** The editor writes two seconds after the last keystroke. */
+const SAVE_DEBOUNCE_MS = 2000;
+/** What a request may take before the vault layer gives up on it and queues the write instead. */
+const DEFAULT_WRITE_DEADLINE_MS = 15_000;
+/** Slack on top of the two, so a write that is merely slow is never reported as stuck. */
+const GRACE_MARGIN_MS = 5000;
+
+/**
+ * How long text may stay unwritten before that is worth telling: the editor's wait plus the time
+ * the vault layer allows a request. Until then a save is on its way ("Saving…"); a connection that
+ * hangs ends in the offline queue within that time, and only a refused save is left over after it.
+ */
+export function saveGraceMs(writeDeadlineMs: number = DEFAULT_WRITE_DEADLINE_MS): number {
+  return SAVE_DEBOUNCE_MS + writeDeadlineMs + GRACE_MARGIN_MS;
+}
 const POLL_MS = 300;
 /** Editing counts as unsaved for this long even before the view has marked itself dirty. */
 const EDIT_SETTLE_MS = 600;
@@ -183,7 +196,7 @@ export class SyncStatus {
       settingsPending: this.queue.settingsPending,
       failed: this.queue.failed,
       unsaved,
-      stalled: unsaved && quietFor > SAVE_GRACE_MS,
+      stalled: unsaved && quietFor > saveGraceMs((vault.adapter as unknown as { writeDeadlineMs?: number })?.writeDeadlineMs),
     };
   }
 
@@ -235,13 +248,14 @@ export function mountSyncIndicators(app: AppInternal, status: SyncStatus, open: 
     open();
   });
 
-  // --- View headers (every view that has one; the stylesheet shows it where the status bar is not) ---
+  // --- View headers of the main area (the stylesheet shows it where the status bar is not). Side
+  // panes keep their headers to themselves: one indicator per tab is enough. ---
   const buttons = new Map<object, { el: HTMLElement }>();
   const attach = (): void => {
     const workspace = app.workspace;
     if (!workspace || !anyPhase(workspace).rootSplit) return;
     const live = new Set<object>();
-    workspace.iterateAllLeaves((leaf) => {
+    workspace.iterateRootLeaves((leaf) => {
       const view = leaf.view as unknown as (DirtyView & object) | undefined;
       if (!view || !(view.actionsEl instanceof HTMLElement) || typeof view.addAction !== 'function') return;
       live.add(view);

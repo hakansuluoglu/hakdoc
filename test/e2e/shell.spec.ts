@@ -214,10 +214,20 @@ test.describe('sync status', () => {
   test('saved, saving, offline with a count, and the panel with retry and discard', async ({ page, request }, testInfo) => {
     const phone = testInfo.project.name === 'phone';
     const problems = await open(page);
+    const status = indicator(page, phone);
+    // There from the first screen on, also when no note is open yet.
+    await page.evaluate(() => {
+      const workspace = (window as any).app.workspace;
+      workspace.setActiveLeaf(workspace.getLeaf('tab'), { focus: true });
+    });
+    expect(await page.evaluate(() => (window as any).app.workspace.activeLeaf.view.getViewType())).toBe('empty');
+    await expect(status).toBeVisible();
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Saved');
     const note = `Shell sync ${testInfo.project.name}.md`;
     await openNote(page, note, 'start\n');
-    const status = indicator(page, phone);
     await expect(status).toBeVisible();
+    // One per tab of the main area, none in the side panes.
+    expect(await page.locator('.workspace-drawer .hakdoc-sync-status').count()).toBe(0);
     await expect(status).toHaveAttribute('aria-label', 'Sync status: Saved');
     if (phone) {
       const box = await status.boundingBox();
@@ -489,6 +499,31 @@ test.describe('touch and platform glue', () => {
     await page.goBack();
     await expect(page.locator('.menu')).toHaveCount(0);
 
+    // The settings: on a phone one step back from an open tab to the list, then out.
+    await page.evaluate(() => (window as any).app.setting.open());
+    const settings = page.locator('.modal.mod-settings');
+    await expect(settings).toBeVisible();
+    if (phone) {
+      await page.evaluate(() => {
+        const setting = (window as any).app.setting;
+        setting.openTab(setting.settingTabs[0]);
+      });
+      await expect(settings).toHaveClass(/is-tab-open/);
+      await page.goBack();
+      await expect(settings).not.toHaveClass(/is-tab-open/);
+      await expect(settings).toBeVisible();
+    }
+    await page.goBack();
+    await expect(settings).toHaveCount(0);
+
+    // The tab switcher (phone).
+    if (phone) {
+      await page.evaluate(() => (window as any).app.mobileTabSwitcher.open());
+      await expect(page.locator('.mobile-tab-switcher')).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('.mobile-tab-switcher')).toHaveCount(0);
+    }
+
     // A drawer that lies over the note (phone).
     if (phone) {
       await page.locator('.workspace-leaf.mod-active .view-header .sidebar-toggle-button.mod-left').click();
@@ -524,6 +559,28 @@ test.describe('touch and platform glue', () => {
     const shown = await page.evaluate(() => (window as any).app.hotkeyManager.getDefaultHotkeys('workspace:new-tab'));
     expect(shown[0]).toEqual({ modifiers: ['Ctrl', 'Alt'], key: 'T' });
     expect(shown[1]).toEqual({ modifiers: ['Mod'], key: 'T' });
+    // No alternative takes a chord another command already has, whichever key Mod is on the device.
+    const clashes = await page.evaluate(() => {
+      const app = (window as any).app;
+      const added = new Set<string>();
+      const seen = new Map<string, string>();
+      const out: string[] = [];
+      for (const mod of ['Meta', 'Ctrl']) {
+        seen.clear();
+        for (const id of Object.keys(app.commands.commands)) {
+          for (const hotkey of app.hotkeyManager.getDefaultHotkeys(id) ?? []) {
+            const chord = [...new Set(hotkey.modifiers.map((name: string) => (name === 'Mod' ? mod : name)))].sort().join('+') + '+' + String(hotkey.key).toLowerCase();
+            const other = seen.get(chord);
+            if (other && other !== id) out.push(`${mod}: ${chord} is both ${other} and ${id}`);
+            seen.set(chord, id);
+            added.add(id);
+          }
+        }
+      }
+      return out.filter((line) => /Alt\+Ctrl\+/.test(line));
+    });
+    expect(clashes).toEqual([]);
+
     // The reference shortcut still works where the browser lets it through (an installed app window).
     // (This profile reports Windows, where Mod is Ctrl.)
     await page.keyboard.press('Control+KeyT');

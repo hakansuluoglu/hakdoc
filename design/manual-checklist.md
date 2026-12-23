@@ -104,7 +104,7 @@ through could not be observed. The table is what the browsers document; please c
 | ⌘N new note | browser's (new window) | same expectation as ⌘W | ⌃⌥N |
 | ⌘⇧T reopen closed tab | browser's | expected to work | ⌃⌥⇧T |
 | ⌘1 … ⌘9 go to tab | Chrome passes them to the page; Safari uses them for its own tabs | expected to work | ⌃⌥1 … ⌃⌥9 |
-| ⌃Tab / ⌃⇧Tab next / previous tab | browser's | expected to work | ⌃⌥→ / ⌃⌥← |
+| ⌃Tab / ⌃⇧Tab next / previous tab | browser's | expected to work | ⌃⌥Page Down / ⌃⌥Page Up (on a laptop: fn with ⌃⌥↓ / ⌃⌥↑) |
 | ⌘Q, ⌘H, ⌘M, ⌘Tab, ⌘Space | never reach any page | never | none |
 
 In a tab the alternative is the shortcut shown in menus and in the command palette; in the

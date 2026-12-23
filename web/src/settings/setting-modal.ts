@@ -169,6 +169,12 @@ export class SettingModal extends Modal implements I.SettingModal {
     super.close();
   }
 
+  /** "Back" (browser button, back swipe): on a phone a step from the open tab to the list, otherwise out of the settings. */
+  onHistoryBack(): void {
+    if (Platform.isPhone && this.modalEl.hasClass('is-tab-open')) this.showTabList();
+    else this.close();
+  }
+
   /** Hides the active tab; `lastTabId` stays so the next `open()` returns to it. */
   private hideActiveTab(guarded: boolean): void {
     const tab = this.activeTab as Tab | null;

@@ -18,8 +18,9 @@ export const TAB_SAFE_HOTKEYS: Record<string, Hotkey> = {
   'workspace:new-tab': alt('T'),
   'workspace:close': alt('W'),
   'workspace:undo-close-pane': alt('T', 'Shift'),
-  'workspace:next-tab': alt('ArrowRight'),
-  'workspace:previous-tab': alt('ArrowLeft'),
+  // Not the arrow keys: Ctrl+Alt+Arrow is "go back / forward" where Mod is Ctrl.
+  'workspace:next-tab': alt('PageDown'),
+  'workspace:previous-tab': alt('PageUp'),
   'workspace:goto-last-tab': alt('9'),
   'file-explorer:new-file': alt('N'),
   ...Object.fromEntries(Array.from({ length: 8 }, (_unused, index) => [`workspace:goto-tab-${index + 1}`, alt(String(index + 1))])),

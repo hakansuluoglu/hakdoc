@@ -5,7 +5,7 @@ import { applyTabSafeHotkeys, TAB_SAFE_HOTKEYS } from './hotkeys';
 import { keyboardVisible } from './keyboard';
 import { installLongPress, LONG_PRESS_MS, SYNTHETIC_FLAG } from './long-press';
 import { formatSize, plural, relativeTime, t } from './strings';
-import { describeSync, isSettingsPath } from './sync-status';
+import { describeSync, isSettingsPath, saveGraceMs } from './sync-status';
 import { toHexColour } from './theme-color';
 
 afterEach(() => {
@@ -44,6 +44,11 @@ describe('describeSync: the most urgent state wins', () => {
   it('is "Saving…" while an editor has fresh changes, and "Unsaved changes" when they stay unwritten', () => {
     expect(describeSync({ ...base, unsaved: true })).toMatchObject({ kind: 'saving', label: 'Saving…' });
     expect(describeSync({ ...base, unsaved: true, stalled: true })).toMatchObject({ kind: 'unsaved', label: 'Unsaved changes' });
+  });
+
+  it('calls unwritten text stuck only after the editor\'s wait and the request deadline have passed', () => {
+    expect(saveGraceMs()).toBeGreaterThan(2000 + 15_000);
+    expect(saveGraceMs(60_000)).toBeGreaterThan(62_000);
   });
 
   it('counts what waits while offline', () => {
