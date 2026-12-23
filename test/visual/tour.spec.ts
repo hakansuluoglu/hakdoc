@@ -396,6 +396,12 @@ for (const variant of VARIANTS) {
           css,
         );
         await page.waitForTimeout(800);
+      } else {
+        // One server serves every variant: a theme left active by an earlier one must not colour this one.
+        await tour.app((app) => {
+          if (app.vault.getConfig('cssTheme')) app.customCss.setTheme('');
+        });
+        await page.waitForTimeout(300);
       }
       await tour.reset();
 
@@ -753,6 +759,7 @@ for (const variant of VARIANTS) {
         await measure(tour, '25-navbar-menu');
       });
 
+      if (variant === 'minimal') await tour.app((app) => app.customCss.setTheme('')).catch(() => {});
       tour.finish();
       // The tour itself only fails on what makes its evidence worthless.
       if (!ONLY.length) expect(tour.report.shots.length, 'screenshots written').toBeGreaterThan(40);
