@@ -304,18 +304,22 @@ export class AllPropertiesView extends ItemView {
     let skipped = 0;
     let failed = 0;
     for (const file of app.vault.getMarkdownFiles()) {
-      const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter;
-      if (!frontmatter || !Object.keys(frontmatter).some((key) => key.toLowerCase() === wanted)) continue;
+      const cache = app.metadataCache.getFileCache(file);
+      const frontmatter = cache?.frontmatter;
+      // Frontmatter the index could not read may still have the property: only its text can tell.
+      const candidate = frontmatter ? Object.keys(frontmatter).some((key) => key.toLowerCase() === wanted) : cache?.sections?.[0]?.type === 'yaml';
+      if (!candidate) continue;
       if (!(file instanceof TFile)) continue;
       try {
-        let conflict = false;
+        let status = '';
         const changed = await editNoteText(this.app, file, (text) => {
           const outcome = renamePropertyInText(text, info.name, name);
-          conflict = outcome.status === 'conflict';
+          status = outcome.status;
           return outcome.status === 'renamed' ? outcome.text : null;
         });
         if (changed) renamed++;
-        else if (conflict) skipped++;
+        else if (status === 'conflict') skipped++;
+        else if (status === 'unreadable') failed++;
       } catch (error) {
         console.error(error);
         failed++;
