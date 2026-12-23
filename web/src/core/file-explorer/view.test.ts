@@ -522,4 +522,16 @@ describe('files dropped from the desktop', () => {
     expect(rig.vault.getAbstractFileByPath('Photos')).toBeNull();
     expect((Notice as any).messages).toEqual(['Uploaded 2 files to Vault root.']);
   });
+
+  it('does not read a file larger than the server takes, and uploads the rest of the drop', async () => {
+    rig = await createRig(['Welcome.md']);
+    const read = vi.fn(async () => new ArrayBuffer(0));
+    const huge = { relativePath: 'Videos/huge.mov', file: { name: 'huge.mov', size: 512 * 1024 * 1024 + 1, arrayBuffer: read } as unknown as File };
+    const created = await rig.actions.upload([huge, dropped('small.png')], rig.vault.root);
+    expect(read).not.toHaveBeenCalled();
+    expect(created.map((file) => file.path)).toEqual(['small.png']);
+    // Nothing is left behind for the file that was refused.
+    expect(rig.vault.getAbstractFileByPathInsensitive('Videos')).toBeNull();
+    expect((Notice as any).messages).toEqual(['“huge.mov” was not uploaded: it is larger than 512 MB.', 'Uploaded “small.png” to Vault root.']);
+  });
 });

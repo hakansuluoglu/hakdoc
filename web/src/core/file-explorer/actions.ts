@@ -10,6 +10,8 @@ import { breaksLinks, cleanName, FORBIDDEN_CHARS, nameProblem } from './names';
 import { t } from './strings';
 
 const ROOT = '/';
+/** The largest body the server takes for one file (`express.raw` limit in server/http/fs-routes.ts). */
+const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
 function join(folder: string, name: string): string {
   return folder === ROOT || folder === '' ? name : `${folder}/${name}`;
@@ -178,6 +180,11 @@ export class FileActions {
         const segments = entry.relativePath.split('/').map(safeSegment).filter((segment) => segment !== '');
         const name = segments.pop() ?? safeSegment(entry.file.name);
         if (!name) continue;
+        // Refused before it is read: the whole file would be held in memory only for the server to turn it down.
+        if (entry.file.size > MAX_UPLOAD_BYTES) {
+          new Notice(t('notice.upload-too-big', { name, limit: `${MAX_UPLOAD_BYTES / (1024 * 1024)} MB` }));
+          continue;
+        }
         try {
           let parent = folder.path;
           for (const segment of segments) {
