@@ -75,10 +75,26 @@ div.cm-table-widget:where(:not(.cm-embed-block)) {
  * which slid the list titles of a board under the header buttons; at the bottom nothing was
  * reserved, so the last row of a short view (the last setting of Style Settings) lay under the bar
  * and could not be tapped. Notes are excluded: their own scrollers carry both spacings so that text
- * can scroll under the header. The empty tab centres its own message.
+ * can scroll under the header. The empty tab centres its own message. The core views that keep
+ * clear of header and bar themselves are excluded too: the graph is laid out over the whole
+ * `.view-content` (a padding squashed the drawing and moved every tap), the agent and the media
+ * views pad their own content, and would get both spacings twice.
  * Lasting fix: reserve the room in `mobile.css` with something a view's own padding cannot undo.
  */
-.is-phone .mod-root .workspace-leaf-content:not([data-type='markdown'], [data-type='empty']) > .view-content {
+.is-phone
+  .mod-root
+  .workspace-leaf-content:not(
+    [data-type='markdown'],
+    [data-type='empty'],
+    [data-type='graph'],
+    [data-type='localgraph'],
+    [data-type='hakdoc-agent'],
+    [data-type='image'],
+    [data-type='audio'],
+    [data-type='video'],
+    [data-type='pdf']
+  )
+  > .view-content {
   padding-block: var(--view-top-spacing) var(--view-bottom-spacing);
 }
 
