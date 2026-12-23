@@ -565,6 +565,22 @@ describe('Vault: changes made elsewhere', () => {
     expect(h.log).toEqual(['modify a.md']);
   });
 
+  it('does not bring a path back on an old creation report after this client renamed the file away', async () => {
+    const h = await start();
+    h.server.echo = 'manual';
+    const file = await h.vault.create('Untitled.md', '');
+    const created = { type: 'file' as const, ctime: file.stat.ctime, mtime: file.stat.mtime, size: file.stat.size };
+    // The echo of the creation reaches the tab while the rename is on its way to the server.
+    const renaming = h.vault.rename(file, 'Named.md');
+    h.socket.emitChange({ event: 'create', path: 'Untitled.md', stat: created });
+    await renaming;
+    await afterRenameWindow();
+    await settle();
+    expect(h.vault.getFileByPath('Untitled.md')).toBeNull();
+    expect(h.vault.getFileByPath('Named.md')).toBe(file);
+    expect(h.log).toEqual(['create Untitled.md', 'rename Untitled.md -> Named.md']);
+  });
+
   it('applies a foreign change even when the server tagged it with this client', async () => {
     const h = await start({ 'a.md': 'mine' });
     const file = h.vault.getFileByPath('a.md')!;

@@ -141,8 +141,13 @@ export class RemoteSync {
       // An event listener may have changed the picture since `due` was computed.
       if (this.wanted.get(path) !== wanted) continue;
       this.wanted.delete(path);
-      if (wanted.stat) this.upsert(path, wanted.stat);
-      else if (wanted.epoch !== this.host.localEpoch(path)) {
+      if (wanted.stat) {
+        // The mirror case of the deletion below: this client moved or removed the path after the
+        // report came in (the late echo of a creation, say). Adding an entry is not something to
+        // do on old news either; the server says whether the path really exists.
+        if (!this.host.lookup(path) && wanted.epoch !== this.host.localEpoch(path)) this.host.recheck(path);
+        else this.upsert(path, wanted.stat);
+      } else if (wanted.epoch !== this.host.localEpoch(path)) {
         // This client worked on the path after the deletion was reported (it may have written the
         // file back): removing an entry is not something to do on old news.
         this.host.recheck(path);

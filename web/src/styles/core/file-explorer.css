@@ -1,0 +1,102 @@
+/*
+ * File explorer: what the virtualised file tree needs on top of the shared tree rows
+ * (navigation.css). Only existing custom properties are used.
+ */
+
+.nav-files-container {
+  /* How far one nesting level moves a row: the children container's margin, guide line and padding. */
+  --hd-nav-indent: calc(var(--nav-item-children-margin-start) + var(--nav-item-children-padding-start) + var(--nav-indentation-guide-width));
+
+  position: relative;
+  /* Rows are clicked, dragged and held; their text is never selected by accident. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+
+  /* The keyboard's place is shown on a row (`has-focus`), not around the whole pane. */
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
+
+  /* The drop target when it is the vault itself. */
+  &.is-being-dragged-over {
+    box-shadow: inset 0 0 0 2px var(--interactive-accent);
+    background-color: var(--hd-accent-wash);
+  }
+
+  /*
+   * The gap between rows is a transparent border, not a margin. Margins of nested rows collapse
+   * through their containers, and then the height of the rows that are not rendered could not be
+   * stated exactly; with a border every row is as tall as it measures.
+   */
+  & .tree-item-self {
+    margin-block-end: 0;
+    border-block-end: var(--nav-item-margin-bottom) solid transparent;
+    background-clip: padding-box;
+    touch-action: pan-y;
+  }
+
+  /* The sizing element at the top of every list of rows takes no part in the layout of the rows. */
+  & .tree-item-children > div:first-child:not(.tree-item),
+  & > div > div:first-child:not(.tree-item) {
+    flex: none;
+    pointer-events: none;
+  }
+
+  & .tree-item-inner[contenteditable='true'] {
+    cursor: text;
+    overflow-wrap: anywhere;
+    -webkit-user-modify: read-write-plaintext-only;
+  }
+
+  & .pane-empty {
+    padding-block-start: var(--size-4-8);
+  }
+}
+
+/* The folder a drop would go into: the folder's block is washed, its title outlined. */
+.nav-files-container .nav-folder.is-being-dragged-over > .nav-folder-title {
+  background-color: transparent;
+}
+
+/* Off screen, but focusable: holds the phone keyboard open while a new file is being created. */
+.file-explorer-keyboard-holder {
+  position: fixed;
+  inset-block-start: 40%;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+  /* Below 16px a phone zooms into a field when it takes the focus. */
+  font-size: 16px;
+}
+
+.is-phone .nav-files-container .tree-item-inner[contenteditable='true'] {
+  font-size: max(1em, 16px);
+}
+
+/* Fingers hold a row for its menu; the browser's own drag of the row would compete with that. */
+@media (pointer: coarse) {
+  .nav-files-container .tree-item-self {
+    -webkit-user-drag: none;
+  }
+
+  .nav-files-container .tree-item-inner[contenteditable='true'] {
+    font-size: max(1em, 16px);
+  }
+}
+
+/* The last rows scroll clear of the navigation bar that floats over the bottom of a phone. */
+.is-phone .nav-files-container {
+  padding-block-end: var(--view-bottom-spacing);
+}
+
+/* The folder list of "Move to…": paths can be long, the end of a path is what tells folders apart. */
+.prompt.mod-move-file .suggestion-item {
+  overflow-wrap: anywhere;
+}
