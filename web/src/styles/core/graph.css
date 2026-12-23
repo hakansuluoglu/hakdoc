@@ -1,0 +1,310 @@
+/*
+ * Graph view: the canvas, the colour probes themes style, and the settings panel.
+ */
+
+.graph-view-content,
+.is-phone .mod-root .workspace-leaf-content:is([data-type='graph'], [data-type='localgraph']) > .view-content {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.graph-view-canvas {
+  /* Its long description is for screen readers; a tooltip following the pointer would be noise. */
+  --no-tooltip: true;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &.is-hovering-node {
+    cursor: var(--cursor-link, pointer);
+  }
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 var(--size-2-1) var(--background-modifier-border-focus);
+  }
+}
+
+.graph-view-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--size-4-8);
+  color: var(--text-muted);
+  font-size: var(--font-ui-medium);
+  line-height: var(--line-height-normal);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+/*
+ * The colours of the drawing. The canvas reads `color` and `opacity` of these elements, so a
+ * theme or a snippet recolours the graph with ordinary CSS.
+ */
+.graph-view {
+  display: none;
+
+  &.color-fill {
+    color: var(--graph-node);
+  }
+
+  &.color-fill-tag {
+    color: var(--graph-node-tag);
+  }
+
+  &.color-fill-attachment {
+    color: var(--graph-node-attachment);
+  }
+
+  &.color-fill-unresolved {
+    color: var(--graph-node-unresolved);
+    opacity: 0.6;
+  }
+
+  &.color-fill-focused {
+    color: var(--graph-node-focused);
+  }
+
+  &.color-fill-highlight {
+    color: var(--interactive-accent);
+  }
+
+  &.color-line {
+    color: var(--graph-line);
+  }
+
+  &.color-line-highlight {
+    color: var(--interactive-accent);
+  }
+
+  &.color-arrow {
+    color: var(--graph-text);
+    opacity: 0.5;
+  }
+
+  &.color-text {
+    color: var(--graph-text);
+  }
+
+  &.color-circle {
+    color: var(--graph-node-focused);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Buttons over the canvas and the settings panel
+ * --------------------------------------------------------------------------------------------- */
+
+.graph-view-content {
+  --graph-edge: var(--size-4-2);
+  --graph-top: calc(var(--view-top-spacing, 0px) + var(--graph-edge));
+  --graph-button-size: calc(var(--touch-size-xs) + (var(--touch-size-m) - var(--touch-size-xs)) * var(--hd-touch));
+}
+
+.graph-view-content > .graph-controls-button {
+  position: absolute;
+  inset-block-start: var(--graph-top);
+  inset-inline-end: var(--graph-edge);
+  width: var(--graph-button-size);
+  height: var(--graph-button-size);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+
+  /* In the bottom corner at the start side: clear of the settings panel and of the status bar. */
+  &.mod-fit {
+    inset-block: auto calc(var(--view-bottom-spacing, 0px) + var(--graph-edge));
+    inset-inline: var(--graph-edge) auto;
+  }
+}
+
+.graph-controls {
+  position: absolute;
+  inset-block-start: var(--graph-top);
+  inset-inline-end: var(--graph-edge);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--graph-controls-width), calc(100% - var(--graph-edge) * 2));
+  max-height: calc(100% - var(--graph-top) - var(--view-bottom-spacing, 0px) - var(--graph-edge));
+  padding: var(--size-4-2) var(--size-4-3) var(--size-4-3);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+
+  &.is-close {
+    display: none;
+  }
+
+  /* The panel's own buttons sit in its top corner, beside the first section's title. */
+  & > .graph-controls-button {
+    position: absolute;
+    inset-block-start: var(--size-4-1);
+    width: var(--graph-button-size);
+    height: var(--graph-button-size);
+
+    &.mod-close {
+      inset-inline-end: var(--size-4-1);
+    }
+
+    &.mod-reset {
+      inset-inline-end: calc(var(--size-4-1) + var(--graph-button-size));
+    }
+  }
+}
+
+.graph-control-section {
+  & > .tree-item-self {
+    min-height: var(--graph-button-size);
+    padding-inline: var(--size-4-5) 0;
+    border-radius: var(--radius-s);
+    cursor: var(--cursor);
+  }
+
+  /* Room for the two buttons beside the first title. */
+  &:first-of-type > .tree-item-self {
+    margin-inline-end: calc(var(--graph-button-size) * 2);
+  }
+
+  & > .tree-item-children {
+    margin: 0;
+    padding: 0 0 var(--size-4-2);
+    border: 0;
+  }
+
+  & + .graph-control-section {
+    border-block-start: var(--border-width) solid var(--background-modifier-border);
+  }
+
+  & .setting-item {
+    gap: var(--size-4-2);
+    padding: var(--size-2-3) 0;
+    border: 0;
+  }
+
+  & .setting-item-name {
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+  }
+
+  /* The name above, the value and the slider below it across the whole width. */
+  & .setting-item.mod-slider {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--size-2-1);
+
+    & .setting-item-info {
+      flex: 0 0 auto;
+    }
+
+    & .setting-item-control {
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+      justify-content: stretch;
+    }
+
+    & .slider-value {
+      order: 1;
+      flex: 0 0 auto;
+    }
+
+    & input.slider {
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+    }
+  }
+
+  & .setting-item.mod-toggle .setting-item-info {
+    flex: 1 1 auto;
+  }
+
+  /* These fields carry their names for assistive technology; the visible label is right beside them. */
+  & input,
+  & .checkbox-container {
+    --no-tooltip: true;
+  }
+
+  & .setting-item.mod-search-setting {
+    & .setting-item-info {
+      display: none;
+    }
+
+    & .setting-item-control,
+    & .search-input-container {
+      flex: 1 1 auto;
+      width: 100%;
+    }
+  }
+}
+
+.graph-control-section-header {
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+
+.graph-color-groups-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+
+  &:not(:empty) {
+    margin-block-end: var(--size-4-2);
+  }
+}
+
+.graph-color-group {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+
+  & > input[type='text'] {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  & > input[type='color'],
+  & > .clickable-icon {
+    flex: 0 0 auto;
+  }
+
+  & > .clickable-icon {
+    width: var(--graph-button-size);
+    height: var(--graph-button-size);
+  }
+}
+
+.graph-color-button-container {
+  display: flex;
+  justify-content: center;
+
+  & > button {
+    min-height: var(--input-height);
+  }
+}
+
+/* Phone: the buttons clear the floating header, and the panel is as wide as the screen allows. */
+.is-phone .graph-view-content {
+  --graph-edge: var(--size-4-3);
+}
+
+.is-phone .graph-controls {
+  width: calc(100% - var(--graph-edge) * 2);
+}
