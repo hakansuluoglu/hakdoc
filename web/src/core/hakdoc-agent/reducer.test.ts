@@ -54,6 +54,23 @@ describe('transcript reducer', () => {
     expect((state.turns[0]!.items[0] as BlockItem).text).toBe('Once');
   });
 
+  it('keeps the text of a block whose full text was logged after a tool call made while it was open', () => {
+    // An OpenAI-compatible answer keeps its text block open while tool calls start; the log stores
+    // the block's full text, numbered as its last delta, when the block closes.
+    const state = reduce([
+      { seq: 9, ts: 1, turnId: 't1', type: 'turn.started', userText: 'hi', context: {}, model: 'm', writeMode: 'ask' },
+      { seq: 10, ts: 1, turnId: 't1', type: 'block.start', blockId: '1.0', kind: 'text' },
+      { seq: 21, ts: 1, turnId: 't1', type: 'tool.started', callId: 'c1', name: 'read_note', iteration: 1 },
+      { seq: 20, ts: 1, turnId: 't1', type: 'block.delta', blockId: '1.0', text: 'Let me check your daily note first.', full: true },
+      { seq: 22, ts: 1, turnId: 't1', type: 'block.stop', blockId: '1.0' },
+    ] as AgentEvent[]);
+    expect(state.turns[0]!.items[0]).toEqual({ kind: 'text', id: '1.0', text: 'Let me check your daily note first.', open: false });
+    expect(state.lastSeq).toBe(22);
+    // Anything else below the mark is still ignored.
+    reduce([{ seq: 15, ts: 1, turnId: 't1', type: 'block.delta', blockId: '1.0', text: ' again' }] as AgentEvent[], state);
+    expect((state.turns[0]!.items[0] as BlockItem).text).toBe('Let me check your daily note first.');
+  });
+
   it('shows a block whose start was before the replay point', () => {
     const state = reduce(log(started('t1'), { type: 'block.delta', turnId: 't1', blockId: '2.0', text: 'so far', full: true }));
     expect(state.turns[0]!.items).toEqual([{ kind: 'text', id: '2.0', text: 'so far', open: true }]);

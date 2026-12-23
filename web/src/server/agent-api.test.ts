@@ -136,6 +136,28 @@ describe('AgentEventStream', () => {
     expect(s.calls[1]!.init.signal?.aborted).toBe(true);
   });
 
+  it("passes on a block's full text that the log holds after later events, without moving its mark", async () => {
+    const streams: Array<ReturnType<typeof openStream>> = [];
+    const s = setup((call) => {
+      const stream = openStream(call.init.signal);
+      streams.push(stream);
+      return stream.response;
+    });
+    const stream = s.open();
+    await tick();
+    streams[0]!.send(
+      frame({ seq: 10, type: 'block.start' }) +
+        frame({ seq: 21, type: 'tool.started' }) +
+        frame({ seq: 20, type: 'block.delta', full: true, text: 'Let me check.' }) +
+        frame({ seq: 20, type: 'block.delta', text: 'a delta is not repeated' }) +
+        frame({ seq: 22, type: 'block.stop' }),
+    );
+    await tick();
+    expect(s.events.map((event) => event.seq)).toEqual([10, 21, 20, 22]);
+    expect(stream.lastSeq).toBe(22);
+    stream.close();
+  });
+
   it('keeps retrying through network errors and gateway errors, and gives up when the session is gone', async () => {
     const stream = openStream();
     const s = setup((_call, index) => {

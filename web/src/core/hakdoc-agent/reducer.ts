@@ -102,7 +102,17 @@ function setChangeStatus(state: TranscriptState, changeId: string, status: Chang
  * and are ignored, so a replay that overlaps what is on screen is harmless.
  */
 export function applyEvent(state: TranscriptState, event: AgentEvent): TranscriptState {
-  if (event.seq <= state.lastSeq) return state;
+  if (event.seq <= state.lastSeq) {
+    // A block's full text is logged when the block closes, numbered as its last delta, so a replay
+    // can bring it after events that came while the block was open (an OpenAI-compatible answer
+    // keeps its text open while tool calls start). It is always the block's whole text so far.
+    if (event.type === 'block.delta' && event.full) {
+      const turn = findTurn(state, event.turnId);
+      const block = turn ? findBlock(turn, event.blockId) : undefined;
+      if (block) block.text = event.text;
+    }
+    return state;
+  }
   state.lastSeq = event.seq;
 
   if (event.type === 'session.updated') {
