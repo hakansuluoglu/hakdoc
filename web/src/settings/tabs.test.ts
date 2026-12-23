@@ -12,6 +12,7 @@ import { Plugin } from '../obsidian/plugin/plugin';
 import { PluginSettingTab } from '../obsidian/plugin/setting-tab';
 import { MarkdownRenderer, Modal, Notice } from '../obsidian/plugin/testing/fake-ui';
 import { createTestApp, pluginFiles, pluginSource, tick, type TestApp, type TestAppOptions } from '../obsidian/plugin/testing/harness';
+import { rgbToHex } from './tabs/appearance';
 import { hotkeyFromEvent } from './tabs/hotkeys';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -495,5 +496,15 @@ describe('About tab', () => {
     expect(value('Vault ID')).toBe('feedfacefeedface');
     expect(el.textContent).toContain('Test vault');
     expect(button(el, 'Reload')).toBeDefined();
+  });
+});
+
+describe('appearance tab helpers', () => {
+  it('turns a computed colour into the hex form a colour input takes', () => {
+    expect(rgbToHex('rgb(246, 148, 49)')).toBe('#f69431');
+    expect(rgbToHex('rgba(0, 0, 0, 0.5)')).toBe('#000000');
+    expect(rgbToHex('rgb(255 255 255)')).toBe('#ffffff');
+    expect(rgbToHex('hsl(30, 92%, 58%)')).toBe('');
+    expect(rgbToHex('')).toBe('');
   });
 });
