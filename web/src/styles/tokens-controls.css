@@ -73,7 +73,7 @@ body {
   --slider-s-thumb-size: 12px;
   --slider-s-thumb-position: -4px;
   --slider-track-height: 4px;
-  --slider-track-background: var(--color-base-35);
+  --slider-track-background: var(--background-modifier-border-focus);
   --slider-fill-background: var(--interactive-accent);
   --slider-value-font-size: var(--font-ui-smaller);
   --slider-value-font-weight: var(--font-normal);
@@ -92,8 +92,8 @@ body {
   --pill-decoration-hover: none;
   --pill-background: transparent;
   --pill-background-hover: var(--background-modifier-hover);
-  --pill-border-color: var(--background-modifier-border-hover);
-  --pill-border-color-hover: var(--color-base-40);
+  --pill-border-color: var(--background-modifier-border-focus);
+  --pill-border-color-hover: var(--text-faint);
   --pill-border-width: 1px;
   --pill-padding-x: 0.6em;
   --pill-padding-y: 0.1em;
@@ -256,7 +256,7 @@ body {
   /* Graph */
   --graph-controls-width: 240px;
   --graph-text: var(--text-normal);
-  --graph-line: var(--color-base-35);
+  --graph-line: var(--background-modifier-border-hover);
   --graph-node: var(--text-muted);
   --graph-node-unresolved: var(--text-faint);
   --graph-node-focused: var(--text-accent);
@@ -273,7 +273,7 @@ body {
   --canvas-color-4: var(--color-green-rgb);
   --canvas-color-5: var(--color-cyan-rgb);
   --canvas-color-6: var(--color-purple-rgb);
-  --canvas-dot-pattern: var(--color-base-30);
+  --canvas-dot-pattern: var(--background-modifier-border);
   --canvas-controls-radius: var(--radius-m);
   --canvas-controls-icon-size: var(--icon-m);
   --canvas-controls-icon-stroke: var(--icon-m-stroke-width);

@@ -960,6 +960,42 @@ body:not(.show-ribbon) .side-dock-ribbon {
   }
 }
 
+/* A pinned drawer needs room beside the note. In a narrow window it floats like an unpinned one
+   instead of squeezing the note away: the right one first, then the left. */
+@media (max-width: 959px) {
+  .is-tablet .workspace-drawer.is-pinned.mod-right {
+    position: absolute;
+    inset-block: var(--size-4-2);
+    inset-inline-end: var(--size-4-2);
+    z-index: var(--layer-popover);
+    border: var(--divider-width) solid var(--background-modifier-border-hover);
+    border-radius: var(--mobile-sidebar-radius);
+    box-shadow: var(--shadow-l);
+    overflow: hidden;
+
+    & > .workspace-leaf-resize-handle {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 719px) {
+  .is-tablet .workspace-drawer.is-pinned.mod-left {
+    position: absolute;
+    inset-block: var(--size-4-2);
+    inset-inline-start: var(--size-4-2);
+    z-index: var(--layer-popover);
+    border: var(--divider-width) solid var(--background-modifier-border-hover);
+    border-radius: var(--mobile-sidebar-radius);
+    box-shadow: var(--shadow-l);
+    overflow: hidden;
+
+    & > .workspace-leaf-resize-handle {
+      display: none;
+    }
+  }
+}
+
 @keyframes hd-drawer-in {
   from {
     opacity: 0;

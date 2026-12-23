@@ -1254,8 +1254,8 @@ li.task-list-item[data-task='?'] > p > input.task-list-item-checkbox::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(var(--touch-size-s) * var(--hd-touch));
-  min-height: calc(var(--touch-size-s) * var(--hd-touch));
+  min-width: calc(var(--touch-size-m) * var(--hd-touch));
+  min-height: calc(var(--touch-size-m) * var(--hd-touch));
   padding: var(--size-2-2);
   border-radius: var(--radius-s);
   color: var(--text-faint);

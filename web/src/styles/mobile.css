@@ -25,6 +25,12 @@
   }
 }
 
+/* A tablet in a standalone window draws under the system status bar; the tab row starts below it. */
+.is-tablet .app-container {
+  padding-block-start: var(--safe-area-inset-top);
+  background-color: var(--tab-container-background);
+}
+
 /* Editing toolbar: shown while an editor has focus on a touch device. */
 .mobile-toolbar {
   display: none;
@@ -89,8 +95,14 @@
  * --------------------------------------------------------------------------------------------- */
 
 .is-phone {
-  /* One pane: the tab row gives way to the tab switcher. */
+  /* One pane: the tab row gives way to the tab switcher, and of several tab groups only the one
+     marked visible is on screen. Without that mark nothing is hidden. */
   & .mod-root .workspace-tab-header-container {
+    display: none;
+  }
+
+  & .mod-root:has(.workspace-tabs.mod-visible) .workspace-tabs:not(.mod-visible),
+  & .mod-root:has(.workspace-tabs.mod-visible) .workspace-split:not(:has(.workspace-tabs.mod-visible)) {
     display: none;
   }
 
@@ -212,9 +224,19 @@
     font-weight: var(--font-semibold);
   }
 
-  /* More than a few actions do not fit beside a title on a phone; the rest live in the menu. */
-  & .mod-root .view-actions > .view-action:nth-last-child(n + 4) {
-    display: none;
+  /* Plugins add actions at the front. All stay reachable: the group takes at most half the row and
+     scrolls sideways beyond that. */
+  & .mod-root .view-actions {
+    flex: 0 1 auto;
+    justify-content: flex-start;
+    max-width: 50%;
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   & .mod-root .view-content {

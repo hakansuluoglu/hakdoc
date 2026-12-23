@@ -34,16 +34,19 @@
 .theme-dark {
   color-scheme: dark;
 
-  /* The note is a sheet lying on darker chrome; overlays rise one more step. */
+  /* The note is a sheet lying on darker chrome; overlays rise one more step. The first three map
+     the ramp; the rest point at contract surfaces, so a theme that re-declares only
+     `--background-*` recolours overlays, fields and buttons with them. */
   --hd-surface-content: var(--color-base-10);
   --hd-surface-content-alt: var(--color-base-20);
   --hd-surface-chrome: var(--color-base-05);
-  --hd-surface-raised: var(--color-base-20);
-  --hd-surface-field: var(--color-base-05);
-  --hd-surface-control: var(--color-base-30);
-  --hd-surface-control-hover: var(--color-base-35);
+  --hd-surface-raised: var(--background-primary-alt);
+  --hd-surface-field: var(--background-secondary);
+  --hd-surface-control: var(--background-modifier-border);
+  --hd-surface-control-hover: var(--background-modifier-border-hover);
   --hd-tint-strength: 14%;
   --hd-accent-text-shift: 0%;
+  --hd-accent-text-hover-shift: 7%;
   --hd-accent-fill-shift: 0%;
   --hd-ring-highlight: rgba(255, 255, 255, 0.06);
 
@@ -66,8 +69,8 @@
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.36), 0 4px 12px rgba(0, 0, 0, 0.32);
   --shadow-l: 0 2px 6px rgba(0, 0, 0, 0.34), 0 16px 40px rgba(0, 0, 0, 0.5), 0 32px 80px rgba(0, 0, 0, 0.3);
-  --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
-  --input-shadow-hover: inset 0 0 0 1px var(--color-base-40);
+  --input-shadow: inset 0 0 0 1px var(--background-modifier-border-focus);
+  --input-shadow-hover: inset 0 0 0 1px var(--text-faint);
 }
 
 .theme-light {
@@ -76,12 +79,13 @@
   --hd-surface-content: var(--color-base-00);
   --hd-surface-content-alt: var(--color-base-10);
   --hd-surface-chrome: var(--color-base-20);
-  --hd-surface-raised: var(--color-base-00);
-  --hd-surface-field: var(--color-base-00);
-  --hd-surface-control: var(--color-base-00);
-  --hd-surface-control-hover: var(--color-base-10);
-  --hd-tint-strength: 10%;
-  --hd-accent-text-shift: 24%;
+  --hd-surface-raised: var(--background-primary);
+  --hd-surface-field: var(--background-primary);
+  --hd-surface-control: var(--background-primary);
+  --hd-surface-control-hover: var(--background-primary-alt);
+  --hd-tint-strength: 9%;
+  --hd-accent-text-shift: 27%;
+  --hd-accent-text-hover-shift: -7%;
   --hd-accent-fill-shift: 15%;
   --hd-ring-highlight: rgba(255, 255, 255, 0);
 
@@ -104,8 +108,8 @@
   --shadow-xs: 0 1px 2px rgba(27, 31, 42, 0.08);
   --shadow-s: 0 1px 2px rgba(27, 31, 42, 0.06), 0 4px 12px rgba(27, 31, 42, 0.08);
   --shadow-l: 0 2px 6px rgba(27, 31, 42, 0.06), 0 16px 40px rgba(27, 31, 42, 0.14), 0 32px 80px rgba(27, 31, 42, 0.1);
-  --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover), 0 1px 1px rgba(27, 31, 42, 0.04);
-  --input-shadow-hover: inset 0 0 0 1px var(--color-base-40), 0 1px 1px rgba(27, 31, 42, 0.04);
+  --input-shadow: inset 0 0 0 1px var(--background-modifier-border-focus), 0 1px 1px rgba(27, 31, 42, 0.04);
+  --input-shadow-hover: inset 0 0 0 1px var(--text-faint), 0 1px 1px rgba(27, 31, 42, 0.04);
 }
 
 /* Paper is light whatever the screen shows: in print the dark scheme takes the light values.
@@ -117,12 +121,13 @@
     --hd-surface-content: var(--color-base-00);
     --hd-surface-content-alt: var(--color-base-10);
     --hd-surface-chrome: var(--color-base-20);
-    --hd-surface-raised: var(--color-base-00);
-    --hd-surface-field: var(--color-base-00);
-    --hd-surface-control: var(--color-base-00);
-    --hd-surface-control-hover: var(--color-base-10);
-    --hd-tint-strength: 10%;
-    --hd-accent-text-shift: 24%;
+    --hd-surface-raised: var(--background-primary);
+    --hd-surface-field: var(--background-primary);
+    --hd-surface-control: var(--background-primary);
+    --hd-surface-control-hover: var(--background-primary-alt);
+    --hd-tint-strength: 9%;
+    --hd-accent-text-shift: 27%;
+    --hd-accent-text-hover-shift: -7%;
     --hd-accent-fill-shift: 15%;
     --hd-ring-highlight: rgba(255, 255, 255, 0);
 
@@ -145,8 +150,8 @@
     --shadow-xs: 0 1px 2px rgba(27, 31, 42, 0.08);
     --shadow-s: 0 1px 2px rgba(27, 31, 42, 0.06), 0 4px 12px rgba(27, 31, 42, 0.08);
     --shadow-l: 0 2px 6px rgba(27, 31, 42, 0.06), 0 16px 40px rgba(27, 31, 42, 0.14), 0 32px 80px rgba(27, 31, 42, 0.1);
-    --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover), 0 1px 1px rgba(27, 31, 42, 0.04);
-    --input-shadow-hover: inset 0 0 0 1px var(--color-base-40), 0 1px 1px rgba(27, 31, 42, 0.04);
+    --input-shadow: inset 0 0 0 1px var(--background-modifier-border-focus), 0 1px 1px rgba(27, 31, 42, 0.04);
+    --input-shadow-hover: inset 0 0 0 1px var(--text-faint), 0 1px 1px rgba(27, 31, 42, 0.04);
   }
 }
 
@@ -187,7 +192,8 @@ body {
   --text-success: var(--color-green);
   --text-selection: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.26);
   --text-accent: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) - var(--hd-accent-text-shift)));
-  --text-accent-hover: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) - var(--hd-accent-text-shift) + 7%));
+  /* Hover moves away from the page: lighter on ink, darker on paper. */
+  --text-accent-hover: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) - var(--hd-accent-text-shift) + var(--hd-accent-text-hover-shift)));
 
   --interactive-normal: var(--hd-surface-control);
   --interactive-hover: var(--hd-surface-control-hover);

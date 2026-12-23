@@ -140,7 +140,7 @@ const HUE_ANGLE: Record<Hue, number> = { red: 24, orange: 52, yellow: 88, green:
 // One lightness per scheme so every named colour carries the same visual weight, as text and as a tint.
 export const EXTENDED: Record<Scheme, Record<Hue, Oklch>> = {
   dark: Object.fromEntries(HUES.map((hue) => [hue, { l: 0.77, c: 0.135, h: HUE_ANGLE[hue] }])) as Record<Hue, Oklch>,
-  light: Object.fromEntries(HUES.map((hue) => [hue, { l: 0.53, c: 0.16, h: HUE_ANGLE[hue] }])) as Record<Hue, Oklch>,
+  light: Object.fromEntries(HUES.map((hue) => [hue, { l: 0.51, c: 0.16, h: HUE_ANGLE[hue] }])) as Record<Hue, Oklch>,
 };
 
 /** Default accent, as the `--accent-h/s/l` triple the theme contract uses (HSL). */

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hslToRgb, parseHex, type Rgb } from './palette';
+import { hslToRgb, mix, parseHex, type Rgb } from './palette';
 
 export const STYLES_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(STYLES_DIR, '../../..');
@@ -188,6 +188,28 @@ export function toRgb(value: string): Rgb | null {
   const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(text);
   if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
   return null;
+}
+
+/** A colour with its alpha: `hsla(h, s%, l%, a)`, `rgba(r, g, b, a)`, or any opaque form (alpha 1). */
+export function toRgba(value: string): { rgb: Rgb; alpha: number } | null {
+  const text = evalCalc(value.trim());
+  const opaque = toRgb(text);
+  if (opaque) return { rgb: opaque, alpha: 1 };
+  const hsla = /^hsla\(\s*([\d.+-]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*,\s*([\d.]+)\s*\)$/.exec(text);
+  if (hsla) return { rgb: hslToRgb(((Number(hsla[1]) % 360) + 360) % 360, Number(hsla[2]) / 100, Number(hsla[3]) / 100), alpha: Number(hsla[4]) };
+  const rgba = /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/.exec(text);
+  if (rgba) return { rgb: [Number(rgba[1]), Number(rgba[2]), Number(rgba[3])], alpha: Number(rgba[4]) };
+  return null;
+}
+
+/** The colour a translucent token shows as when painted over an opaque one. */
+export function resolveOver(name: string, backdrop: string, tokens: Map<string, string>): Rgb {
+  const declared = tokens.get(name);
+  if (declared === undefined) throw new Error(`${name} is not defined`);
+  const value = substitute(declared, tokens);
+  const color = toRgba(value);
+  if (!color) throw new Error(`${name} resolves to "${value}", which this reader cannot composite`);
+  return mix(color.rgb, resolveColor(backdrop, tokens), color.alpha);
 }
 
 export function resolveColor(name: string, tokens: Map<string, string>): Rgb {

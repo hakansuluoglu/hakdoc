@@ -24,7 +24,7 @@ const ONLY = (process.env.GALLERY_ONLY ?? '').split(',').map((id) => id.trim()).
 const THEMES = (process.env.GALLERY_THEME ? [process.env.GALLERY_THEME] : ['dark', 'light']).filter((theme) => theme === 'dark' || theme === 'light');
 
 const RTL_SURFACES = ['shell', 'reading-text', 'reading-lists', 'pane-files', 'menu', 'settings', 'modal'];
-const VARS_SURFACES = ['shell', 'reading-text', 'settings'];
+const VARS_SURFACES = ['shell', 'reading-text', 'settings', 'menu', 'modal', 'prompt-commands'];
 
 // Elements a finger has to hit (phone project): each needs 44 px of height, its own or that of an
 // enclosing element from the same list.
@@ -41,6 +41,12 @@ const TOUCH_TARGETS = [
   '.checkbox-container',
   '.notice-cta',
   '.text-icon-button',
+  'input[type="checkbox"]',
+  '.search-input-clear-button',
+  '.multi-select-pill-remove-button',
+  '.embed-action',
+  '.markdown-embed-link',
+  '.copy-code-button',
 ];
 
 // Surfaces whose content is taller than one viewport get extra viewport-sized images
@@ -209,6 +215,20 @@ async function runPass(page: Page, testInfo: TestInfo, pass: Pass): Promise<void
               let tall = box.height >= 43.5;
               for (let at = node.parentElement; at && !tall; at = at.parentElement) {
                 if (at.matches(selector) && at.getBoundingClientRect().height >= 43.5) tall = true;
+              }
+              // A small glyph may carry a larger tap area on a pseudo-element: 21px above and below its
+              // middle must still land on it. A neighbour of the same kind counts (rows of a list tile).
+              if (!tall) {
+                tall = [-21, 21].every((dy) => {
+                  const py = y + dy;
+                  if (py < 0 || py >= window.innerHeight) return true;
+                  const hit = document.elementFromPoint(x, py);
+                  if (!hit) return true;
+                  // Floating chrome over the surface (header groups, navigation pill) is not the target's fault.
+                  const scope = node.closest('.view-content, .modal, .prompt, .menu, .popover, .suggestion-container, .workspace-drawer-inner');
+                  if (scope && !scope.contains(hit)) return true;
+                  return hit === node || node.contains(hit) || (hit.matches(selector) && hit.localName === node.localName);
+                });
               }
               if (!tall) offenders.push(`${describe(node)} ${Math.round(box.width)}x${Math.round(box.height)}`);
             }
