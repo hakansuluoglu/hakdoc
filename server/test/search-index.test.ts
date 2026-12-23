@@ -72,6 +72,46 @@ describe('search index on a 5,000-note vault', () => {
     console.log(`[search index] answer while a comparison with the disk runs: ${answered.toFixed(1)} ms`);
   });
 
+  it('names the notes it does not cover, so the client reads them instead of ruling them out', async () => {
+    const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hakdoc-index-skip-')));
+    try {
+      const big = `a zebra\n${'x'.repeat(2 * 1024 * 1024)}`;
+      await fs.writeFile(path.join(dir, 'Small.md'), 'a zebra');
+      await fs.writeFile(path.join(dir, 'Big.md'), big);
+      await fs.writeFile(path.join(dir, 'Locked.md'), 'a zebra behind a lock');
+      await fs.chmod(path.join(dir, 'Locked.md'), 0o000);
+      const own = new SearchIndex(new VaultFs(dir));
+      const first = await own.lookup(['zebra']);
+      expect(first.files).toEqual([['Small.md', 1]]);
+      expect([...first.skipped].sort()).toEqual(['Big.md', 'Locked.md']);
+
+      // A note that grows past the limit leaves the index and joins the list; one that shrinks comes back.
+      await fs.writeFile(path.join(dir, 'Small.md'), big);
+      own.noteChange({ event: 'modify', path: 'Small.md', stat: { type: 'file' } });
+      await fs.writeFile(path.join(dir, 'Big.md'), 'a zebra, smaller now');
+      own.noteChange({ event: 'modify', path: 'Big.md', stat: { type: 'file' } });
+      await fs.chmod(path.join(dir, 'Locked.md'), 0o644);
+      own.noteChange({ event: 'modify', path: 'Locked.md', stat: { type: 'file' } });
+      const second = await own.lookup(['zebra']);
+      expect([...second.files].sort()).toEqual([['Big.md', 1], ['Locked.md', 1]]);
+      expect(second.skipped).toEqual(['Small.md']);
+
+      // A note that is gone is not named either, whether the change was reported or found by a walk.
+      await fs.rm(path.join(dir, 'Small.md'));
+      own.noteChange({ event: 'delete', path: 'Small.md' });
+      expect((await own.lookup(['zebra'])).skipped).toEqual([]);
+      await fs.writeFile(path.join(dir, 'Huge.md'), big);
+      own.invalidate();
+      expect((await own.lookup(['zebra'])).skipped).toEqual(['Huge.md']);
+      await fs.rm(path.join(dir, 'Huge.md'));
+      own.invalidate();
+      expect((await own.lookup(['zebra'])).skipped).toEqual([]);
+    } finally {
+      await fs.chmod(path.join(dir, 'Locked.md'), 0o644).catch(() => undefined);
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('picks up a change it was told about without reading the vault again', async () => {
     const target = path.join(vaultDir, 'Folder 3', 'Note 3.md');
     await fs.writeFile(target, 'only a platypus now');

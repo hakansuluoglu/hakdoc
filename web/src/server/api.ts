@@ -221,9 +221,10 @@ export class ServerApi {
 
   /**
    * First pass of the search view: which notes contain which of these texts, compared the way
-   * `shared/text/fold.ts` folds them. Bit `i` of a file's mask stands for `terms[i]`.
+   * `shared/text/fold.ts` folds them. Bit `i` of a file's mask stands for `terms[i]`. `skipped`
+   * names the notes the index does not cover (too large, unreadable); nothing is known about them.
    */
-  async searchTerms(terms: string[]): Promise<{ files: Array<[path: string, mask: number]>; indexed: number }> {
+  async searchTerms(terms: string[]): Promise<{ files: Array<[path: string, mask: number]>; indexed: number; skipped: string[] }> {
     return this.json('POST', '/api/fs/search', { terms });
   }
 
