@@ -181,8 +181,14 @@ export class FileActions {
         try {
           let parent = folder.path;
           for (const segment of segments) {
+            const existing = vault.getAbstractFileByPathInsensitive(join(parent, segment));
+            // A folder already there under another case keeps its spelling: parents are looked up by exact case.
+            if (existing instanceof TFolder) {
+              parent = existing.path;
+              continue;
+            }
             parent = join(parent, segment);
-            if (!vault.getAbstractFileByPathInsensitive(parent)) await vault.createFolder(parent);
+            if (!existing) await vault.createFolder(parent);
           }
           const dot = name.lastIndexOf('.');
           const base = dot > 0 ? name.slice(0, dot) : name;

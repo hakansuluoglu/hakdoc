@@ -508,3 +508,18 @@ describe('file explorer view (dom-and-css §4.1)', () => {
     expect(shown).not.toContain('After.md');
   });
 });
+
+describe('files dropped from the desktop', () => {
+  const dropped = (relativePath: string, size: number = 3): { relativePath: string; file: File } => {
+    const name = relativePath.slice(relativePath.lastIndexOf('/') + 1);
+    return { relativePath, file: new File([new Uint8Array(size)], name) };
+  };
+
+  it('puts a dropped folder into the folder that is already there under another case', async () => {
+    rig = await createRig(['photos/old.jpg', 'Welcome.md']);
+    const created = await rig.actions.upload([dropped('Photos/IMG_1.jpg'), dropped('Photos/IMG_2.jpg')], rig.vault.root);
+    expect(created.map((file) => file.path)).toEqual(['photos/IMG_1.jpg', 'photos/IMG_2.jpg']);
+    expect(rig.vault.getAbstractFileByPath('Photos')).toBeNull();
+    expect((Notice as any).messages).toEqual(['Uploaded 2 files to Vault root.']);
+  });
+});
