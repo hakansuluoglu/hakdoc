@@ -17,3 +17,65 @@
     --tasks-keyboard-space-allowance: 0px;
   }
 }
+
+/*
+ * Markdown rendered outside a note's reading view. Plugins render into their own
+ * `.markdown-preview-view.markdown-rendered` elements (every Kanban card and lane title is one) and
+ * rely on `--file-margins` being the only source of its padding: Kanban sets `--file-margins: 0`
+ * and nothing else. The room for the floating view header (block start) and for the phone's bottom
+ * bar (block end) belongs to the reading view of a note alone; applied to every preview element it
+ * put 32 px above each card title and, on a phone, a bottom-bar's worth of space under it.
+ *
+ * This restores the contract from here because the rules it corrects live in `markdown.css` and
+ * `mobile.css` (another unit's files): the lasting fix is to scope their `padding-block-start` /
+ * `padding-block-end` to `.markdown-reading-view > .markdown-preview-view` and delete this block.
+ * The element selector only lifts these above the rules they correct, whatever the file order.
+ */
+div.markdown-preview-view:where(:not(.markdown-reading-view > .markdown-preview-view)) {
+  padding: var(--file-margins);
+}
+
+.is-phone div.markdown-preview-view:where(:not(.markdown-reading-view > .markdown-preview-view)) {
+  padding-block-end: 0;
+}
+
+/*
+ * An editor nested in a widget. `.cm-table-widget` is the host's class for a widget that holds its
+ * own small editor (a table cell); Kanban puts the same class on the editor of a card and expects
+ * the host to lay that editor out as a compact field: no page margins, no room for the view header
+ * or the bottom bar, as tall as its text.
+ */
+.cm-table-widget .markdown-source-view.mod-cm6 {
+  height: auto;
+
+  & .cm-editor {
+    height: auto;
+  }
+
+  & div.cm-scroller {
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+/*
+ * The handles of the host's table widget need room around the table; a plugin's field that only
+ * borrows the class (Kanban's card editor is `.cm-table-widget` without `.cm-embed-block`) does not.
+ * Lasting fix: scope that padding in `editor.css` to `.cm-embed-block.cm-table-widget`.
+ */
+div.cm-table-widget:where(:not(.cm-embed-block)) {
+  padding: 0;
+  overflow-x: visible;
+}
+
+/*
+ * A plugin view on a phone starts below the floating view header. The shell reserves that room with
+ * a padding on `.view-content`, and full-bleed plugin views reset exactly that padding
+ * (`.workspace-leaf-content[data-type=kanban] .view-content { padding: 0 }`), which slid the lane
+ * titles of a board under the header buttons. Notes are excluded: their own scrollers carry the
+ * spacing so that text can scroll under the header.
+ * Lasting fix: reserve the room in `mobile.css` with something a view's own padding cannot undo.
+ */
+.is-phone .mod-root .workspace-leaf-content:not([data-type='markdown']) > .view-content {
+  padding-block-start: var(--view-top-spacing);
+}
