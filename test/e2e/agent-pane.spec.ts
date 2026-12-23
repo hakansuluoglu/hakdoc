@@ -866,16 +866,18 @@ test.describe('with a model on the server', () => {
     // Nothing lies over the controls: what is at the centre of the send button is the send button.
     model.script({ text: 'Full screen answer.' });
     await full.getByRole('textbox', { name: 'Message to the agent' }).fill('Hello from the whole screen');
-    const covered = await full.evaluate((el) => {
-      const hit = (selector: string): boolean => {
-        const control = el.querySelector(selector) as HTMLElement;
-        const rect = control.getBoundingClientRect();
-        const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        return !!top && (top === control || control.contains(top));
-      };
-      return { send: hit('.hakdoc-agent-send'), list: hit('.hakdoc-agent-bar-list'), input: hit('.hakdoc-agent-input') };
-    });
-    expect(covered).toEqual({ send: true, list: true, input: true });
+    // (Polled: the drawer the pane came from is still sliding away for a moment.)
+    const covered = (): Promise<{ send: boolean; list: boolean; input: boolean }> =>
+      full.evaluate((el) => {
+        const hit = (selector: string): boolean => {
+          const control = el.querySelector(selector) as HTMLElement;
+          const rect = control.getBoundingClientRect();
+          const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return !!top && (top === control || control.contains(top));
+        };
+        return { send: hit('.hakdoc-agent-send'), list: hit('.hakdoc-agent-bar-list'), input: hit('.hakdoc-agent-input') };
+      });
+    await expect.poll(covered).toEqual({ send: true, list: true, input: true });
     await full.getByRole('button', { name: 'Send' }).click();
     await expect(full.locator('.hakdoc-agent-answer').last()).toContainText('Full screen answer.');
     await page.screenshot({ path: testInfo.outputPath('phone-full-screen.png') });
