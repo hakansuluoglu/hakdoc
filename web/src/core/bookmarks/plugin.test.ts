@@ -302,6 +302,24 @@ describe('bookmarks pane (dom-and-css §4.4)', () => {
     expect(document.activeElement).toBe(row('Welcome.md'));
   });
 
+  it('forgets a dragged row whose drag ended after a redraw took it out of the pane', async () => {
+    const { view, instance, app } = await pane();
+    const manager: any = { draggable: null, dragLink: () => ({ type: 'link' }), onDragStart: (_evt: unknown, draggable: unknown) => (manager.draggable = draggable) };
+    app.dragManager = manager;
+    const dragEvent = (type: string): Event => new Event(type, { bubbles: true, cancelable: true });
+    const source = view.treeEl.querySelector('.tree-item[data-path="Welcome.md"] > .tree-item-self') as HTMLElement;
+    source.dispatchEvent(dragEvent('dragstart'));
+    // A sync redraws the pane while the row is dragged; the drag ends outside the pane.
+    view.refresh();
+    expect(source.isConnected).toBe(false);
+    source.dispatchEvent(dragEvent('dragend'));
+    // Later a note is dragged in from the file tree: it is bookmarked, nothing is moved.
+    manager.draggable = { type: 'file', file: app.vault.getAbstractFileByPath('Other.md') };
+    view.contentEl.dispatchEvent(dragEvent('dragover'));
+    view.contentEl.dispatchEvent(dragEvent('drop'));
+    expect(instance.items.map((item: any) => item.path ?? item.title)).toEqual(['Welcome.md', 'Work', 'Graph', 'Other.md']);
+  });
+
   it('marks the bookmark of the open file and offers to remove it', async () => {
     const { view, app } = await pane();
     const button = view.containerEl.querySelector('.nav-action-button') as HTMLElement;
