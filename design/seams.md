@@ -1056,6 +1056,13 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     "`workspace.json` (`workspace-mobile.json` on phones)" in ARCH start-up step 7. One key is ours:
     a docked drawer that the user closed is written with `collapsed: true`, which the reference
     shape does not have and ignores.
+26. **What the workspace sets inline, and the one element it adds.** Function, not looks, is set as
+    inline style by workspace/: `display: none` on tabs that are not on show, on a closed drawer and,
+    on the phone profile, on every tab group and split that is not on screen; `flex-grow` on split
+    children (their share in percent); `width` on a docked drawer with a stored size; `transform` on
+    a drawer while a finger drags it. Everything else is the stylesheet's. The scrim behind a drawer
+    that lies over the content is an element of ours, the last child of `div.workspace`, with the
+    class `workspace-drawer-backdrop` (DC §9 has no element for it).
 
 ## 7. Open requests
 
