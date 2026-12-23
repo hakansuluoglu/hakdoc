@@ -5,7 +5,6 @@ import type * as O from 'obsidian';
 import { ItemView, Keymap, Menu, Modal, Notice, Setting, TFile, debounce } from '@obsidian';
 import { asInternal, type PropertyTypeWidget, type VaultPropertyInfo } from '@obsidian/internal';
 import { editNoteText } from '../backlink/kit/active-note';
-import { onLongPress } from '../backlink/kit/long-press';
 import { NavHeader } from '../backlink/kit/nav-header';
 import { compareNames, showChoiceMenu } from '../backlink/kit/sort';
 import { createTreeItem, enableTreeKeyboard, refreshTreeTabStop } from '../backlink/kit/tree';
@@ -174,7 +173,7 @@ export class AllPropertiesView extends ItemView {
       const point = evt.clientX === 0 && evt.clientY === 0 ? { x: rect.left + 16, y: rect.bottom } : { x: evt.clientX, y: evt.clientY };
       this.showMenu(row, point);
     });
-    this.register(onLongPress(this.treeEl, '.tree-item-self', (row, point) => this.showMenu(row, point)));
+    // Touch: the shell turns a long press into a `contextmenu` event, so the listener above serves both.
     this.registerEvent(app.metadataCache.on('changed', () => this.requestUpdate()));
     this.registerEvent(app.metadataCache.on('deleted', () => this.requestUpdate()));
     this.registerEvent(app.metadataCache.on('resolved', () => this.requestUpdate()));

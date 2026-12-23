@@ -7,7 +7,6 @@ import { asInternal } from '@obsidian/internal';
 import { extractMetadata } from '@shared/markdown/metadata.ts';
 import { NoteFollower, editNoteText, findMarkdownLeaf, findMarkdownView, readLiveText } from '../backlink/kit/active-note';
 import { inlineToPlain } from '../backlink/kit/inline';
-import { onLongPress } from '../backlink/kit/long-press';
 import { NavHeader } from '../backlink/kit/nav-header';
 import { createTreeItem, enableTreeKeyboard, refreshTreeTabStop, setTreeItemCollapsed, type TreeItem } from '../backlink/kit/tree';
 import {
@@ -146,7 +145,7 @@ export class OutlineView extends ItemView {
     this.register(enableTreeKeyboard(this.contentEl));
     this.registerDomEvent(this.treeEl, 'click', (evt) => this.onClick(evt));
     this.registerDomEvent(this.treeEl, 'contextmenu', (evt) => this.onContextMenu(evt));
-    this.register(onLongPress(this.treeEl, '.tree-item-self', (target, point) => this.showMenu(target, point)));
+    // Touch: the shell turns a long press into a `contextmenu` event, so the listener above serves both.
     this.registerDomEvent(this.treeEl, 'keydown', (evt) => this.onKeydown(evt));
     this.registerDomEvent(this.treeEl, 'dragstart', (evt) => this.onDragStart(evt));
     this.registerDomEvent(this.treeEl, 'dragover', (evt) => this.onDragOver(evt));
