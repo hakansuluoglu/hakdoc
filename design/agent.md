@@ -1055,6 +1055,10 @@ Additional error codes:
   "storage": "ok",
   "provider": "anthropic",
   "model": "claude-opus-5-6",
+  "providers": [
+    { "id": "anthropic", "label": "Claude API", "configured": false, "model": "claude-opus-5-6" },
+    { "id": "openai", "label": "OpenAI-compatible", "configured": false, "model": null }
+  ],
   "effort": "medium",
   "writeMode": "ask",
   "models": [{ "id": "claude-opus-5-6", "label": "Claude Opus 5.6" }],
@@ -1062,16 +1066,26 @@ Additional error codes:
   "setup": {
     "envVar": "ANTHROPIC_API_KEY",
     "file": "~/hakdoc/.env",
-    "apply": "docker compose up -d"
+    "apply": "docker compose up -d",
+    "options": [
+      { "id": "anthropic", "title": "Claude API", "lines": ["ANTHROPIC_API_KEY=<your key>"], "note": "…" },
+      { "id": "openai", "title": "A local model, or another OpenAI-compatible provider", "lines": ["OPENAI_BASE_URL=http://<host>:11434/v1", "HAKDOC_OPENAI_MODEL=<model name>"], "note": "…" },
+      { "id": "mcp", "title": "Use an agent you already have", "lines": [], "note": "…" }
+    ]
   }
 }
 ```
 
-`keyConfigured` is true when `ANTHROPIC_API_KEY` is a non-empty string in the
-server's environment; the value itself is never returned. `setup` is present
-only when `keyConfigured` is false; the panel renders it as three steps: add
-the line `ANTHROPIC_API_KEY=…` to that file on the server, run the command in
-the same folder, reload. `storage`: `"ok" | "unavailable"`.
+`keyConfigured` is true when at least one model provider is configured in the
+server's environment (`ANTHROPIC_API_KEY` for the Claude API; `OPENAI_BASE_URL`
+or `OPENAI_API_KEY` for the OpenAI-compatible one); no key is ever returned.
+`provider` and `model` are what a new chat would use; `providers` lists both
+providers with whether each is configured. `setup` is present only when none
+is: `envVar`, `file` and `apply` describe the Claude API route (the panel
+renders them as three steps: add the line to that file on the server, run the
+command in the same folder, reload), and `options` lists every route with the
+lines to add and a note, including a local model and connecting an agent of the
+owner's own over MCP (§12), which needs no key. `storage`: `"ok" | "unavailable"`.
 
 `POST /api/agent/status/verify` → `{ "ok": true }` or
 `{ "ok": false, "reason": "invalid_api_key" | "permission_denied" | "model_not_found" | "network" }`.

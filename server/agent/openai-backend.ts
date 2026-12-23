@@ -168,8 +168,11 @@ export class OpenAICompatBackend implements ModelBackend {
     signal: AbortSignal,
     onEvent: (event: ModelStreamEvent) => void,
   ): Promise<ModelMessage> {
-    for (;;) {
-      const compat = COMPAT_LEVELS[this.level] ?? COMPAT_LEVELS[COMPAT_LEVELS.length - 1]!;
+    // The step-down is tried per request and kept only when a request succeeds: a 400 for another
+    // reason (a bad model name, a request the server cannot serve) must not strip the optional
+    // fields from every later request.
+    for (let level = this.level; ; ) {
+      const compat = COMPAT_LEVELS[level] ?? COMPAT_LEVELS[COMPAT_LEVELS.length - 1]!;
       const body = {
         model,
         messages,
@@ -187,14 +190,15 @@ export class OpenAICompatBackend implements ModelBackend {
       }
       if (response.status >= 200 && response.status < 300) {
         const message = await this.read(response, body, signal, onEvent);
+        this.level = level;
         this.proven = true;
         return message;
       }
       const errorType = await errorTypeOf(response);
       // A request this server has never accepted may be carrying a field it does not know:
       // try again without the optional ones, one step at a time, and remember what worked.
-      if ((response.status === 400 || response.status === 422) && !this.proven && this.level < COMPAT_LEVELS.length - 1) {
-        this.level++;
+      if ((response.status === 400 || response.status === 422) && !this.proven && level < COMPAT_LEVELS.length - 1) {
+        level++;
         continue;
       }
       if (response.status === 401) throw new BackendError('invalid_api_key', 401);

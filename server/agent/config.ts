@@ -63,6 +63,16 @@ export interface AgentRuntimeOptions {
 
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
 
+/** An address as it may be shown: without credentials or a query string someone put into the URL. */
+function displayUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 function openaiFromEnv(env: NodeJS.ProcessEnv): AgentRuntimeOptions['openai'] {
   const key = env.OPENAI_API_KEY?.trim();
   const base = env.OPENAI_BASE_URL?.trim();
@@ -289,7 +299,7 @@ export class AgentConfig {
         label: 'OpenAI-compatible',
         configured: this.isConfigured('openai'),
         model: this.modelOf('openai'),
-        ...(this.options.openai ? { baseUrl: this.options.openai.baseUrl } : {}),
+        ...(this.options.openai ? { baseUrl: displayUrl(this.options.openai.baseUrl) } : {}),
       },
     ];
   }

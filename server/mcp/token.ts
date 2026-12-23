@@ -22,11 +22,15 @@ export class McpToken {
   constructor(dataDir: string, fromEnv?: SecretValue) {
     this.file = path.join(dataDir, 'mcp-token');
     const fixed = fromEnv?.reveal().trim() ?? '';
-    if (fixed !== '' && fixed.length < MIN_ENV_TOKEN_LENGTH) {
-      // A guessable token would be worse than a minted one; say so without printing it.
-      console.warn(`[hakdoc] HAKDOC_MCP_TOKEN is shorter than ${MIN_ENV_TOKEN_LENGTH} characters and is ignored; a random token is used instead`);
+    // The characters a bearer token may consist of (RFC 6750). Anything else could not be sent in
+    // the header as it is, or would break the command line the owner copies.
+    const usable = fixed.length >= MIN_ENV_TOKEN_LENGTH && /^[A-Za-z0-9._~+/-]+=*$/.test(fixed);
+    if (fixed !== '' && !usable) {
+      // A guessable or unusable token would be worse than a minted one; say so without printing it.
+      console.warn(
+        `[hakdoc] HAKDOC_MCP_TOKEN is ignored (it must be at least ${MIN_ENV_TOKEN_LENGTH} characters of letters, digits and - . _ ~ + /); a random token is used instead`,
+      );
     }
-    const usable = fixed.length >= MIN_ENV_TOKEN_LENGTH;
     this.source = usable ? 'env' : 'file';
     this.value = usable ? fixed : null;
   }

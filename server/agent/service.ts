@@ -243,6 +243,8 @@ export class AgentService {
     // Streams are ended after the turns, so connected clients still receive each turn's last event.
     for (const closer of [...this.closers]) closer();
     this.closers.clear();
+    // An outside agent's write that is in progress finishes; later ones are refused.
+    await this.external.close();
     this.store.close();
     this.index.stop();
     await this.store.flush();
@@ -546,7 +548,16 @@ export class AgentService {
       // The process died before the turn became visible to anyone.
       meta.turns = meta.turns.filter((turn) => turn.id !== turnId);
     } else {
-      meta.turns = turnsFromEvents(session.events);
+      // The log says what happened; what only the record knows about a turn is carried over.
+      const known = new Map(meta.turns.map((turn) => [turn.id, turn]));
+      meta.turns = turnsFromEvents(session.events).map((turn) => {
+        const before = known.get(turn.id);
+        return {
+          ...turn,
+          ...(before?.pruned ? { pruned: true, undoable: false } : {}),
+          ...(before?.snapshotBytes === undefined ? {} : { snapshotBytes: before.snapshotBytes }),
+        };
+      });
       if (!finished) {
         const open = new Set<string>();
         for (const event of session.events) {

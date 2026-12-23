@@ -255,8 +255,11 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     return { ready, done: read(sessionId, options, connected) };
   };
 
+  // When a test passes its own vault folder, that is the vault: the helpers below must use it too.
+  const vaultDir = options.server?.vaultDir ?? t.vaultDir;
   return {
     ...t,
+    vaultDir,
     backend,
     dataDir,
     agent,
@@ -265,7 +268,7 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     shutdown,
     async stop() {
       await shutdown();
-      await fs.rm(t.vaultDir, { recursive: true, force: true });
+      await fs.rm(vaultDir, { recursive: true, force: true });
     },
     async session(sessionOptions = {}) {
       const response = await agent('POST', '/sessions', sessionOptions);
@@ -280,13 +283,13 @@ export async function startAgentServer(options: AgentTestOptions = {}): Promise<
     finished: (sessionId, turnId, after = 0) =>
       events(sessionId, { after, until: (event) => event.type === 'turn.finished' && event.turnId === turnId }),
     async write(vaultPath, content) {
-      const absolute = path.join(t.vaultDir, ...vaultPath.split('/'));
+      const absolute = path.join(vaultDir, ...vaultPath.split('/'));
       await fs.mkdir(path.dirname(absolute), { recursive: true });
       await fs.writeFile(absolute, content);
     },
-    read: (vaultPath) => fs.readFile(path.join(t.vaultDir, ...vaultPath.split('/')), 'utf8'),
+    read: (vaultPath) => fs.readFile(path.join(vaultDir, ...vaultPath.split('/')), 'utf8'),
     exists: (vaultPath) =>
-      fs.stat(path.join(t.vaultDir, ...vaultPath.split('/'))).then(
+      fs.stat(path.join(vaultDir, ...vaultPath.split('/'))).then(
         () => true,
         () => false,
       ),

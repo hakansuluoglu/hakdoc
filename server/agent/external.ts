@@ -65,6 +65,7 @@ export function clientLabel(raw: unknown): string {
 export class ExternalAccess {
   private readonly deps: Deps;
   private queue: Promise<unknown> = Promise.resolve();
+  private closed = false;
   private readonly readHashes = new Map<string, Map<string, string>>();
 
   constructor(deps: Deps) {
@@ -80,6 +81,12 @@ export class ExternalAccess {
     const next = this.queue.then(task, task);
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /** Stop taking writes and wait for those already accepted, so a shutdown never cuts a write in half. */
+  async close(): Promise<void> {
+    this.closed = true;
+    await this.exclusive(async () => undefined);
   }
 
   /** Run one tool call for an outside agent. Every failure is a result for the caller's model; nothing is thrown. */
@@ -121,6 +128,8 @@ export class ExternalAccess {
     if (this.deps.config.storage !== 'ok') {
       return { content: 'Writes are unavailable: the server has no storage for undo data. Nothing was changed.', isError: true };
     }
+    // A write that was accepted runs to its end, also during a shutdown; one that arrives after is refused.
+    if (this.closed) return { content: 'The server is shutting down. Nothing was changed; try again in a moment.', isError: true };
     return this.exclusive(async () => {
       try {
         // Planned inside the lock, so the base it reads is the state the previous write left.
@@ -175,50 +184,61 @@ export class ExternalAccess {
   private async applyWrite(client: string, tool: ToolName, input: unknown, plan: ToolChange, memory: Map<string, string>): Promise<ExternalToolResult> {
     const { store, changes } = this.deps;
     const session = await this.sessionFor(client);
+    const { meta } = session;
     const turnId = store.newTurnId();
     const callId = newId('mcp_');
     const turn: TurnRecord = { id: turnId, startedAt: Date.now(), firstSeq: session.seq, changeIds: [], outputTokens: 0 };
+    // The turn is on disk, marked as in progress, before anything is applied: if the process dies
+    // in the middle, start-up recovery finds it, closes it and keeps the write undoable.
     store.registerTurn(session, turn);
+    meta.activeTurn = turnId;
+    await store.saveMeta(session);
     const emit: typeof store.emit = (target, id, body) => store.emit(target, id, body);
 
     const started = emit(session, turnId, { type: 'turn.started', userText: '', context: {}, model: 'external', writeMode: 'auto', external: { client } });
     turn.firstSeq = started.seq;
-    emit(session, turnId, { type: 'tool.started', callId, name: tool, iteration: 1 });
-    emit(session, turnId, { type: 'tool.input', callId, name: tool, input: this.deps.redactInput(input) });
+    let result: ExternalToolResult = { content: 'The change could not be recorded. Nothing was changed.', isError: true };
+    try {
+      emit(session, turnId, { type: 'tool.started', callId, name: tool, iteration: 1 });
+      emit(session, turnId, { type: 'tool.input', callId, name: tool, input: this.deps.redactInput(input) });
 
-    const change = await changes.propose({ sessionId: session.meta.id, turnId, callId, tool, summary: plan.summary, files: plan.files });
-    turn.changeIds.push(change.id);
-    emit(session, turnId, { type: 'change.proposed', change });
-    // The origin tells every open client that this write did not come from one of them.
-    const outcome = await changes.apply(change.id, `mcp:${turnId}`).catch((error: unknown) => {
-      const code = error instanceof VaultError ? error.code : ((error as NodeJS.ErrnoException).code ?? 'EIO');
-      return { status: 'failed' as const, error: `Could not write ${change.files[0]?.path ?? ''}: ${code}` };
-    });
-
-    let result: ExternalToolResult;
-    if (outcome.status === 'applied') {
-      emit(session, turnId, {
-        type: 'change.applied',
-        changeId: change.id,
-        files: change.files.map((file) => ({ op: file.op, path: file.path, ...(file.fromPath === undefined ? {} : { fromPath: file.fromPath }) })),
+      const change = await changes.propose({ sessionId: meta.id, turnId, callId, tool, summary: plan.summary, files: plan.files });
+      turn.changeIds.push(change.id);
+      emit(session, turnId, { type: 'change.proposed', change });
+      // The origin tells every open client that this write did not come from one of them.
+      const outcome = await changes.apply(change.id, `mcp:${turnId}`).catch((error: unknown) => {
+        const code = error instanceof VaultError ? error.code : ((error as NodeJS.ErrnoException).code ?? 'EIO');
+        return { status: 'failed' as const, error: `Could not write ${change.files[0]?.path ?? ''}: ${code}` };
       });
-      rememberWrites(memory, tool, change);
-      result = { content: JSON.stringify(plan.result(change.id)), isError: false };
-    } else {
-      emit(session, turnId, { type: 'change.failed', changeId: change.id, status: outcome.status, error: outcome.error });
-      result = { content: outcome.status === 'stale' ? STALE_MESSAGE : outcome.error, isError: true };
-    }
-    emit(session, turnId, { type: 'tool.finished', callId, ok: !result.isError, summary: change.summary, changeId: change.id });
 
-    const undoable = await changes.hasSnapshot(turnId).catch(() => false);
-    const finished = emit(session, turnId, { type: 'turn.finished', reason: 'end_turn', changeIds: turn.changeIds, undoable });
-    turn.finishedAt = finished.ts;
-    turn.reason = 'end_turn';
-    turn.lastSeq = finished.seq;
-    turn.undoable = undoable;
-    // Before and after text in the change record, plus the snapshot of what was replaced.
-    turn.snapshotBytes = plan.files.reduce((sum, file) => sum + (file.before?.length ?? 0) * 2 + Buffer.byteLength(file.after ?? '', 'utf8'), 0);
-    await store.saveMeta(session);
+      if (outcome.status === 'applied') {
+        emit(session, turnId, {
+          type: 'change.applied',
+          changeId: change.id,
+          files: change.files.map((file) => ({ op: file.op, path: file.path, ...(file.fromPath === undefined ? {} : { fromPath: file.fromPath }) })),
+        });
+        rememberWrites(memory, tool, change);
+        result = { content: JSON.stringify(plan.result(change.id)), isError: false };
+      } else {
+        emit(session, turnId, { type: 'change.failed', changeId: change.id, status: outcome.status, error: outcome.error });
+        result = { content: outcome.status === 'stale' ? STALE_MESSAGE : outcome.error, isError: true };
+      }
+      emit(session, turnId, { type: 'tool.finished', callId, ok: !result.isError, summary: change.summary, changeId: change.id });
+      // Before and after text in the change record, plus the snapshot of what was replaced.
+      turn.snapshotBytes = plan.files.reduce((sum, file) => sum + (file.before?.length ?? 0) * 2 + Buffer.byteLength(file.after ?? '', 'utf8'), 0);
+    } finally {
+      // Whatever happened above, the turn ends: a record that never finishes would look like work in progress for ever.
+      const undoable = await changes.hasSnapshot(turnId).catch(() => false);
+      const finished = emit(session, turnId, { type: 'turn.finished', reason: 'end_turn', changeIds: turn.changeIds, undoable });
+      turn.finishedAt = finished.ts;
+      turn.reason = 'end_turn';
+      turn.lastSeq = finished.seq;
+      turn.undoable = undoable;
+      meta.activeTurn = null;
+      await store.saveMeta(session).catch((error: unknown) => {
+        console.warn('[hakdoc] external change record could not be saved:', (error as NodeJS.ErrnoException).code ?? (error as Error).name);
+      });
+    }
     await this.enforceCaps().catch((error: unknown) => {
       console.warn('[hakdoc] external change retention failed:', (error as NodeJS.ErrnoException).code ?? (error as Error).name);
     });

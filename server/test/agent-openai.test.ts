@@ -232,6 +232,13 @@ describe('request shape', () => {
     expect(await failure(new OpenAICompatBackend({ baseUrl: stubborn.url }))).toMatchObject({ kind: 'api', status: 400 });
     expect(stubborn.requests).toHaveLength(4);
     expect(Object.keys(stubborn.requests[3]!.body).sort()).toEqual(['messages', 'model', 'stream', 'tools']);
+    // Nothing was learned from that: the next request starts from the full form again.
+    const unlearned = new OpenAICompatBackend({ baseUrl: stubborn.url });
+    stubborn.replies.length = 0;
+    stubborn.replies.push(never400, never400, never400, never400, textReply('ok'));
+    await failure(unlearned);
+    await turn(unlearned);
+    expect(Object.keys(stubborn.requests.at(-1)!.body).sort()).toEqual(['max_completion_tokens', 'messages', 'model', 'stream', 'stream_options', 'tools']);
   });
 });
 
@@ -656,6 +663,14 @@ describe('configuration', () => {
     expect(api.requests).toHaveLength(1);
     expect(api.requests[0]!.body.model).toBe('mistral-small');
     expect(api.requests[0]!.headers.authorization).toBe(`Bearer ${OPENAI_KEY}`);
+  });
+
+  it('shows where the provider is reached without anything secret that was put into the address', async () => {
+    const t = await startAgentServer({ key: false, agent: { openai: { baseUrl: 'http://user:pass-in-url@127.0.0.1:9/v1?api_key=key-in-query', model: 'x' } } });
+    servers.push(t);
+    const text = await (await t.agent('GET', '/status')).text();
+    expect(JSON.parse(text).providers[1].baseUrl).toBe('http://127.0.0.1:9/v1');
+    expect(text).not.toMatch(/pass-in-url|key-in-query/);
   });
 
   it('follows HAKDOC_AGENT_PROVIDER when the owner has not chosen, and refuses a chat whose provider is gone', async () => {

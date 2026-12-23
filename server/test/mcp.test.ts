@@ -220,12 +220,15 @@ describe('connecting', () => {
     expect((await refused.json()).error.message).toContain('HAKDOC_MCP_TOKEN');
     expect(await fs.readdir(t.dataDir)).not.toContain('mcp-token');
 
-    // A token short enough to guess is not used.
+    // A token short enough to guess, or one that could not travel in a header or a command line, is not used.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const weak = await start({ token: new SecretValue('short') });
-    expect(await info(weak)).toMatchObject({ tokenSource: 'file' });
-    expect((await info(weak)).token).not.toBe('short');
-    expect(warn.mock.calls.flat().join(' ')).not.toContain('short ');
+    for (const unusable of ['short', 'a token with spaces in it, long enough', 'quote"and$dollar-long-enough-0123456789']) {
+      const weak = await start({ token: new SecretValue(unusable) });
+      expect(await info(weak)).toMatchObject({ tokenSource: 'file' });
+      expect((await info(weak)).token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    }
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/spaces in it|dollar/);
   });
 
   it('is not shadowed by the web client, and answers OAuth discovery probes plainly', async () => {
@@ -527,6 +530,78 @@ describe('writes are recorded and can be undone', () => {
     }
     expect(await t.read('Shared.md')).toBe('start\n');
     expect(await fs.readdir(path.join(t.vaultDir, 'Each'))).toEqual([]);
+  });
+
+  it('a write interrupted by a crash is closed at start-up and stays undoable; a normal restart keeps undo too', async () => {
+    const t = await start();
+    await t.write('Plan.md', 'before\n');
+    const client = await connect(t, 'legacy');
+    const edit = await call(client, 'edit_note', { path: 'Plan.md', edits: [{ old_text: 'before', new_text: 'after' }] });
+    expect(edit.isError).toBe(false);
+    const [session] = await sessionsOf(t);
+    const sessionId = session!.id;
+    const turnId: string = (await (await t.agent('GET', `/sessions/${sessionId}`)).json()).turns[0].id;
+
+    // What a crash between applying the write and recording its outcome leaves behind: the note is
+    // changed, the change record says so, the session record still has the turn in progress and
+    // the event log stops after the proposal.
+    await t.hakdoc.agent.service.store.flush();
+    const copy = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hakdoc-agent-crash-')));
+    await fs.cp(t.dataDir, copy, { recursive: true });
+    const base = path.join(copy, 'agent', 'sessions', sessionId);
+    const meta = JSON.parse(await fs.readFile(`${base}.json`, 'utf8'));
+    meta.activeTurn = turnId;
+    meta.turns = [{ id: turnId, startedAt: meta.turns[0].startedAt, firstSeq: meta.turns[0].firstSeq, changeIds: [], outputTokens: 0 }];
+    await fs.writeFile(`${base}.json`, JSON.stringify(meta));
+    const logged = (await fs.readFile(`${base}.events.jsonl`, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line) as AgentEvent);
+    const kept = logged.slice(0, logged.findIndex((event) => event.type === 'change.proposed') + 1);
+    await fs.writeFile(`${base}.events.jsonl`, kept.map((event) => JSON.stringify(event) + '\n').join(''));
+
+    const crashed = await start({}, { dataDir: copy, server: { vaultDir: t.vaultDir } });
+    const events = await crashed.events(sessionId, { until: (event) => event.type === 'turn.finished' });
+    expect(events.find((event) => event.type === 'change.applied')).toMatchObject({ changeId: edit.json.change_id });
+    expect(events.at(-1)).toMatchObject({ type: 'turn.finished', turnId, reason: 'error', detail: 'server_restarted', undoable: true });
+    const detail = await (await crashed.agent('GET', `/sessions/${sessionId}`)).json();
+    expect(detail.turns[0]).toMatchObject({ id: turnId, undoable: true, changeIds: [edit.json.change_id] });
+    expect(await (await crashed.agent('POST', `/turns/${turnId}/undo`, {})).json()).toEqual({ restored: ['Plan.md'], conflicts: [] });
+    expect(await t.read('Plan.md')).toBe('before\n');
+
+    // And the ordinary case: write, restart, undo.
+    const again = await call(await connect(crashed, 'legacy'), 'write_note', { path: 'Later.md', content: 'later\n' });
+    expect(again.isError).toBe(false);
+    const { dataDir, vaultDir } = crashed;
+    await crashed.shutdown();
+    servers.splice(servers.indexOf(crashed), 1);
+    const restarted = await start({}, { dataDir, server: { vaultDir } });
+    const turns = (await (await restarted.agent('GET', `/sessions/${sessionId}`)).json()).turns;
+    expect(turns).toHaveLength(2);
+    expect(await (await restarted.agent('POST', `/turns/${turns[1].id}/undo`, {})).json()).toEqual({ restored: ['Later.md'], conflicts: [] });
+    expect(await restarted.exists('Later.md')).toBe(false);
+  });
+
+  it('a shutdown lets the write in progress finish and refuses later ones', async () => {
+    const t = await start();
+    const client = await connect(t, 'legacy');
+    await call(client, 'list_files', {});
+    // Two writes are accepted, then the shutdown begins before either has run.
+    const { external } = t.hakdoc.agent.service;
+    const signal = new AbortController().signal;
+    const accepted = [
+      external.callTool('test-agent', 'write_note', { path: 'InFlight.md', content: 'x' }, { writes: true, signal }),
+      external.callTool('test-agent', 'append_to_note', { path: 'InFlight.md', content: 'y' }, { writes: true, signal }),
+    ];
+    await external.close();
+    // `close` returned only after both were done.
+    expect(await t.read('InFlight.md')).toBe('x\ny\n');
+    expect((await Promise.all(accepted)).map((result) => result.isError)).toEqual([false, false]);
+    const late = await call(client, 'write_note', { path: 'TooLate.md', content: 'x' });
+    expect(late).toMatchObject({ isError: true });
+    expect(late.text).toContain('shutting down');
+    expect(await t.exists('TooLate.md')).toBe(false);
+    // Every recorded turn is finished: nothing is left looking like work in progress.
+    const [session] = await sessionsOf(t);
+    const turns = (await (await t.agent('GET', `/sessions/${session!.id}`)).json()).turns;
+    expect(turns.every((turn: { finishedAt?: number }) => typeof turn.finishedAt === 'number')).toBe(true);
   });
 
   it('keeps a bounded amount of undo data: the oldest records go, never the notes', async () => {
