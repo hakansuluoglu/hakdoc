@@ -100,6 +100,8 @@ export const MAX_LOOKUP_TERMS = 30;
 /** Without change events (a watcher that is not running) the index is checked against the disk this often. */
 const RESYNC_AFTER_MS = 60_000;
 const READ_PARALLEL = 16;
+/** Characters compared (text length times terms) between two turns of the event loop: a few milliseconds of scanning. */
+const SCAN_SLICE = 2 * 1024 * 1024;
 
 export interface TermLookup {
   /** One entry per indexed file that contains at least one term: its path and a bit per term (bit i = `terms[i]`). */
@@ -184,16 +186,27 @@ export class SearchIndex {
   async lookup(terms: string[]): Promise<TermLookup> {
     await this.sync();
     const needles = terms.slice(0, MAX_LOOKUP_TERMS).map((term) => foldText(term));
+    // Taken before the scan lets other requests in: a note their changes move between the index
+    // and the skipped list must still be in one of the two answers.
+    const entries = [...this.entries];
+    const skipped = [...this.skipped];
     const files: Array<[string, number]> = [];
-    for (const [path, entry] of this.entries) {
+    let work = 0;
+    for (const [path, entry] of entries) {
       let mask = 0;
       for (let i = 0; i < needles.length; i++) {
         const needle = needles[i] as string;
         if (needle !== '' && entry.folded.includes(needle)) mask |= 1 << i;
       }
       if (mask !== 0) files.push([path, mask]);
+      work += entry.folded.length * needles.length;
+      if (work >= SCAN_SLICE) {
+        work = 0;
+        // A large vault scanned in one go would hold back every other request: saves, reads, the websocket.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
     }
-    return { files, indexed: this.entries.size, skipped: [...this.skipped] };
+    return { files, indexed: entries.length, skipped };
   }
 
   private sync(): Promise<void> {

@@ -121,4 +121,24 @@ describe('search index on a 5,000-note vault', () => {
     expect(found.files).toEqual([['Folder 3/Note 3.md', 1]]);
     expect(performance.now() - started).toBeLessThan(1000);
   });
+
+  it('lets the server answer other requests while it scans the vault', async () => {
+    // Nothing left to read from the disk: what is measured below is the scan alone.
+    await index.lookup(['warm']);
+    await index.settled();
+    let done = false;
+    let turns = 0;
+    const tick = (): void => {
+      if (done) return;
+      turns++;
+      setImmediate(tick);
+    };
+    const answer = index.lookup(['absent-one', 'absent-two', 'absent-three']).finally(() => {
+      done = true;
+    });
+    setImmediate(tick);
+    expect((await answer).files).toEqual([]);
+    // Each turn of the event loop is a moment a save, a file read or a websocket message is served in.
+    expect(turns).toBeGreaterThan(1);
+  });
 });
