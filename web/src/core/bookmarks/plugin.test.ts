@@ -20,20 +20,23 @@ const STORED = {
 // The stand-in workspace has no drawers to put the pane into.
 (FakeWorkspace.prototype as any).getLeftLeaf = () => null;
 
-async function start(stored: unknown = STORED): Promise<{ app: any; instance: any; adapter: any; vault: any }> {
+async function start(stored: unknown = STORED): Promise<{ app: any; instance: any; adapter: any; vault: any; opened: unknown[][] }> {
+  const paths = ['Welcome.md', 'Other.md', 'Meeting #3.md'];
   const test = await createTestApp({
     corePlugins: [definition],
     files: stored === null ? {} : { '.obsidian/bookmarks.json': JSON.stringify(stored) },
-    tree: [
-      { path: 'Welcome.md', type: 'file', ctime: 1, mtime: 1, size: 1 },
-      { path: 'Other.md', type: 'file', ctime: 1, mtime: 1, size: 1 },
-    ] as any,
+    tree: paths.map((path) => ({ path, type: 'file', ctime: 1, mtime: 1, size: 1 })) as any,
   });
   await test.app.workspace.layoutReadyCallbacksDone;
   // The stand-in vault hands out plain objects; the plugin tells files from folders by class.
-  const files = new Map(['Welcome.md', 'Other.md'].map((path) => [path, new TFile(test.app.vault, path)]));
+  const files = new Map(paths.map((path) => [path, new TFile(test.app.vault, path)]));
   test.app.vault.getAbstractFileByPath = (path: string) => files.get(path) ?? null;
-  return { app: test.app, instance: test.app.internalPlugins.plugins.bookmarks.instance, adapter: test.adapter, vault: test.vault };
+  // Files opened in a tab, as `[path, pane, eState]`.
+  const opened: unknown[][] = [];
+  test.app.workspace.getLeaf = (pane: unknown) => ({
+    openFile: async (file: TFile, state?: { eState?: unknown }) => void opened.push([file.path, pane, state?.eState]),
+  });
+  return { app: test.app, instance: test.app.internalPlugins.plugins.bookmarks.instance, adapter: test.adapter, vault: test.vault, opened };
 }
 
 const saved = async (adapter: any): Promise<any> => JSON.parse(await adapter.read('.obsidian/bookmarks.json'));
@@ -162,15 +165,23 @@ describe('core plugin `bookmarks`', () => {
   });
 
   it('opens what a bookmark points at', async () => {
-    const { app, instance } = await start();
+    const { app, instance, opened } = await start();
     instance.openBookmark(instance.items[0]);
     instance.openBookmark(instance.items[1].items[0], 'tab');
     // A missing file is reported, not opened.
-    expect(app.workspace.openedLinks).toEqual(['Welcome.md']);
-    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+    expect(opened).toEqual([['Welcome.md', false, {}]]);
+    // The file itself, not link text: a `#` in its name is not a heading, and the subpath stays apart.
+    instance.openBookmark({ type: 'file', ctime: 5, path: 'Meeting #3.md' });
+    instance.openBookmark({ type: 'file', ctime: 6, path: 'Welcome.md', subpath: '#Intro' }, 'tab');
+    expect(opened.slice(1)).toEqual([
+      ['Meeting #3.md', false, {}],
+      ['Welcome.md', 'tab', { subpath: '#Intro' }],
+    ]);
+    expect(app.workspace.openedLinks).toEqual([]);
+    const browse = vi.spyOn(window, 'open').mockImplementation(() => null);
     instance.openBookmark({ type: 'url', ctime: 1, url: 'https://example.com' });
-    expect(opened).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener');
-    opened.mockRestore();
+    expect(browse).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener');
+    browse.mockRestore();
     // A group folds and unfolds.
     instance.openBookmark(instance.items[1]);
     expect(instance.folded.has(instance.items[1])).toBe(true);
@@ -178,12 +189,12 @@ describe('core plugin `bookmarks`', () => {
 });
 
 describe('bookmarks pane (dom-and-css §4.4)', () => {
-  async function pane(): Promise<{ view: BookmarksView; instance: any; app: any }> {
-    const { app, instance } = await start();
+  async function pane(): Promise<{ view: BookmarksView; instance: any; app: any; opened: unknown[][] }> {
+    const { app, instance, opened } = await start();
     const view = new BookmarksView({ app } as any, instance);
     app.workspace.getLeavesOfType = (type: string) => (type === 'bookmarks' ? [{ view }] : []);
     await (view as any).open(document.body);
-    return { view, instance, app };
+    return { view, instance, app, opened };
   }
 
   it('draws the tree with the contract structure', async () => {
@@ -220,10 +231,10 @@ describe('bookmarks pane (dom-and-css §4.4)', () => {
   });
 
   it('opens on click, folds groups, and reorders with Alt+arrows', async () => {
-    const { view, instance, app } = await pane();
+    const { view, instance, app, opened } = await pane();
     const row = (path: string): HTMLElement => view.treeEl.querySelector(`.tree-item[data-path="${path}"] > .tree-item-self`) as HTMLElement;
     row('Welcome.md').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(app.workspace.openedLinks).toEqual(['Welcome.md']);
+    expect(opened).toEqual([['Welcome.md', false, {}]]);
     row('Work').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(row('Work').getAttribute('aria-expanded')).toBe('false');
     expect(view.treeEl.querySelectorAll('.tree-item')).toHaveLength(3);

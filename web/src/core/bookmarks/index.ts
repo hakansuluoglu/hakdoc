@@ -183,12 +183,14 @@ export class BookmarksPlugin extends Plugin {
     const core = (id: string): CoreInstance | null => app.internalPlugins.getEnabledPluginById(id) as CoreInstance | null;
     switch (item.type) {
       case 'file': {
-        const path = String(item.path ?? '');
-        if (!(this.app.vault.getAbstractFileByPath(path) instanceof TFile)) {
+        const file = this.app.vault.getAbstractFileByPath(String(item.path ?? ''));
+        if (!(file instanceof TFile)) {
           new Notice(t('notice.missing', { name: displayTitle(item) }));
           return;
         }
-        void this.app.workspace.openLinkText(path + (typeof item.subpath === 'string' ? item.subpath : ''), '', pane ?? false);
+        // By file, not as link text: a `#` in the path is part of the name, not a heading.
+        const subpath = typeof item.subpath === 'string' ? item.subpath : '';
+        void this.app.workspace.getLeaf(pane ?? false).openFile(file, { eState: subpath ? { subpath } : {} });
         return;
       }
       case 'folder': {
