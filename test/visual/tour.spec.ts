@@ -623,7 +623,8 @@ for (const variant of VARIANTS) {
         if (tour.phone) return;
         await tour.reset();
         await tour.open(NOTE, 'preview');
-        await page.locator('.workspace-leaf.mod-active .view-actions .view-action').first().hover();
+        // The first action that shows: the shell adds one (the sync indicator) that only the phone layout displays.
+        await page.locator('.workspace-leaf.mod-active .view-actions .view-action:visible').first().hover();
         await page.waitForSelector('.tooltip', { timeout: 4000 });
         await tour.shot('18-tooltip');
         if (variant === 'dark') await tour.dom('tooltip', '.tooltip');

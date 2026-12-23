@@ -39,6 +39,7 @@ export default defineConfig({
     command: `node start-tour-server.mjs ${port}`,
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
-    timeout: 30_000,
+    // The file watcher alone can take ten seconds to be ready on a busy machine.
+    timeout: 120_000,
   },
 });
