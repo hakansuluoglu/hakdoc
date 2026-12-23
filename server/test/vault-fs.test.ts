@@ -78,3 +78,44 @@ describe('rename', () => {
     expect(await fs.readdir(root)).toEqual(['Ideas.md']);
   });
 });
+
+describe('symlinks that lead out of the vault', () => {
+  let outside: string;
+
+  beforeEach(async () => {
+    outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hakdoc-outside-')));
+  });
+
+  afterEach(async () => {
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+
+  it('refuses to append through a symlink whose target does not exist yet', async () => {
+    await fs.symlink(path.join(outside, 'new.md'), path.join(root, 'dangling.md'));
+    await expect(vault.append('dangling.md', 'PWNED\n')).rejects.toMatchObject({ code: 'EACCES' });
+    await expect(vault.write('dangling.md', 'PWNED\n')).rejects.toMatchObject({ code: 'EACCES' });
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+
+  it('refuses a path below a symlinked folder that does not exist yet', async () => {
+    await fs.symlink(path.join(outside, 'missing'), path.join(root, 'folder'));
+    await expect(vault.append('folder/new.md', 'PWNED\n')).rejects.toMatchObject({ code: 'EACCES' });
+    await expect(vault.mkdir('folder/sub')).rejects.toMatchObject({ code: 'EACCES' });
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+
+  it('still writes through a symlink to a note inside the vault', async () => {
+    await put('real.md', 'one\n');
+    await fs.symlink('real.md', path.join(root, 'alias.md'));
+    await vault.append('alias.md', 'two\n');
+    expect(await fs.readFile(path.join(root, 'real.md'), 'utf8')).toBe('one\ntwo\n');
+  });
+
+  it('does not trash into a .trash symlink that points outside', async () => {
+    await put('keep.md', 'note');
+    await fs.symlink(outside, path.join(root, '.trash'));
+    await expect(vault.trash('keep.md')).rejects.toMatchObject({ code: 'EACCES' });
+    expect(await fs.readdir(outside)).toEqual([]);
+    expect(await fs.readFile(path.join(root, 'keep.md'), 'utf8')).toBe('note');
+  });
+});

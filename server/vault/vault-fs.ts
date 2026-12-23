@@ -370,7 +370,8 @@ export class VaultFs {
       throw new VaultError('EINVAL', 'already in the trash');
     }
     await this.requireStat(vaultPath, absolute);
-    const trashAbsolute = this.resolver.absolute(TRASH_DIR);
+    // Resolved like any client path: a `.trash` symlink that leads out of the vault is refused.
+    const { absolute: trashAbsolute } = await this.resolver.resolve(TRASH_DIR);
     await fs.mkdir(trashAbsolute, { recursive: true });
     const name = baseName(vaultPath);
     const dot = name.lastIndexOf('.');

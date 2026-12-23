@@ -92,6 +92,7 @@ export class PathResolver {
     if (!this.followSymlinks) {
       this.realRoot ??= await fs.realpath(this.root);
       const real = await realpathOfDeepestExisting(absolute);
+      if (real === null) throw new VaultError('EACCES', 'path goes through a symlink whose target does not exist');
       if (!isInside(this.realRoot, real)) {
         throw new VaultError('EACCES', 'path resolves outside the vault');
       }
@@ -100,7 +101,8 @@ export class PathResolver {
   }
 }
 
-async function realpathOfDeepestExisting(absolute: string): Promise<string> {
+/** Null when a component is a dangling symlink: writing through it would create its target, wherever that is. */
+async function realpathOfDeepestExisting(absolute: string): Promise<string | null> {
   let current = absolute;
   const tail: string[] = [];
   for (;;) {
@@ -111,6 +113,7 @@ async function realpathOfDeepestExisting(absolute: string): Promise<string> {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') {
         throw error;
       }
+      if ((await fs.lstat(current).catch(() => null))?.isSymbolicLink()) return null;
       const parent = path.dirname(current);
       if (parent === current) return absolute;
       tail.push(path.basename(current));

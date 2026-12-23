@@ -8,7 +8,10 @@ Implementation: `server/`; tests: `server/test/`.
 - **Paths** are vault-relative with forward slashes and no leading slash; the
   vault root is the empty string. `.` and `..` segments are rejected. Unicode is
   passed through untouched. Paths can never leave the vault (symlinks that point
-  outside are refused unless `HAKDOC_FOLLOW_SYMLINKS=1`).
+  outside are refused unless `HAKDOC_FOLLOW_SYMLINKS=1`). A path that goes
+  through a symlink whose target does not exist is refused too (`EACCES`),
+  since writing through it would create the target wherever it points; so is
+  trashing when `.trash` is a symlink that leads out of the vault.
 - **Times** are epoch milliseconds (integers).
 - **Stat** is `{ type: 'file' | 'folder', ctime, mtime, size }` (the plugin API's `Stat`).
 - **Errors** are `{ error: { code, message, details? } }` with these codes:
