@@ -95,14 +95,9 @@
  * --------------------------------------------------------------------------------------------- */
 
 .is-phone {
-  /* One pane: the tab row gives way to the tab switcher, and of several tab groups only the one
-     marked visible is on screen. Without that mark nothing is hidden. */
+  /* One pane: the tab row gives way to the tab switcher. Which tab group is on screen is the
+     workspace's business; it hides the others inline. */
   & .mod-root .workspace-tab-header-container {
-    display: none;
-  }
-
-  & .mod-root:has(.workspace-tabs.mod-visible) .workspace-tabs:not(.mod-visible),
-  & .mod-root:has(.workspace-tabs.mod-visible) .workspace-split:not(:has(.workspace-tabs.mod-visible)) {
     display: none;
   }
 
@@ -110,17 +105,18 @@
     display: none !important;
   }
 
-  /* Drawers slide over the note; the note dims behind them. */
-  & .workspace-drawer {
+  /* Drawers slide in from the side at full height; the scrim behind them is the workspace's own
+     element (workspace.css). */
+  & .workspace-drawer,
+  & .workspace-drawer:not(.is-pinned) {
     position: absolute;
     inset-block: 0;
-    z-index: var(--layer-sidedock);
     width: var(--mobile-sidebar-width);
     max-width: calc(100% - var(--size-4-10));
     padding-block: var(--safe-area-inset-top) var(--safe-area-inset-bottom);
     border: none;
+    border-radius: 0;
     box-shadow: var(--shadow-l);
-    animation: hd-drawer-in var(--anim-duration-moderate) var(--anim-motion-smooth);
 
     &.mod-left {
       inset-inline-start: 0;
@@ -131,15 +127,6 @@
       inset-inline-end: 0;
       --hd-drawer-from: 100%;
     }
-  }
-
-  & .workspace:is(.is-left-sidedock-open, .is-right-sidedock-open) > .workspace-split.mod-root::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: var(--layer-cover);
-    background-color: var(--background-modifier-cover);
-    animation: hd-fade-in var(--anim-duration-moderate) ease;
   }
 
   & .workspace-drawer-ribbon {
@@ -412,7 +399,7 @@
     display: none;
   }
 
-  /* Settings: the list of tabs, or one tab. A tab is open when one nav item is active. */
+  /* Settings: the list of tabs, or one tab; the modal carries `is-tab-open` while a tab is shown. */
   & .modal.mod-sidebar-layout {
     padding: 0;
 
@@ -478,7 +465,7 @@
     padding: var(--size-4-4) var(--size-4-4) max(var(--size-4-8), var(--safe-area-inset-bottom));
   }
 
-  & .vertical-tabs-container:has(.vertical-tab-nav-item.is-active) {
+  & .modal.is-tab-open .vertical-tabs-container {
     & > .vertical-tab-header {
       display: none;
     }
@@ -488,7 +475,7 @@
     }
   }
 
-  & .modal.mod-sidebar-layout:has(.vertical-tab-nav-item.is-active) .modal-setting-back-button {
+  & .modal.mod-sidebar-layout.is-tab-open .modal-setting-back-button {
     position: absolute;
     inset-inline-start: var(--size-4-2);
     display: inline-flex;

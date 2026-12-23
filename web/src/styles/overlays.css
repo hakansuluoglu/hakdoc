@@ -355,7 +355,7 @@
 }
 
 .suggestion-container {
-  position: absolute;
+  position: fixed;
   z-index: var(--layer-menu);
   display: flex;
   flex-direction: column;
@@ -393,7 +393,7 @@
  * --------------------------------------------------------------------------------------------- */
 
 .menu {
-  position: absolute;
+  position: fixed;
   z-index: var(--layer-menu);
   display: flex;
   flex-direction: column;
@@ -537,7 +537,7 @@
  * --------------------------------------------------------------------------------------------- */
 
 .popover {
-  position: absolute;
+  position: fixed;
   z-index: var(--layer-popover);
   border: 1px solid var(--background-modifier-border-hover);
   border-radius: var(--radius-l);

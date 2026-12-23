@@ -272,7 +272,20 @@
 }
 
 .setting-search-results {
-  display: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.setting-search-empty {
+  padding: var(--size-4-4) var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  text-align: center;
 }
 
 .vertical-tab-header-group {

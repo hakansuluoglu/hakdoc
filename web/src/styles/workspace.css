@@ -75,49 +75,85 @@
   min-height: 0;
 }
 
-/* Resize handles: the first child of each split item, lying on the edge it shares with the item before. */
+/* Resize handles. Every split item carries one as its first child; the one that works lies on the
+   edge an item shares with the item before it. The element is a wide, invisible grab zone that
+   straddles that edge; the hairline it draws sits in its middle. */
 .workspace-leaf-resize-handle {
   display: none;
   position: absolute;
   z-index: var(--layer-cover);
+  width: auto;
+  height: auto;
   margin: 0;
-  border: 0 solid var(--divider-color);
-  background-color: transparent;
-  transition: background-color var(--anim-duration-fast) ease;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    background-color: var(--divider-color);
+    transition: background-color var(--anim-duration-fast) ease;
+  }
 
   @media (hover: hover) {
-    &:hover {
+    &:hover::after {
       background-color: var(--divider-color-hover);
     }
   }
 
-  &:active {
+  &:active::after,
+  &.is-dragging::after {
     background-color: var(--divider-color-hover);
   }
 }
 
-.workspace-split.mod-vertical > * > .workspace-leaf-resize-handle {
+.workspace-split.mod-vertical > * ~ * > hr.workspace-leaf-resize-handle {
   display: block;
   inset-block: 0;
-  inset-inline-start: 0;
-  width: var(--divider-width-hover);
-  height: auto;
-  border-inline-start-width: var(--divider-width);
+  inset-inline-start: -4px;
+  width: 8px;
   cursor: col-resize;
+
+  &::after {
+    inset-block: 0;
+    inset-inline-start: 4px;
+    width: var(--divider-width);
+  }
+
+  &:hover::after,
+  &.is-dragging::after {
+    inset-inline-start: 3px;
+    width: var(--divider-width-hover);
+  }
 }
 
-.workspace-split.mod-horizontal > * > .workspace-leaf-resize-handle {
+.workspace-split.mod-horizontal > * ~ * > hr.workspace-leaf-resize-handle {
   display: block;
   inset-inline: 0;
-  inset-block-start: 0;
-  height: var(--divider-width-hover);
-  border-block-start-width: var(--divider-width);
+  inset-block-start: -4px;
+  height: 8px;
   cursor: row-resize;
+
+  &::after {
+    inset-inline: 0;
+    inset-block-start: 4px;
+    height: var(--divider-width);
+  }
+
+  &:hover::after,
+  &.is-dragging::after {
+    inset-block-start: 3px;
+    height: var(--divider-width-hover);
+  }
 }
 
-/* The first item of a split has nothing before it. */
-.workspace-split > :is(:first-child, .workspace-leaf-resize-handle + *) > .workspace-leaf-resize-handle {
-  display: none;
+/* The first item of a split has nothing before it (its previous sibling is the split's own handle),
+   and a leaf inside a tab group is never resized by itself. */
+.workspace-split > hr + * > hr.workspace-leaf-resize-handle,
+.workspace-leaf > hr.workspace-leaf-resize-handle {
+  display: none !important;
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -245,6 +281,11 @@
 
   &.is-highlighted {
     color: var(--tab-text-color-focused-highlighted);
+  }
+
+  /* The tab being dragged stays in the row as a faint placeholder. */
+  &.is-being-dragged {
+    opacity: 0.4;
   }
 
   &.has-active-menu .workspace-tab-header-inner {
@@ -723,6 +764,15 @@ body.is-grabbing * {
   }
 }
 
+.empty-state-message {
+  max-width: 44ch;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  text-align: center;
+  text-wrap: balance;
+}
+
 .empty-state-hotkey {
   flex: 0 0 auto;
   color: var(--text-faint);
@@ -883,18 +933,24 @@ body:not(.show-ribbon) .side-dock-ribbon {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Sidebars, mobile-profile tree: drawers. Closed unless the workspace carries the open flag.
+ * Sidebars, mobile-profile tree: drawers.
+ *
+ * The workspace decides function and writes it inline (design/seams.md, decision 26): `display: none`
+ * on a closed drawer, `width` on a docked one with a stored size, `transform` while a finger drags
+ * it. A drawer is docked beside the note while it carries `is-pinned`; otherwise it lies over the
+ * note, above `.workspace-drawer-backdrop`.
  * --------------------------------------------------------------------------------------------- */
 
 .workspace-drawer {
   position: relative;
   z-index: var(--layer-sidedock);
-  display: none;
+  display: flex;
   flex: 0 0 auto;
   width: var(--mobile-sidebar-width);
-  min-width: var(--mobile-sidebar-min-width);
+  min-width: 0;
   max-width: min(var(--mobile-sidebar-max-width), 100%);
   background-color: var(--mobile-sidebar-background);
+  transition: transform var(--anim-duration-moderate) var(--anim-motion-smooth);
 
   &.mod-left {
     border-inline-end: var(--divider-width) solid var(--divider-color);
@@ -904,24 +960,41 @@ body:not(.show-ribbon) .side-dock-ribbon {
     border-inline-start: var(--divider-width) solid var(--divider-color);
   }
 
+  /* Docked: two of them never take the note away in a narrow window. */
   &.is-pinned {
     width: var(--mobile-sidebar-width-pinned);
+    max-width: min(var(--mobile-sidebar-max-width), 38vw);
   }
 
-  & > .workspace-leaf-resize-handle {
+  & > hr.workspace-leaf-resize-handle {
+    display: none;
+  }
+
+  &.is-pinned > hr.workspace-leaf-resize-handle {
     display: block;
     inset-block: 0;
-    width: var(--divider-width-hover);
-    height: auto;
+    width: 8px;
     cursor: col-resize;
+
+    &::after {
+      inset-block: 0;
+      inset-inline-start: 3px;
+      width: var(--divider-width-hover);
+      background-color: transparent;
+    }
+
+    &:hover::after,
+    &.is-dragging::after {
+      background-color: var(--divider-color-hover);
+    }
   }
 
-  &.mod-left > .workspace-leaf-resize-handle {
-    inset-inline-end: calc(var(--divider-width-hover) * -1 + var(--divider-width));
+  &.mod-left > hr.workspace-leaf-resize-handle {
+    inset-inline-end: -4px;
   }
 
-  &.mod-right > .workspace-leaf-resize-handle {
-    inset-inline-start: calc(var(--divider-width-hover) * -1 + var(--divider-width));
+  &.mod-right > hr.workspace-leaf-resize-handle {
+    inset-inline-start: -4px;
   }
 
   & .view-content {
@@ -929,16 +1002,13 @@ body:not(.show-ribbon) .side-dock-ribbon {
   }
 }
 
-.workspace.is-left-sidedock-open > .workspace-drawer.mod-left,
-.workspace.is-right-sidedock-open > .workspace-drawer.mod-right {
-  display: flex;
-}
-
-/* A tablet drawer that is not pinned floats over the note as a panel. */
-.is-tablet .workspace-drawer:not(.is-pinned) {
+/* Over the note: a floating panel on a tablet-sized window (the phone shape is in mobile.css). */
+.workspace-drawer:not(.is-pinned) {
   position: absolute;
   inset-block: var(--size-4-2);
-  z-index: var(--layer-popover);
+  z-index: var(--layer-sidedock);
+  width: var(--mobile-sidebar-width);
+  max-width: calc(100% - var(--size-4-12));
   border: var(--divider-width) solid var(--background-modifier-border-hover);
   border-radius: var(--mobile-sidebar-radius);
   box-shadow: var(--shadow-l);
@@ -954,46 +1024,25 @@ body:not(.show-ribbon) .side-dock-ribbon {
     inset-inline-end: var(--size-4-2);
     --hd-drawer-from: 24px;
   }
-
-  & > .workspace-leaf-resize-handle {
-    display: none;
-  }
 }
 
-/* A pinned drawer needs room beside the note. In a narrow window it floats like an unpinned one
-   instead of squeezing the note away: the right one first, then the left. */
-@media (max-width: 959px) {
-  .is-tablet .workspace-drawer.is-pinned.mod-right {
-    position: absolute;
-    inset-block: var(--size-4-2);
-    inset-inline-end: var(--size-4-2);
-    z-index: var(--layer-popover);
-    border: var(--divider-width) solid var(--background-modifier-border-hover);
-    border-radius: var(--mobile-sidebar-radius);
-    box-shadow: var(--shadow-l);
-    overflow: hidden;
-
-    & > .workspace-leaf-resize-handle {
-      display: none;
-    }
-  }
+/* Following a finger: nothing may lag behind it, neither the transition nor the entry animation. */
+.workspace-drawer.is-swiping {
+  transition: none;
+  animation-duration: 0s;
 }
 
-@media (max-width: 719px) {
-  .is-tablet .workspace-drawer.is-pinned.mod-left {
-    position: absolute;
-    inset-block: var(--size-4-2);
-    inset-inline-start: var(--size-4-2);
-    z-index: var(--layer-popover);
-    border: var(--divider-width) solid var(--background-modifier-border-hover);
-    border-radius: var(--mobile-sidebar-radius);
-    box-shadow: var(--shadow-l);
-    overflow: hidden;
+/* The scrim behind a drawer that lies over the note. A tap on it closes the drawer. */
+.workspace-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--layer-sidedock) - 1);
+  background-color: var(--background-modifier-cover);
+  animation: hd-fade-in var(--anim-duration-moderate) ease;
+}
 
-    & > .workspace-leaf-resize-handle {
-      display: none;
-    }
-  }
+.is-tablet .workspace-drawer-backdrop {
+  background-color: color-mix(in srgb, var(--background-modifier-cover) 45%, transparent);
 }
 
 @keyframes hd-drawer-in {
@@ -1255,6 +1304,11 @@ body:not(.show-ribbon) .side-dock-ribbon {
   display: none;
 }
 
+/* A drawer without panes has nothing to pick from. */
+.workspace-drawer-tab-options:has(> .workspace-drawer-tab-options-list:empty) {
+  display: none;
+}
+
 .workspace-drawer-active-tab-content {
   display: flex;
   flex: 1 1 auto;
@@ -1291,6 +1345,10 @@ body:not(.show-ribbon) .side-dock-ribbon {
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.status-bar:not(:has(.status-bar-item:not(:empty))) {
+  display: none !important;
 }
 
 .mod-rtl .status-bar {
