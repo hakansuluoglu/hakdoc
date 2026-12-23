@@ -43,9 +43,7 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
     this.renameChain = Promise.resolve();
     // An offline edit that ended up as a conflict copy, or that the server will not take, must not
     // pass silently: the note on screen changes back to the server's version at that moment.
-    const announce = (info: I.VaultConflictInfo): void => {
-      this.notify(t('sync.conflict', { name: fileName(info.path), copy: fileName(info.conflictPath) }));
-    };
+    const announce = (info: I.VaultConflictInfo): void => this.announceConflict(info);
     app.vault?.on?.('hakdoc:conflict', announce);
     // Edits left over from an earlier page are sent while the app is still starting; a conflict
     // among them happened before anybody listened. Report those once there is a screen to show it on.
@@ -56,9 +54,20 @@ export class FileManager implements O.FileManager, I.FileManagerInternal {
       if (typeof workspace?.onLayoutReady === 'function') workspace.onLayoutReady(report);
       else setTimeout(report, 0);
     }
-    app.vault?.on?.('hakdoc:write-failed', (info: { path: string; code: string; message: string }) => {
-      this.notify(t('sync.failed', { name: fileName(info.path), reason: info.code }));
-    });
+    app.vault?.on?.('hakdoc:write-failed', (info: { path: string; code: string; message: string }) => this.announceWriteFailed(info));
+  }
+
+  /**
+   * Tells the user that an offline edit became a conflict copy. Looked up on the instance at the
+   * moment it happens, so the app shell can replace it with a notice that offers to open both files.
+   */
+  announceConflict(info: I.VaultConflictInfo): void {
+    this.notify(t('sync.conflict', { name: fileName(info.path), copy: fileName(info.conflictPath) }));
+  }
+
+  /** Tells the user that the server refused a queued write for good; replaceable like `announceConflict`. */
+  announceWriteFailed(info: { path: string; code: string; message: string }): void {
+    this.notify(t('sync.failed', { name: fileName(info.path), reason: info.code }));
   }
 
   // -------------------------------------------------------------------------------------------

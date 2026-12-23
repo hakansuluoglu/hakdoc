@@ -1,0 +1,668 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// The app shell in a real browser: installability and the offline shell, the update flow, the sync
+// indicator with its panel and conflict notice, long press, the context-menu guard, history "back",
+// and the frame (zoom, overscroll, theme colour). Engine-specific behaviour of Safari cannot be run
+// here; design/manual-checklist.md lists it.
+
+const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist/web');
+const CLIENT = { 'X-Hakdoc-Client': 'shell-e2e' };
+
+async function ready(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 30_000 });
+}
+
+async function open(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.stack ?? error.message}`));
+  await page.goto('/');
+  await ready(page);
+  return problems;
+}
+
+/** Resolves once the service worker controls the page; returns the build version it reports. */
+async function controlled(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise<void>((resolve) => navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }));
+    }
+    return new Promise<string>((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => resolve(event.data.version);
+      navigator.serviceWorker.controller!.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+    });
+  });
+}
+
+async function putFile(request: APIRequestContext, vaultPath: string, data: string): Promise<void> {
+  const response = await request.put(`/api/fs/file?path=${encodeURIComponent(vaultPath)}`, { data, headers: { ...CLIENT, 'Content-Type': 'application/octet-stream' } });
+  expect(response.ok(), `PUT ${vaultPath}`).toBe(true);
+}
+
+async function serverText(request: APIRequestContext, vaultPath: string): Promise<string> {
+  return (await request.get(`/api/fs/file?path=${encodeURIComponent(vaultPath)}`)).text();
+}
+
+/** Creates a note and opens it in the editor of the active tab. */
+async function openNote(page: Page, notePath: string, text: string): Promise<void> {
+  await page.evaluate(
+    async ([file, body]) => {
+      const app = (window as any).app;
+      if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, body);
+      await app.workspace.openLinkText(file, '', false, { state: { mode: 'source' } });
+    },
+    [notePath, text],
+  );
+  await expect(page.locator('.workspace-leaf.mod-active .cm-content')).toBeVisible();
+}
+
+async function typeAtEnd(page: Page, text: string): Promise<void> {
+  await page.locator('.workspace-leaf.mod-active .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(text);
+}
+
+/** The indicator a user of this profile sees: the status bar item with a pointer, the header button on touch. */
+function indicator(page: Page, phone: boolean) {
+  return phone ? page.locator('.workspace-leaf.mod-active .view-action.hakdoc-sync-status') : page.locator('.status-bar-item.hakdoc-sync-status');
+}
+
+/** Resolves once the note's edit sits in the offline queue. */
+async function queued(page: Page, notePath: string): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => (window as any).app.vault.adapter.queuedWrites().map((entry: any) => entry.path)), { timeout: 30_000 })
+    .toContain(notePath);
+}
+
+const cut = (page: Page): Promise<void> => page.route('**/api/fs/**', (route) => route.abort('internetdisconnected'));
+const restore = (page: Page): Promise<void> => page.unroute('**/api/fs/**');
+
+test.describe('installable app and offline shell', () => {
+  test('the manifest, the icons and the page metadata are what installation needs', async ({ page, request }) => {
+    await open(page);
+    const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
+    const manifest = await (await request.get(manifestHref!)).json();
+    expect(manifest).toMatchObject({ name: 'HakDoc', display: 'standalone', start_url: '/', scope: '/' });
+    for (const icon of manifest.icons) {
+      const response = await request.get(icon.src);
+      expect(response.ok(), icon.src).toBe(true);
+      expect(response.headers()['content-type']).toBe('image/png');
+    }
+    for (const href of await page.locator('link[rel="apple-touch-icon"], link[rel="icon"]').evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href))) {
+      expect((await request.get(href)).ok(), href).toBe(true);
+    }
+    expect(await page.locator('meta[name="apple-mobile-web-app-capable"]').getAttribute('content')).toBe('yes');
+    expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toContain('viewport-fit=cover');
+  });
+
+  test('the service worker precaches everything a start needs, and nothing of the vault', async ({ page, request }) => {
+    const assets = new Set<string>();
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (url.pathname.startsWith('/assets/')) assets.add(url.pathname);
+    });
+    const problems = await open(page);
+    const version = await controlled(page);
+    const manifest = await (await request.get('/shell-manifest.json')).json();
+    expect(version).toBe(manifest.version);
+
+    // Every file the start asked for is on the precache list: a later start needs no network for the shell.
+    expect([...assets].filter((asset) => !manifest.precache.includes(asset))).toEqual([]);
+    // The on-demand chunks are not on it.
+    expect(manifest.precache.filter((file: string) => /mermaid|tex-chtml|pdf|prism/.test(file))).toEqual([]);
+
+    const caches = await page.evaluate(async () => {
+      const out: Record<string, string[]> = {};
+      for (const name of await caches.keys()) out[name] = (await (await caches.open(name)).keys()).map((req) => new URL(req.url).pathname);
+      return out;
+    });
+    const shell = caches[`hakdoc-shell-${version}`]!;
+    expect(shell).toEqual(expect.arrayContaining(['/', '/manifest.webmanifest', ...manifest.precache]));
+    expect(Object.values(caches).flat().filter((url) => url.startsWith('/api'))).toEqual([]);
+    expect(Object.keys(caches).filter((name) => name.startsWith('hakdoc-shell-'))).toHaveLength(1);
+    expect(problems).toEqual([]);
+  });
+
+  test('an on-demand chunk is cached once it has been used', async ({ page }) => {
+    await open(page);
+    await controlled(page);
+    const before = await page.evaluate(async () => (await (await caches.open('hakdoc-runtime')).keys()).length);
+    // The fixture's tour has a diagram and maths: opening it in the reading view loads their chunks.
+    await page.evaluate(async () => {
+      await (window as any).app.workspace.openLinkText('Markdown Tour.md', '', false, { state: { mode: 'preview' } });
+    });
+    await expect
+      .poll(async () => page.evaluate(async () => (await (await caches.open('hakdoc-runtime')).keys()).map((req) => new URL(req.url).pathname)), { timeout: 15_000 })
+      .not.toHaveLength(before);
+    const runtime = await page.evaluate(async () => (await (await caches.open('hakdoc-runtime')).keys()).map((req) => new URL(req.url).pathname));
+    expect(runtime.every((url) => url.startsWith('/assets/'))).toBe(true);
+  });
+
+  test('with the server unreachable the app still opens, says so calmly, and starts by itself when the server is back', async ({ page, context }) => {
+    await open(page);
+    await controlled(page);
+    await context.setOffline(true);
+    const response = await page.reload();
+    // The page came from the cache, not from a server that happened to answer.
+    expect(response?.fromServiceWorker()).toBe(true);
+    const screen = page.locator('.app-splash.mod-error.mod-offline');
+    await expect(screen).toBeVisible({ timeout: 15_000 });
+    await expect(screen.locator('h1')).toHaveText('The HakDoc server cannot be reached');
+    await expect(screen.locator('.app-splash-status')).toHaveText('HakDoc opens by itself as soon as the server answers.');
+    await expect(screen.getByRole('button', { name: 'Try again' })).toBeFocused();
+    // The cause is there for whoever wants it, folded away.
+    await expect(screen.locator('details')).not.toHaveAttribute('open', '');
+    const box = await screen.getByRole('button', { name: 'Try again' }).boundingBox();
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
+
+    await context.setOffline(false);
+    await ready(page);
+    await expect(page.locator('.app-splash')).toHaveCount(0);
+  });
+});
+
+test.describe('updates', () => {
+  test('a new deployment is announced and applied on the user\'s word, with the open note saved first', async ({ page, request }, testInfo) => {
+    const swPath = path.join(dist, 'sw.js');
+    const original = await readFile(swPath, 'utf8');
+    try {
+      await open(page);
+      const version = await controlled(page);
+      const note = `Shell update ${testInfo.project.name}.md`;
+      await openNote(page, note, 'before the update\n');
+      await page.evaluate(() => ((window as any).__sameDocument = true));
+
+      // "Deploy": the same files under a new version.
+      await writeFile(swPath, original.replace(`"version":"${version}"`, `"version":"${version}-next"`));
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration!.update();
+      });
+      const notice = page.locator('.notice.mod-update');
+      await expect(notice).toBeVisible({ timeout: 15_000 });
+      await expect(notice).toContainText('A new version of HakDoc is ready.');
+
+      // Nothing reloads by itself, also not while typing.
+      await typeAtEnd(page, 'typed while the update waits');
+      await page.waitForTimeout(1500);
+      expect(await page.evaluate(() => (window as any).__sameDocument)).toBe(true);
+      await expect(notice).toBeVisible();
+
+      // The command palette's way in is there too.
+      expect(await page.evaluate(() => !!(window as any).app.commands.findCommand('hakdoc:apply-update'))).toBe(true);
+
+      await notice.getByRole('button', { name: 'Reload' }).click();
+      await page.waitForFunction(() => (window as any).__sameDocument === undefined, undefined, { timeout: 20_000 });
+      await ready(page);
+      expect(await controlled(page)).toBe(`${version}-next`);
+      // The old version's cache is gone.
+      expect(await page.evaluate(async () => (await caches.keys()).filter((name) => name.startsWith('hakdoc-shell-')))).toEqual([`hakdoc-shell-${version}-next`]);
+      // What was typed a moment before the reload reached the server.
+      expect(await serverText(request, note)).toContain('typed while the update waits');
+      await expect(page.locator('.notice.mod-update')).toHaveCount(0);
+    } finally {
+      await writeFile(swPath, original);
+    }
+  });
+});
+
+test.describe('sync status', () => {
+  test('saved, saving, offline with a count, and the panel with retry and discard', async ({ page, request }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    const problems = await open(page);
+    const status = indicator(page, phone);
+    // There from the first screen on, also when no note is open yet.
+    await page.evaluate(() => {
+      const workspace = (window as any).app.workspace;
+      workspace.setActiveLeaf(workspace.getLeaf('tab'), { focus: true });
+    });
+    expect(await page.evaluate(() => (window as any).app.workspace.activeLeaf.view.getViewType())).toBe('empty');
+    await expect(status).toBeVisible();
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Saved');
+    const note = `Shell sync ${testInfo.project.name}.md`;
+    await openNote(page, note, 'start\n');
+    await expect(status).toBeVisible();
+    // One per tab of the main area, none in the side panes.
+    expect(await page.locator('.workspace-drawer .hakdoc-sync-status').count()).toBe(0);
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Saved');
+    if (phone) {
+      const box = await status.boundingBox();
+      expect(Math.round(Math.min(box!.width, box!.height))).toBeGreaterThanOrEqual(44);
+    } else {
+      await expect(status).toHaveText('Saved');
+    }
+
+    await typeAtEnd(page, 'first edit');
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Saving…');
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Saved', { timeout: 10_000 });
+    expect(await serverText(request, note)).toContain('first edit');
+
+    // The connection goes away: the edit is kept and counted.
+    await cut(page);
+    await typeAtEnd(page, ' offline edit');
+    await queued(page, note);
+    // Layout and settings files wait in the same queue; the count is of the user's own changes.
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Offline · 1 change waiting');
+    if (phone) await expect(status).toHaveAttribute('data-sync-count', '1');
+
+    // The panel: by pointer or finger from the indicator.
+    await status.click();
+    const panel = page.locator('.modal.mod-sync');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.sync-panel-state-label')).toHaveText('Offline · 1 change waiting');
+    const row = panel.locator('.sync-panel-list:not(.mod-settings) .sync-panel-item[data-state="pending"]');
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.sync-panel-item-name')).toHaveText(note);
+    await expect(row.locator('.sync-panel-item-state')).toHaveText('Waiting to be sent');
+    await page.screenshot({ path: testInfo.outputPath('panel-offline.png') });
+    if (phone) {
+      for (const button of await panel.locator('button:visible').all()) {
+        // Rounded: fractional device pixels put a 44 px box at 43.99998.
+        expect(Math.round((await button.boundingBox())!.height), await button.textContent() ?? '').toBeGreaterThanOrEqual(44);
+      }
+    }
+
+    // Back on line: "Check connection" sends what waited. (The app also finds the connection again
+    // by itself, and then the button is gone before it can be pressed.)
+    await restore(page);
+    await panel.getByRole('button', { name: 'Check connection' }).click({ timeout: 3000 }).catch(() => undefined);
+    await expect(panel.locator('.sync-panel-state-label')).toHaveText('Saved', { timeout: 15_000 });
+    await expect(panel.locator('.sync-panel-empty')).toHaveText('Nothing is waiting to be sent.');
+    expect(await serverText(request, note)).toContain('offline edit');
+
+    // Discard: asked first, and gone only after "Discard".
+    await cut(page);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await typeAtEnd(page, ' thrown away');
+    await queued(page, note);
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Offline · 1 change waiting');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('hakdoc:show-sync'));
+    await panel.getByRole('button', { name: `Discard the unsent change to ${note}` }).click();
+    const question = page.locator('.modal-container.mod-confirmation');
+    await expect(question).toContainText('exists only on this device');
+    await question.getByRole('button', { name: 'Keep' }).click();
+    await expect(row).toHaveCount(1);
+    await panel.getByRole('button', { name: `Discard the unsent change to ${note}` }).click();
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await expect(row).toHaveCount(0);
+    await expect(panel.locator('.sync-panel-empty')).toBeVisible();
+    await expect(panel.locator('.sync-panel-state-label')).toHaveText('Offline');
+    await restore(page);
+    await panel.getByRole('button', { name: 'Check connection' }).click({ timeout: 3000 }).catch(() => undefined);
+    await expect(panel.locator('.sync-panel-state-label')).not.toHaveText('Offline', { timeout: 15_000 });
+    expect(await serverText(request, note)).not.toContain('thrown away');
+    expect(problems).toEqual([]);
+  });
+
+  test('an offline edit that meets a newer version becomes a copy, and "Open both" shows the two', async ({ page, request }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    await open(page);
+    const note = `Shell conflict ${testInfo.project.name}.md`;
+    await openNote(page, note, 'shared text\n');
+    await cut(page);
+    await typeAtEnd(page, 'my offline words');
+    await queued(page, note);
+    await expect(indicator(page, phone)).toHaveAttribute('aria-label', 'Sync status: Offline · 1 change waiting');
+    // Another device changes the note meanwhile.
+    await putFile(request, note, 'shared text\nwritten elsewhere\n');
+    await restore(page);
+    await page.evaluate(() => (window as any).app.vault.adapter.probe().then(() => (window as any).app.vault.adapter.flush()));
+
+    const notice = page.locator('.notice.mod-sync-conflict');
+    await expect(notice).toBeVisible({ timeout: 15_000 });
+    await expect(notice).toContainText('met a newer version from another device');
+    // One notice per conflict, not two.
+    await expect(page.locator('.notice', { hasText: 'met a newer version' })).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath('conflict-notice.png') });
+    await notice.getByRole('button', { name: 'Open both' }).click();
+
+    const titles = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        (window as any).app.workspace.iterateRootLeaves((leaf: any) => out.push(leaf.view?.file?.path ?? ''));
+        return out;
+      });
+    await expect.poll(titles).toEqual(expect.arrayContaining([note, expect.stringContaining('(conflict')]));
+    // The copy is the one in front.
+    await expect.poll(() => page.evaluate(() => (window as any).app.workspace.activeLeaf.view.file?.path ?? '')).toContain('(conflict');
+    if (!phone) {
+      // Side by side: two panes next to each other, the note on the left.
+      const boxes = await page.evaluate(() => {
+        const out: Array<{ path: string; left: number; width: number }> = [];
+        (window as any).app.workspace.iterateRootLeaves((leaf: any) => {
+          const rect = leaf.containerEl.getBoundingClientRect();
+          if (leaf.view?.file && rect.width > 0) out.push({ path: leaf.view.file.path, left: rect.left, width: rect.width });
+        });
+        return out;
+      });
+      const original = boxes.find((box) => box.path === note)!;
+      const copy = boxes.find((box) => box.path.includes('(conflict'))!;
+      expect(copy.left).toBeGreaterThanOrEqual(original.left + original.width - 1);
+    }
+    await page.screenshot({ path: testInfo.outputPath('open-both.png') });
+    // The copy holds the user's words; the note the other device's.
+    const copyPath = (await titles()).find((title) => title.includes('(conflict'))!;
+    expect(await serverText(request, copyPath)).toContain('my offline words');
+    expect(await serverText(request, note)).toContain('written elsewhere');
+
+    // The panel keeps the conflict listed after the notice is gone.
+    await page.evaluate(() => (window as any).app.shell.openSyncPanel());
+    await expect(page.locator('.modal.mod-sync').getByRole('button', { name: `Open ${note} and its conflict copy side by side` })).toBeVisible();
+  });
+});
+
+test.describe('touch and platform glue', () => {
+  test('a long press opens the context menu through a synthesised event, and releasing does not close it', async ({ page }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    await open(page);
+    await openNote(page, `Shell press ${testInfo.project.name}.md`, 'press\n');
+    // What a plugin does: show a menu from `contextmenu`. On the tablet profile the tab header has one built in.
+    const selector = phone ? '.workspace-leaf.mod-active .view-header-left .sidebar-toggle-button' : '.workspace-tab-header.is-active';
+    await page.evaluate((target) => {
+      const el = document.querySelector(target) as HTMLElement;
+      (window as any).__menus = [];
+      el.addEventListener(
+        'contextmenu',
+        (evt) => {
+          (window as any).__menus.push({ trusted: evt.isTrusted, synthetic: (evt as any).hakdocLongPress === true, x: evt.clientX, y: evt.clientY });
+          if (!el.classList.contains('workspace-tab-header')) {
+            evt.preventDefault();
+            (window as any).app.workspace.activeLeaf.openPaneMenu(evt, 'tab-header');
+          }
+        },
+        true,
+      );
+    }, selector);
+
+    // A finger, as Safari reports it: touch events and nothing else.
+    const press = async (holdMs: number, moveBy = 0): Promise<void> => {
+      await page.evaluate(
+        async ([target, hold, move]) => {
+          const el = document.querySelector(target as string) as HTMLElement;
+          const rect = el.getBoundingClientRect();
+          const x = rect.left + rect.width / 2;
+          const y = rect.top + rect.height / 2;
+          const fire = (type: string, dy: number, ended: boolean): boolean => {
+            const point = new Touch({ identifier: 7, target: el, clientX: x, clientY: y + dy, screenX: x, screenY: y + dy });
+            return el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches: ended ? [] : [point], changedTouches: [point] }));
+          };
+          fire('touchstart', 0, false);
+          if (move) fire('touchmove', move as number, false);
+          await new Promise((resolve) => setTimeout(resolve, hold as number));
+          (window as any).__releaseCancelled = !fire('touchend', move as number, true);
+        },
+        [selector, holdMs, moveBy] as const,
+      );
+    };
+
+    // A tap and a scroll are not a press.
+    await press(150);
+    await press(700, 40);
+    expect(await page.evaluate(() => (window as any).__menus)).toEqual([]);
+    await expect(page.locator('.menu')).toHaveCount(0);
+
+    await press(700);
+    const events = await page.evaluate(() => (window as any).__menus);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ trusted: false, synthetic: true });
+    const menu = page.locator('.menu');
+    await expect(menu).toBeVisible();
+    if (phone) await expect(menu).toHaveClass(/mod-sheet/);
+    // The release was cancelled, so no click follows that would hit the menu or its backdrop.
+    expect(await page.evaluate(() => (window as any).__releaseCancelled)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('long-press-menu.png') });
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('a real long touch gives exactly one menu that survives lifting the finger, and the pressed button is not clicked', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'needs a touch screen');
+    await open(page);
+    await openNote(page, 'Shell touch.md', 'touch\n');
+    const button = page.locator('.workspace-leaf.mod-active .view-header-left .sidebar-toggle-button');
+    await button.evaluate((el) => {
+      (window as any).__count = 0;
+      el.addEventListener('contextmenu', (evt) => {
+        (window as any).__count += 1;
+        evt.preventDefault();
+        (window as any).app.workspace.activeLeaf.openPaneMenu(evt, 'tab-header');
+      });
+    });
+    const box = (await button.boundingBox())!;
+    const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await page.waitForTimeout(900);
+    await expect(page.locator('.menu.mod-sheet')).toBeVisible();
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(500);
+    // Chrome sends its own event for a long touch as well; the page saw one of the two.
+    expect(await page.evaluate(() => (window as any).__count)).toBe(1);
+    // Lifting the finger neither closed the menu (its backdrop is under the finger now) nor
+    // clicked the button that was pressed (the drawer stays shut).
+    await expect(page.locator('.menu.mod-sheet')).toBeVisible();
+    await expect(page.locator('.workspace')).not.toHaveClass(/is-left-sidedock-open/);
+    await page.keyboard.press('Escape');
+
+    // A short tap on the same button still is a tap.
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.workspace')).toHaveClass(/is-left-sidedock-open/);
+  });
+
+  test('the browser menu never shows on the app, and still does in a text field', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', 'a mouse test');
+    await open(page);
+    await page.evaluate(() => {
+      (window as any).__prevented = [];
+      window.addEventListener('contextmenu', (evt) => setTimeout(() => (window as any).__prevented.push(evt.defaultPrevented), 0));
+      const field = document.body.appendChild(document.createElement('input'));
+      field.id = 'shell-e2e-field';
+      field.style.cssText = 'position:fixed;left:400px;top:400px;z-index:9999';
+    });
+    await page.locator('.workspace-leaf.mod-active .view-content').click({ button: 'right', position: { x: 300, y: 300 } });
+    await page.locator('#shell-e2e-field').click({ button: 'right' });
+    await expect.poll(() => page.evaluate(() => (window as any).__prevented)).toEqual([true, false]);
+  });
+
+  test('Back closes the topmost layer first, then steps back in the note history, and never leaves the app while it has something to undo', async ({ page }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    const problems = await open(page);
+    await page.evaluate(() => ((window as any).__sameDocument = true));
+    const first = `Shell back A ${testInfo.project.name}.md`;
+    const second = `Shell back B ${testInfo.project.name}.md`;
+    await openNote(page, first, 'first\n');
+    await openNote(page, second, 'second\n');
+    // A user gesture arms the guard entry.
+    await page.locator('.workspace-leaf.mod-active .cm-content').click();
+    const activePath = (): Promise<string> => page.evaluate(() => (window as any).app.workspace.activeLeaf.view.file?.path ?? '');
+    expect(await activePath()).toBe(second);
+
+    // A dialog.
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('hakdoc:show-sync'));
+    const panel = page.locator('.modal.mod-sync');
+    await expect(panel).toBeVisible();
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    expect(await activePath()).toBe(second);
+
+    // A menu.
+    await page.evaluate(() => {
+      const leaf = (window as any).app.workspace.activeLeaf;
+      const rect = leaf.view.headerEl.getBoundingClientRect();
+      leaf.openPaneMenu(new MouseEvent('click', { clientX: rect.right - 20, clientY: rect.bottom }), 'more-options');
+    });
+    await expect(page.locator('.menu')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('.menu')).toHaveCount(0);
+
+    // The settings: on a phone one step back from an open tab to the list, then out.
+    await page.evaluate(() => (window as any).app.setting.open());
+    const settings = page.locator('.modal.mod-settings');
+    await expect(settings).toBeVisible();
+    if (phone) {
+      await page.evaluate(() => {
+        const setting = (window as any).app.setting;
+        setting.openTab(setting.settingTabs[0]);
+      });
+      await expect(settings).toHaveClass(/is-tab-open/);
+      await page.goBack();
+      await expect(settings).not.toHaveClass(/is-tab-open/);
+      await expect(settings).toBeVisible();
+    }
+    await page.goBack();
+    await expect(settings).toHaveCount(0);
+
+    // The tab switcher (phone).
+    if (phone) {
+      await page.evaluate(() => (window as any).app.mobileTabSwitcher.open());
+      await expect(page.locator('.mobile-tab-switcher')).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('.mobile-tab-switcher')).toHaveCount(0);
+    }
+
+    // A drawer that lies over the note (phone).
+    if (phone) {
+      await page.locator('.workspace-leaf.mod-active .view-header .sidebar-toggle-button.mod-left').click();
+      await expect(page.locator('.workspace')).toHaveClass(/is-left-sidedock-open/);
+      await page.goBack();
+      await expect(page.locator('.workspace')).not.toHaveClass(/is-left-sidedock-open/);
+    }
+
+    // Nothing is open: the tab goes back to the note before.
+    await page.goBack();
+    await expect.poll(activePath).toBe(first);
+    // All of it in the same document: the app never reloaded or left.
+    expect(await page.evaluate(() => (window as any).__sameDocument)).toBe(true);
+    expect(problems).toEqual([]);
+  });
+
+  test('tab shortcuts have alternatives that reach the page in a browser tab', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', 'a keyboard test');
+    await open(page);
+    const tabs = (): Promise<number> =>
+      page.evaluate(() => {
+        let count = 0;
+        (window as any).app.workspace.iterateRootLeaves(() => (count += 1));
+        return count;
+      });
+    const before = await tabs();
+    await page.locator('.workspace-leaf.mod-active .view-content').click();
+    await page.keyboard.press('Control+Alt+KeyT');
+    await expect.poll(tabs).toBe(before + 1);
+    await page.keyboard.press('Control+Alt+KeyW');
+    await expect.poll(tabs).toBe(before);
+    // In a tab the reachable shortcut is the one shown first.
+    const shown = await page.evaluate(() => (window as any).app.hotkeyManager.getDefaultHotkeys('workspace:new-tab'));
+    expect(shown[0]).toEqual({ modifiers: ['Ctrl', 'Alt'], key: 'T' });
+    expect(shown[1]).toEqual({ modifiers: ['Mod'], key: 'T' });
+    // No alternative takes a chord another command already has, whichever key Mod is on the device.
+    const clashes = await page.evaluate(() => {
+      const app = (window as any).app;
+      const added = new Set<string>();
+      const seen = new Map<string, string>();
+      const out: string[] = [];
+      for (const mod of ['Meta', 'Ctrl']) {
+        seen.clear();
+        for (const id of Object.keys(app.commands.commands)) {
+          for (const hotkey of app.hotkeyManager.getDefaultHotkeys(id) ?? []) {
+            const chord = [...new Set(hotkey.modifiers.map((name: string) => (name === 'Mod' ? mod : name)))].sort().join('+') + '+' + String(hotkey.key).toLowerCase();
+            const other = seen.get(chord);
+            if (other && other !== id) out.push(`${mod}: ${chord} is both ${other} and ${id}`);
+            seen.set(chord, id);
+            added.add(id);
+          }
+        }
+      }
+      return out.filter((line) => /Alt\+Ctrl\+/.test(line));
+    });
+    expect(clashes).toEqual([]);
+
+    // The reference shortcut still works where the browser lets it through (an installed app window).
+    // (This profile reports Windows, where Mod is Ctrl.)
+    await page.keyboard.press('Control+KeyT');
+    await expect.poll(tabs).toBe(before + 1);
+  });
+
+  test('the frame does not zoom, bounce or pull to refresh, and inputs are large enough not to trigger Safari\'s zoom', async ({ page }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    await open(page);
+    const frame = await page.evaluate(() => {
+      const html = getComputedStyle(document.documentElement);
+      const body = getComputedStyle(document.body);
+      const field = document.body.appendChild(document.createElement('input'));
+      field.type = 'text';
+      const size = parseFloat(getComputedStyle(field).fontSize);
+      field.remove();
+      return {
+        htmlOverscroll: html.overscrollBehaviorY,
+        bodyOverscroll: body.overscrollBehaviorY,
+        htmlTouch: html.touchAction,
+        htmlOverflow: html.overflowY,
+        inputSize: size,
+        scrollable: document.documentElement.scrollHeight > window.innerHeight || document.body.scrollHeight > window.innerHeight,
+      };
+    });
+    expect(frame.htmlOverscroll).toBe('none');
+    expect(frame.bodyOverscroll).toBe('none');
+    expect(frame.htmlTouch).toBe('pan-x pan-y');
+    expect(frame.htmlOverflow).toBe('hidden');
+    expect(frame.scrollable).toBe(false);
+    if (phone) expect(frame.inputSize).toBeGreaterThanOrEqual(16);
+  });
+
+});
+
+test.describe('theme colour and the first frame', () => {
+  // With a service worker the scripts come from its cache and cannot be held back from here.
+  test.use({ serviceWorkers: 'block' });
+
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`the browser chrome takes the ${scheme} theme's colour, and the next start paints its splash in it`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page);
+      await expect(page.locator('body')).toHaveClass(new RegExp(`theme-${scheme}`));
+      const colours = await page.evaluate(() => {
+        const toHex = (value: string): string => '#' + (value.match(/\d+/g) ?? []).slice(0, 3).map((part) => Number(part).toString(16).padStart(2, '0')).join('');
+        const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
+        const strip = document.querySelector('.workspace-split.mod-root .workspace-tab-header-container');
+        return {
+          metas: metas.map((meta) => ({ content: meta.content, media: meta.media })),
+          body: toHex(getComputedStyle(document.body).backgroundColor),
+          strip: strip && document.body.classList.contains('is-tablet') ? toHex(getComputedStyle(strip).backgroundColor) : null,
+          html: toHex(getComputedStyle(document.documentElement).backgroundColor),
+          stored: localStorage.getItem('hakdoc-theme'),
+        };
+      });
+      expect(colours.metas).toHaveLength(1);
+      expect(colours.metas[0]!.media).toBe('');
+      expect([colours.strip ?? colours.body, colours.body]).toContain(colours.metas[0]!.content);
+      expect(colours.html).toBe(colours.body);
+      // Recorded when it differs from what the splash assumed; absent means "as the system".
+      expect([null, scheme]).toContain(colours.stored);
+
+      // The next start: the splash is on the page before any script, on the same ground.
+      await page.route('**/assets/*.js', (route) => route.abort());
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.locator('body')).toHaveClass(`theme-${scheme}`);
+      const splash = page.locator('#hakdoc-splash');
+      await expect(splash).toBeVisible();
+      const ground = (): Promise<string[]> =>
+        page.evaluate(() => [getComputedStyle(document.getElementById('hakdoc-splash')!).backgroundColor, getComputedStyle(document.documentElement).backgroundColor]);
+      const [splashGround, pageGround] = await ground();
+      expect(splashGround).toBe(pageGround);
+
+      // The theme the app used last wins over the system's scheme: no flash of the other theme.
+      const other = scheme === 'dark' ? 'light' : 'dark';
+      await page.evaluate((value) => localStorage.setItem('hakdoc-theme', value), other);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.locator('body')).toHaveClass(`theme-${other}`);
+      expect((await ground())[0]).not.toBe(splashGround);
+    });
+  }
+});

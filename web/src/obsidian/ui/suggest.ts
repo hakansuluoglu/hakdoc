@@ -2,6 +2,7 @@ import type * as O from 'obsidian';
 import type * as I from '../internal';
 import { Scope } from '../base/keymap';
 import { isPhone, keymapOf, overlayDocument } from './dom-util';
+import { pushOverlay, removeOverlay } from './overlay-stack';
 import { VIEWPORT_MARGIN, clamp, viewportSize, type RectLike } from './position';
 import { enableSheetDrag } from './sheet';
 import { t } from './strings';
@@ -169,6 +170,7 @@ export abstract class PopoverSuggest<T> implements O.PopoverSuggest<T>, I.Popove
   open(): void {
     if (this.isOpen) return;
     this.isOpen = true;
+    pushOverlay(this);
     keymapOf(this.app)?.pushScope(this.scope);
     this.applyProfile();
     overlayDocument().body.appendChild(this.suggestEl);
@@ -177,6 +179,7 @@ export abstract class PopoverSuggest<T> implements O.PopoverSuggest<T>, I.Popove
   close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
+    removeOverlay(this);
     keymapOf(this.app)?.popScope(this.scope);
     this.stopSheetDrag?.();
     this.stopSheetDrag = null;

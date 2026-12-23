@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+// @ts-expect-error A build script without typings: modulepreload tags and the service worker's precache list.
+import { hakdocShell } from '../tools/vite/shell-plugin.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverPort = Number(process.env.HAKDOC_PORT ?? 14296);
@@ -8,6 +10,7 @@ const serverPort = Number(process.env.HAKDOC_PORT ?? 14296);
 export default defineConfig({
   root: here,
   publicDir: path.join(here, 'public'),
+  plugins: [hakdocShell()],
   resolve: {
     // Keep in sync with "paths" in web/tsconfig.json.
     alias: {

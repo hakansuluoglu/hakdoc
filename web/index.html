@@ -2,8 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- viewport-fit=cover: the app draws under the notch and the home indicator and pads itself
+         with the safe-area insets. Page zoom is off: the layout is an app frame (the text size is a
+         setting), and a zoomed frame would put fixed chrome off screen. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>HakDoc</title>
+    <meta name="description" content="Your Markdown vault, everywhere." />
+    <meta name="application-name" content="HakDoc" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#171a22" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,8 +17,13 @@
     <meta name="apple-mobile-web-app-title" content="HakDoc" />
     <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png" />
+    <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <!--
       Splash. It is painted from this file alone, before any script or stylesheet of the app arrives,
       so its rules and its colours are inline. The colours are the note surface of each scheme

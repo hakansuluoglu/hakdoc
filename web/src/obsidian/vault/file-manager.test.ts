@@ -484,3 +484,26 @@ describe('ChoiceModal', () => {
     modal.containerEl.remove();
   });
 });
+
+describe('FileManager: announcing sync trouble', () => {
+  it('tells the user about a conflict copy and a refused write through its notices by default', async () => {
+    const { vault, notices } = await setup({ 'Note.md': 'text' });
+    vault.trigger('hakdoc:conflict', { path: 'Folder/Note.md', conflictPath: 'Folder/Note (conflict 2026-12-23 10-00-00).md' });
+    vault.trigger('hakdoc:write-failed', { path: 'Folder/Note.md', code: 'EACCES', message: 'refused' });
+    expect(notices).toEqual([
+      'Your offline changes to "Note.md" met a newer version from another device. They were saved as "Note (conflict 2026-12-23 10-00-00).md".',
+      'Changes to "Note.md" could not be saved to the server (EACCES). They are kept on this device.',
+    ]);
+  });
+
+  it('lets the app shell replace both announcements after construction, so each event is told once', async () => {
+    const { vault, fileManager, notices } = await setup({ 'Note.md': 'text' });
+    const told: string[] = [];
+    fileManager.announceConflict = (info) => void told.push(`conflict:${info.path}`);
+    fileManager.announceWriteFailed = (info) => void told.push(`failed:${info.path}:${info.code}`);
+    vault.trigger('hakdoc:conflict', { path: 'Note.md', conflictPath: 'Note (conflict).md' });
+    vault.trigger('hakdoc:write-failed', { path: 'Note.md', code: 'EACCES', message: 'refused' });
+    expect(told).toEqual(['conflict:Note.md', 'failed:Note.md:EACCES']);
+    expect(notices).toEqual([]);
+  });
+});
