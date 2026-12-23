@@ -79,6 +79,10 @@ and nothing else.
 | `app.vault.on` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
 | `app.vault.config` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Kanban | PL §6.10, ED §3.6 | no |
 | `app.vault.fileMap` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
+| `app.vault.isOnline` | vault/ | plugin/ (shell status), editor/ | ARCH data flow | no |
+| `app.vault.pendingWrites` | vault/ | plugin/ (shell status), editor/ | ARCH data flow | no |
+| `app.vault.modify()` | vault/ | editor/ (save with `ifMtime`, conflict choice); plugins: Voice, Templater, Kanban, Copilot | ARCH data flow | no |
+| `app.vault.modifyBinary()` | vault/ | editor/, core plugins; plugins: Voice, Copilot | ARCH data flow | no |
 | `app.vault.getConfig()` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings; plugins: Kanban | PL §6.10, ED §3.6 | no |
 | `app.vault.setConfig()` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10 | no |
 | `app.vault.setConfigDir()` | vault/ | plugin/ (App appearance, managers), editor/, workspace/, settings | PL §6.10, VF §1.1 | no |
@@ -888,6 +892,9 @@ the host; the host's own signal is `css-change`.
 | `rename` | `(file: TAbstractFile, oldPath: string)` | vault/; a remote delete+create pair with equal size and mtime is reported as this | yes |
 | `config-changed` | `(key: string)` | vault/ (`setConfig`, external change to app.json / appearance.json) | **no** |
 | `raw` | `(path: string)` | vault/, for every server change event, dot paths and own writes included | **no** |
+| `hakdoc:sync` | `(state: { online: boolean, pending: number, failed: number })` | vault/, whenever the connection state or the offline write queue changes | **no** (HakDoc's own) |
+| `hakdoc:conflict` | `(info: { path: string, conflictPath: string })` | vault/, when an edit queued offline met a newer server version and was saved as a conflict copy | **no** (HakDoc's own) |
+| `hakdoc:write-failed` | `(info: { path: string, code: string, message: string })` | vault/, when the server refuses a queued write for good | **no** (HakDoc's own) |
 | `closed`, `unreadable`, `external-watch` | not observed | — | **no** (name only, PL §6.10) |
 
 ### 4.3 Metadata cache (`MetadataCacheEventMap`)
