@@ -2,6 +2,7 @@
 // public plugin API; unit tests pass a fake, so the pane is tested without a workspace.
 import { ConfirmationModal, FileView, FuzzySuggestModal, MarkdownPreviewRenderer, MarkdownView, Menu, Modal, Notice, Platform, TextFileView } from '@obsidian';
 import type { App, Component, Constructor, Plugin, TFile, View } from 'obsidian';
+import { textWritesUnderWay } from '@obsidian/workspace/views';
 import { renderAnswer } from './render';
 import { t } from './strings';
 
@@ -255,6 +256,10 @@ export function createAppHost(app: App, plugin: Plugin): AgentHost {
         if (view instanceof TextFileView && view.file) saves.push(view.save().catch((error: unknown) => console.error(error)));
       });
       await Promise.all(saves);
+      // A save with nothing new returns at once, also while an earlier write is still on its way.
+      for (let writes = textWritesUnderWay(); writes.length > 0; writes = textWritesUnderWay()) {
+        await Promise.all(writes.map((write) => write.done.catch(() => undefined)));
+      }
     },
 
     noteExists(path: string): boolean {

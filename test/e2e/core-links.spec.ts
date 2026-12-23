@@ -209,7 +209,7 @@ test.describe('outline', () => {
 
     if (isPhone(testInfo)) {
       // Touch: a long press opens the row's menu.
-      const box = (await rows.nth(1).boundingBox())!;
+      const box = await restingBox(page, rows.nth(1));
       const client = await page.context().newCDPSession(page);
       const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
       await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
@@ -453,9 +453,21 @@ test.describe('backlinks in document', () => {
 });
 
 /** A long press with one finger at the middle of the element. */
+/** Where the element is once it has stopped moving: a drawer that is still sliding in carries its rows with it. */
+async function restingBox(page: Page, target: ReturnType<Page['locator']>): Promise<{ x: number; y: number; width: number; height: number }> {
+  let last = (await target.boundingBox())!;
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(50);
+    const box = (await target.boundingBox())!;
+    if (box.x === last.x && box.y === last.y && box.width === last.width) return box;
+    last = box;
+  }
+  return last;
+}
+
 async function longPress(page: Page, target: ReturnType<Page['locator']>): Promise<void> {
   await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const box = (await target.boundingBox())!;
+  const box = await restingBox(page, target);
   const client = await page.context().newCDPSession(page);
   const point = { x: Math.round(box.x + Math.min(box.width / 2, 40)), y: Math.round(box.y + box.height / 2) };
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });

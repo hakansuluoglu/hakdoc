@@ -227,11 +227,14 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
 
   /** Not in the typings. Swaps the file: unload hook for the old one, load hook for the new one. */
   async loadFile(file: O.TFile): Promise<void> {
+    const turn = nextTurn(this);
     const old = this.file;
     if (old) {
       this.file = null;
       await this.onUnloadFile(old);
     }
+    // Another switch began while the old file was being saved: that one has the view now.
+    if (turn !== turnOf(this)) return;
     this.file = file;
     await this.onLoadFile(file);
     markTextLoaded(this);
@@ -326,9 +329,13 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
   }
 
   async onUnloadFile(file: O.TFile): Promise<void> {
+    const turn = turnOf(this);
     await saveTextFile(this, file);
+    // A later switch loaded another file while this one was being saved: its text is not this file's to clear.
+    if (turn !== turnOf(this)) return;
     this.clear();
     savedText.delete(this);
+    storedText.delete(this);
   }
 
   async onLoadFile(file: O.TFile): Promise<void> {
@@ -337,6 +344,7 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
     if (this.file !== file) return;
     this.data = data;
     savedText.set(this, data);
+    storedText.set(this, data);
     this.setViewData(data, true);
   }
 
@@ -345,7 +353,11 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
     if (clear) {
       this.clear();
       // The cleared view is the new baseline: the empty editor is not a change to write.
-      if (savedText.has(this)) savedText.set(this, this.getViewData());
+      if (savedText.has(this)) {
+        const cleared = this.getViewData();
+        savedText.set(this, cleared);
+        storedText.set(this, cleared);
+      }
     }
   }
 
@@ -361,6 +373,24 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
 // (editor/'s `lastSavedData`, a plugin's) can collide with it.
 const savedText = new WeakMap<TextFileView, string | null>();
 
+// The text the file is known to hold: what was read, or what a write that succeeded put there.
+// `savedText` runs ahead of it while a write is under way, and falls back to it when that write fails.
+const storedText = new WeakMap<TextFileView, string>();
+
+// Counts the switches of each view to another file, so that work that waited (a save on the way
+// out) can tell that the view has moved on since.
+const turns = new WeakMap<FileView, number>();
+
+function turnOf(view: FileView): number {
+  return turns.get(view) ?? 0;
+}
+
+function nextTurn(view: FileView): number {
+  const turn = turnOf(view) + 1;
+  turns.set(view, turn);
+  return turn;
+}
+
 /** After `onLoadFile`: a text view whose own loader set no baseline still counts as loaded. */
 function markTextLoaded(view: FileView): void {
   if (view instanceof TextFileView && !savedText.has(view)) savedText.set(view, null);
@@ -371,6 +401,7 @@ function forgetSavedText(view: FileView): void {
   if (view instanceof TextFileView) {
     (view.requestSave as Partial<O.Debouncer<[], void>>).cancel?.();
     savedText.delete(view);
+    storedText.delete(view);
   }
 }
 
@@ -380,36 +411,52 @@ async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
   const data = view.getViewData();
   if (typeof data !== 'string') return;
   // Nothing new to write. A write may still be under way; switching to another note does not wait
-  // for it, a reload does (`textWriteUnderWay`).
+  // for it, a reload does (`textWritesUnderWay`).
   if (data === savedText.get(view)) return;
-  const baseline = savedText.get(view) ?? null;
+  const turn = turnOf(view);
   view.data = data;
   savedText.set(view, data);
   ownWrite.set(view, data);
-  const write = view.app.vault.modify(file, data);
-  writing.set(view, write);
+  const write: TextWrite = { path: file.path, done: view.app.vault.modify(file, data) };
+  textWrites.add(write);
   try {
-    await write;
+    await write.done;
+    // Still the same file in the view: this is what it holds now.
+    if (turn === turnOf(view) && view.file === file) storedText.set(view, data);
   } catch (error) {
     // Refused, or not even queued: the text is only in the view, and the next save must write it
-    // again instead of taking it for saved. Not after a conflict: the vault has brought the file to
-    // the server's version, and writing again would overwrite the other side unseen.
-    if (!isConflict(error) && savedText.get(view) === data) savedText.set(view, baseline);
+    // again instead of taking it for saved, so the baseline goes back to what the file really holds
+    // (`null`, unknown, for a view that loads its text itself). Only while the view still shows this
+    // file: after a switch the baseline is another file's. Not after a conflict: the vault has brought
+    // the file to the server's version, and writing again would overwrite the other side unseen.
+    if (!isConflict(error) && turn === turnOf(view) && view.file === file && savedText.get(view) === data) {
+      savedText.set(view, storedText.get(view) ?? null);
+    }
     throw error;
   } finally {
-    if (writing.get(view) === write) writing.delete(view);
+    textWrites.delete(write);
   }
 }
 
-// The write each view has under way.
-const writing = new WeakMap<TextFileView, Promise<void>>();
+/** A text view's write that has not settled yet. */
+export interface TextWrite {
+  /** The file being written. */
+  path: string;
+  /** Settles as the write does. */
+  done: Promise<void>;
+}
+
+// Every write of a text view that is under way. Not kept per view: the view may have switched to
+// another file, or closed, while the write of the file it showed before is still on its way.
+const textWrites = new Set<TextWrite>();
 
 /**
- * Settles as the write `view` has under way does; at once when there is none. For a caller that
- * must not go on before the text is stored: `save()` returns early when it has nothing new to write.
+ * The text writes under way. For a caller that must not go on before the text is stored (a reload,
+ * an agent turn that reads the notes): `save()` returns early when it has nothing new to write, and
+ * a tab that switched or closed no longer has a view to ask.
  */
-export function textWriteUnderWay(view: TextFileView): Promise<void> {
-  return writing.get(view) ?? Promise.resolve();
+export function textWritesUnderWay(): TextWrite[] {
+  return Array.from(textWrites);
 }
 
 // The text a view wrote last: the `modify` event of that write must not be taken for an outside change,
@@ -432,5 +479,6 @@ async function reloadIfChanged(view: TextFileView, file: O.TFile): Promise<void>
   if (baseline !== null && view.getViewData() !== baseline) return;
   view.data = data;
   savedText.set(view, data);
+  storedText.set(view, data);
   view.setViewData(data, false);
 }

@@ -3,7 +3,7 @@
 import type * as O from 'obsidian';
 import type { AppInternal } from '../obsidian/internal';
 import { Notice } from '../obsidian/ui/notice';
-import { TextFileView, textWriteUnderWay } from '../obsidian/workspace/views';
+import { TextFileView, textWritesUnderWay } from '../obsidian/workspace/views';
 import { applyUpdate, checkForUpdate, onUpdateState, updateState, type UpdateState } from './service-worker';
 import { t } from './strings';
 
@@ -19,7 +19,18 @@ export interface UnsavedEditor {
   error: unknown;
 }
 
-/** Writes every open editor's text; resolves, once all of them have answered, with those that could not be written. */
+/** A note's name as the notice shows it: the file name without folder and extension. */
+function noteName(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/**
+ * Writes every open editor's text and waits for every text write already under way, also that of
+ * a note its tab has left or of a tab that has closed. Resolves, once all of them have answered,
+ * with those that could not be written.
+ */
 export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]> {
   const saves: Array<Promise<UnsavedEditor | null>> = [];
   app.workspace.iterateAllLeaves((leaf) => {
@@ -29,11 +40,10 @@ export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]
     if (!(view instanceof TextFileView) && view.dirty !== true) return;
     const name = view.file?.basename ?? leaf.getDisplayText();
     saves.push(
-      // `save` may be a plugin's: one that throws before it returns, or returns no promise, is one failed save.
+      // `save` may be a plugin's: one that throws before it returns is one failed save, and one
+      // that returns no promise has saved as far as anyone can tell.
       Promise.resolve()
         .then(() => view.save?.())
-        // A view with nothing new to write may still have a write on its way.
-        .then(() => (view instanceof TextFileView ? textWriteUnderWay(view) : undefined))
         .then(
           () => null,
           (error: unknown) => {
@@ -43,7 +53,24 @@ export async function saveOpenEditors(app: AppInternal): Promise<UnsavedEditor[]
         ),
     );
   });
-  return (await Promise.all(saves)).filter((entry): entry is UnsavedEditor => entry !== null);
+  const unsaved = (await Promise.all(saves)).filter((entry): entry is UnsavedEditor => entry !== null);
+  // What is still under way now is a write no `save()` above waited for: one that had started
+  // before (a save with nothing new returns at once), or that of a note the tab has left. A write
+  // that fails is named by the note it was for, which the tab may no longer show.
+  for (let writes = textWritesUnderWay(); writes.length > 0; writes = textWritesUnderWay()) {
+    await Promise.all(
+      writes.map((write) =>
+        write.done.then(
+          () => undefined,
+          (error: unknown) => {
+            console.error(error);
+            unsaved.push({ name: noteName(write.path), error });
+          },
+        ),
+      ),
+    );
+  }
+  return unsaved;
 }
 
 /**

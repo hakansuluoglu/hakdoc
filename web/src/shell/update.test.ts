@@ -118,7 +118,87 @@ describe('saving before an update reload', () => {
     expect(fake.disk.get('Board.md')).toBe('still on its way');
   });
 
-  it('takes a view whose save throws, or returns nothing, for one that could not be saved', async () => {
+  it('waits for the write of a note the tab has left, and names that note when it fails', async () => {
+    let refuse!: (error: unknown) => void;
+    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    type('typed in Board');
+    const delayed = view.save().catch(() => undefined);
+    await fake.workspace.getLeaf(false).openFile(fake.file('Other.md'));
+    // The tab's own save of Other completes meanwhile: Board's write is still the one to wait for.
+    type('edited other');
+    await view.save();
+    const reload = reloadForUpdate(fake.app);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(worker.applied).toBe(0);
+    refuse(Object.assign(new Error('refused'), { code: 'EACCES' }));
+    await delayed;
+    expect(await reload).toBe(false);
+    expect(worker.applied).toBe(0);
+    expect(notices().join(' ')).toContain('"Board"');
+    expect(notices().join(' ')).not.toContain('"Other"');
+  });
+
+  it('keeps a failed write of the note before from changing what the next note counts as saved', async () => {
+    // Both notes hold the same text when the write fails: the baseline that falls back is Board's alone.
+    await fake.app.vault.modify(fake.file('Other.md'), 'same');
+    let refuse!: (error: unknown) => void;
+    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    type('same');
+    const delayed = view.save().catch(() => undefined);
+    await fake.workspace.getLeaf(false).openFile(fake.file('Other.md'));
+    refuse(Object.assign(new Error('refused'), { code: 'EACCES' }));
+    await delayed;
+    // Another device changes Other: the view, which has nothing unsaved, shows it and never writes over it.
+    await fake.app.vault.modify(fake.file('Other.md'), 'theirs');
+    await expect.poll(() => view.inputEl.value).toBe('theirs');
+    await view.save();
+    expect(fake.disk.get('Other.md')).toBe('theirs');
+  });
+
+  it('goes back to what the file really holds when two writes in a row fail', async () => {
+    const refusals: Array<(error: unknown) => void> = [];
+    const stall = (): Promise<void> => new Promise<void>((_resolve, reject) => refusals.push(reject));
+    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(stall).mockImplementationOnce(stall);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    type('a');
+    const first = view.save().catch(() => undefined);
+    type('ab');
+    const second = view.save().catch(() => undefined);
+    for (const refuse of refusals) refuse(Object.assign(new Error('refused'), { code: 'EACCES' }));
+    await Promise.all([first, second]);
+    // Back to 'a', which never reached the file: it is still text to write.
+    type('a');
+    expect(await reloadForUpdate(fake.app)).toBe(true);
+    expect(fake.disk.get('Board.md')).toBe('a');
+  });
+
+  it('gives the tab to the later of two switches when the first one is still saving', async () => {
+    await fake.app.vault.create('Third.md', 'third');
+    let finish!: () => void;
+    const write = fake.app.vault.modify.bind(fake.app.vault);
+    vi.spyOn(fake.app.vault, 'modify').mockImplementationOnce(async (file, data) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      await write(file, data);
+    });
+    // New text at the switch: the way out has to write it, and waits for that.
+    type('typed in Board');
+    const leaf = fake.workspace.getLeaf(false);
+    const toOther = leaf.openFile(fake.file('Other.md'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await leaf.openFile(fake.file('Third.md'));
+    type('typed into third');
+    finish();
+    await toOther;
+    expect(view.file?.path).toBe('Third.md');
+    expect(view.inputEl.value).toBe('typed into third');
+    await view.save();
+    expect(fake.disk.get('Third.md')).toBe('typed into third');
+    expect(fake.disk.get('Board.md')).toBe('typed in Board');
+  });
+
+  it('takes a view whose save throws for one that could not be saved, and one whose save returns nothing for saved', async () => {
     (view as unknown as { save: () => unknown }).save = () => {
       throw new Error('a plugin view that cannot save');
     };
