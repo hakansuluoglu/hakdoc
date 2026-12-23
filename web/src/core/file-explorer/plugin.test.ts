@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@obsidian/ui/notice', () => import('@obsidian/plugin/testing/fake-ui'));
 
-import { TFile, TFolder } from '@obsidian';
+import { Menu, TFile, TFolder } from '@obsidian';
 import { FakeWorkspace } from '@obsidian/plugin/testing/fakes';
 import { createTestApp, pluginFiles, pluginSource, resetPage } from '@obsidian/plugin/testing/harness';
 import definition from './index';
@@ -71,5 +71,17 @@ describe('core plugin `file-explorer`', () => {
     ]);
     delete (window as any).pluginLog;
     delete (window as any).explorerLeaf;
+  });
+
+  it('adds "Reveal file in navigation" to the menus of a file opened elsewhere, not to its own', async () => {
+    const { app } = await createTestApp({ corePlugins: [definition] });
+    const file = new TFile(app.vault, 'Projects/Plan.md');
+    const titles = (menu: any): string[] => menu.items.map((item: any) => item.titleEl?.textContent ?? '').filter(Boolean);
+    const tabMenu: any = new Menu();
+    app.workspace.trigger('file-menu', tabMenu, file, 'more-options');
+    expect(titles(tabMenu)).toEqual(['Reveal file in navigation']);
+    const ownMenu: any = new Menu();
+    app.workspace.trigger('file-menu', ownMenu, file, MENU_SOURCE);
+    expect(titles(ownMenu)).toEqual([]);
   });
 });

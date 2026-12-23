@@ -43,6 +43,7 @@ const STRINGS = {
   'menu.delete-many': 'Delete {count} items',
   'menu.copy-path': 'Copy path',
   'menu.download': 'Download',
+  'menu.reveal': 'Reveal file in navigation',
   'menu.items': '{count} items',
 
   'move.placeholder': 'Type a folder name',
@@ -70,6 +71,7 @@ const STRINGS = {
   'notice.create-failed': 'Could not create “{name}”: {reason}',
   'notice.move-exists': '“{name}” was not moved: “{folder}” already has an item with that name.',
   'notice.move-failed': '“{name}” could not be moved: {reason}',
+  'notice.delete-failed': '“{name}” could not be deleted: {reason}',
   'notice.move-into-self': 'A folder cannot be moved into itself.',
   'notice.duplicate-failed': '“{name}” could not be copied: {reason}',
   'notice.upload-failed': '“{name}” could not be uploaded: {reason}',

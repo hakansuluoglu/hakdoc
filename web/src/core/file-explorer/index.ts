@@ -7,6 +7,7 @@ import type { InternalPluginDefinition } from '@obsidian/internal';
 import type * as O from 'obsidian';
 import type { App, PaneType, PluginManifest, WorkspaceLeaf } from 'obsidian';
 import { FileActions } from './actions';
+import { MENU_SOURCE } from './menu';
 import { MoveModal } from './move-modal';
 import { t } from './strings';
 import { FILE_EXPLORER_VIEW_TYPE, FileExplorerView } from './view';
@@ -71,6 +72,20 @@ export class FileExplorerPlugin extends Plugin {
         return true;
       },
     });
+
+    // Menus of a file opened elsewhere (a tab's menu, a link) lead back to its place in the tree.
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu, file, source) => {
+        if (source === MENU_SOURCE) return;
+        menu.addItem((item) =>
+          item
+            .setSection('view')
+            .setTitle(t('menu.reveal'))
+            .setIcon('lucide-locate-fixed')
+            .onClick(() => this.revealInFolder(file)),
+        );
+      }),
+    );
 
     this.app.workspace.onLayoutReady(() => void this.ensureLeaf().catch((error: unknown) => console.error(error)));
   }

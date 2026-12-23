@@ -9,7 +9,7 @@ import { createClickableIcon } from '@obsidian/ui/widgets';
 import type * as O from 'obsidian';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import type { FileActions } from './actions';
-import { TreeDnd, type DndHost } from './dnd';
+import { TreeDnd, readDropped, type DndHost } from './dnd';
 import { ExplorerItem, FileItem, FolderItem, syncChildren, type RowState } from './items';
 import { TreeLayout, topLevelOnly, type FolderLayout } from './layout';
 import { showFileMenu, showFilesMenu, showRootMenu, showSortMenu, type MenuPosition } from './menu';
@@ -92,6 +92,7 @@ export class FileExplorerView extends View implements DndHost {
   private lastPointerType = 'mouse';
   private stateLoaded = false;
   private emptyShown = false;
+  private creating = false;
 
   constructor(leaf: WorkspaceLeaf, owner: ExplorerOwner) {
     super(leaf);
@@ -236,6 +237,21 @@ export class FileExplorerView extends View implements DndHost {
     this.registerDomEvent(el, 'focus', () => this.onFocus());
     this.registerDomEvent(el, 'blur', () => this.refreshRows());
     this.register(this.dnd.attach());
+    // A file from the desktop that misses the rows and lands on the pane's header would otherwise
+    // be opened by the browser in place of the app. Anywhere on the pane outside the tree means
+    // the vault itself.
+    this.registerDomEvent(this.containerEl, 'dragover', (evt) => {
+      if (evt.defaultPrevented || !isFileDrag(evt)) return;
+      evt.preventDefault();
+      if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'copy';
+    });
+    this.registerDomEvent(this.containerEl, 'drop', (evt) => {
+      if (evt.defaultPrevented || !isFileDrag(evt) || !evt.dataTransfer) return;
+      evt.preventDefault();
+      void readDropped(evt.dataTransfer)
+        .then((entries) => this.actions.upload(entries, this.app.vault.getRoot()))
+        .catch((error: unknown) => console.error(error));
+    });
 
     if (typeof ResizeObserver === 'function') {
       // Fires when the pane gets its size (a drawer opening, another tab chosen) and when it changes.
@@ -577,6 +593,8 @@ export class FileExplorerView extends View implements DndHost {
     let probe: ExplorerItem | null = null;
     let shallow: ExplorerItem | null = null;
     for (const item of this.rendered) {
+      // The row whose name is being edited may wrap and is then taller than the others.
+      if (item.renaming) continue;
       probe ??= item;
       if ((this.layout.depths[this.layout.indexOf(item.file)] ?? 1) === 0) {
         shallow = item;
@@ -856,13 +874,14 @@ export class FileExplorerView extends View implements DndHost {
 
   private registerKeys(): void {
     const scope = this.scope as Scope;
-    type Handler = (evt: KeyboardEvent) => void;
+    // A handler that returns `false` had nothing to do: the key goes on to whoever else wants it.
+    type Handler = (evt: KeyboardEvent) => void | boolean;
     const key = (modifiers: Array<'Mod' | 'Shift' | 'Alt' | 'Ctrl' | 'Meta'>, name: string, run: Handler): void => {
       scope.register(modifiers, name, (evt) => {
         // Only keys pressed in the tree itself are commands; in the name field they are text.
         if (evt.target !== this.filesEl) return undefined;
+        if (run(evt) === false) return undefined;
         this.keyboardMode = true;
-        run(evt);
         return false;
       });
     };
@@ -883,7 +902,12 @@ export class FileExplorerView extends View implements DndHost {
     key([], 'F2', () => this.renameFocused());
     key([], 'Delete', () => this.deleteFocused());
     key(['Mod'], 'Backspace', () => this.deleteFocused());
-    key([], 'Escape', () => this.clearSelection());
+    // Escape clears a selection; with none it is left alone, so it can still close the drawer.
+    key([], 'Escape', () => {
+      if (this.selection.size === 0) return false;
+      this.clearSelection();
+      return true;
+    });
     key(['Mod'], 'a', () => {
       this.selection = new Set(this.layout.rows);
       this.refreshRows();
@@ -1002,9 +1026,18 @@ export class FileExplorerView extends View implements DndHost {
 
   /** A new note next to `near` (or where new notes go), named in place, then opened. */
   async createNote(near: O.TAbstractFile | null): Promise<void> {
+    // One at a time: a second press while the first note is still being made would start a second
+    // edit before the first row exists.
+    if (this.creating) return;
+    this.creating = true;
     const folder = this.actions.folderFor(near);
     const release = this.holdKeyboard();
-    const file = await this.actions.createNote(folder);
+    let file: O.TFile | null;
+    try {
+      file = await this.actions.createNote(folder);
+    } finally {
+      this.creating = false;
+    }
     if (!file) return release();
     this.openAfterRename = file;
     this.startRename(file);
@@ -1018,9 +1051,16 @@ export class FileExplorerView extends View implements DndHost {
 
   /** A new folder next to `near`, named in place. */
   async createFolder(near: O.TAbstractFile | null): Promise<void> {
+    if (this.creating) return;
+    this.creating = true;
     const parent = this.actions.folderFor(near);
     const release = this.holdKeyboard();
-    const folder = await this.actions.createFolder(parent);
+    let folder: O.TFolder | null;
+    try {
+      folder = await this.actions.createFolder(parent);
+    } finally {
+      this.creating = false;
+    }
     if (folder) this.startRename(folder);
     release();
   }
@@ -1087,6 +1127,11 @@ export class FileExplorerView extends View implements DndHost {
     if (position instanceof MouseEvent) menu.showAtMouseEvent(position);
     else menu.showAtPosition(position);
   }
+}
+
+/** Whether a drag carries files from outside the app. */
+function isFileDrag(evt: DragEvent): boolean {
+  return !!evt.dataTransfer && Array.from(evt.dataTransfer.types).includes('Files');
 }
 
 function setPx(el: HTMLElement, property: 'height' | 'minHeight', value: number): void {

@@ -113,7 +113,7 @@ export class FileActions {
       try {
         await app.fileManager.trashFile(file);
       } catch (error) {
-        new Notice(t('notice.move-failed', { name: file.name, reason: reasonOf(error) }));
+        new Notice(t('notice.delete-failed', { name: file.name, reason: reasonOf(error) }));
       }
     }
     return true;
@@ -153,10 +153,10 @@ export class FileActions {
     const fileManager = app.fileManager as unknown as { confirmLinkUpdate?: (links: number, files: number) => Promise<string> };
     // Every rename asks on its own whether links should follow; within one move the first answer stands.
     const ask = fileManager.confirmLinkUpdate;
+    const batch = typeof ask === 'function' && targets.length > 1;
+    const own = Object.prototype.hasOwnProperty.call(fileManager, 'confirmLinkUpdate');
     let answer: Promise<string> | null = null;
-    if (typeof ask === 'function' && targets.length > 1) {
-      fileManager.confirmLinkUpdate = (links, count) => (answer ??= ask.call(fileManager, links, count));
-    }
+    if (batch) fileManager.confirmLinkUpdate = (links, count) => (answer ??= (ask as NonNullable<typeof ask>).call(fileManager, links, count));
     try {
       for (const file of targets) {
         const target = normalizePath(join(folder.path, file.name));
@@ -171,7 +171,11 @@ export class FileActions {
         }
       }
     } finally {
-      if (typeof ask === 'function' && targets.length > 1) fileManager.confirmLinkUpdate = ask;
+      // Put back exactly what was there: the method of the class is not turned into an own property.
+      if (batch) {
+        if (own) fileManager.confirmLinkUpdate = ask;
+        else delete fileManager.confirmLinkUpdate;
+      }
     }
   }
 

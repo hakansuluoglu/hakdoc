@@ -288,6 +288,95 @@ describe('file explorer view (dom-and-css §4.1)', () => {
     expect(rig.vault.renames).toEqual([['Welcome.md', 'WELCOME.md']]);
   });
 
+  it('gives the old name back, with the reason, when the field is left with a name that cannot be used', async () => {
+    rig = await createRig(VAULT);
+    rig.view.startRename(rig.vault.getAbstractFileByPath('Welcome.md')!);
+    const row = rig.row('Welcome.md');
+    const field = row.querySelector('.tree-item-inner') as HTMLElement;
+    field.textContent = 'zed';
+    field.dispatchEvent(new FocusEvent('blur'));
+    await rig.frame();
+    // No Escape key is needed to get out (a phone has none).
+    expect(row.classList.contains('is-being-renamed')).toBe(false);
+    expect(field.textContent).toBe('Welcome');
+    expect(field.hasAttribute('contenteditable')).toBe(false);
+    expect(String((Notice as any).messages.at(-1))).toMatch(/already/);
+    expect(rig.vault.renames).toEqual([]);
+
+    // Leaving with a good name keeps it; leaving an emptied field changes nothing.
+    rig.view.startRename(rig.vault.getAbstractFileByPath('Welcome.md')!);
+    field.textContent = 'Kept on leaving';
+    field.dispatchEvent(new FocusEvent('blur'));
+    await rig.frame();
+    expect(rig.vault.renames).toEqual([['Welcome.md', 'Kept on leaving.md']]);
+    rig.view.startRename(rig.vault.getAbstractFileByPath('Kept on leaving.md')!);
+    field.textContent = '   ';
+    field.dispatchEvent(new FocusEvent('blur'));
+    await rig.frame();
+    expect(rig.vault.renames).toHaveLength(1);
+    expect(field.textContent).toBe('Kept on leaving');
+  });
+
+  it('ends one edit cleanly when another starts, and still applies what was typed', async () => {
+    rig = await createRig(VAULT);
+    const welcome = rig.vault.getAbstractFileByPath('Welcome.md')!;
+    const zed = rig.vault.getAbstractFileByPath('Zed.md')!;
+    rig.view.startRename(welcome);
+    const first = rig.row('Welcome.md');
+    (first.querySelector('.tree-item-inner') as HTMLElement).textContent = 'First edit';
+    rig.view.startRename(zed);
+    // The first row is a plain row again at once; the second one is being edited.
+    expect(first.classList.contains('is-being-renamed')).toBe(false);
+    expect(first.querySelector('.tree-item-inner')!.hasAttribute('contenteditable')).toBe(false);
+    expect(first.getAttribute('draggable')).toBe('true');
+    expect(rig.row('Zed.md').classList.contains('is-being-renamed')).toBe(true);
+    await rig.frame();
+    expect(rig.vault.renames).toEqual([['Welcome.md', 'First edit.md']]);
+    // Its label follows the vault again.
+    expect(rig.row('First edit.md').textContent).toBe('First edit');
+    const second = rig.row('Zed.md').querySelector('.tree-item-inner') as HTMLElement;
+    second.textContent = 'Second edit';
+    second.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await rig.frame();
+    expect(rig.vault.renames).toEqual([
+      ['Welcome.md', 'First edit.md'],
+      ['Zed.md', 'Second edit.md'],
+    ]);
+    expect(rig.view.containerEl.querySelectorAll('.is-being-renamed')).toHaveLength(0);
+
+    // Two presses of "New note" in a row make one note, not two half-started edits.
+    const both = [rig.view.createNote(null), rig.view.createNote(null)];
+    await Promise.all(both);
+    expect(rig.rows().filter((path) => path.startsWith('Untitled'))).toEqual(['Untitled.md']);
+    expect(rig.view.containerEl.querySelectorAll('.is-being-renamed')).toHaveLength(1);
+  });
+
+  it('asks once whether links should follow when several items are moved together', async () => {
+    rig = await createRig(VAULT);
+    class Manager {
+      asked = 0;
+      async confirmLinkUpdate(): Promise<string> {
+        this.asked++;
+        return 'once';
+      }
+      async renameFile(file: O.TAbstractFile, newPath: string): Promise<void> {
+        await this.confirmLinkUpdate();
+        rig.vault.move(file, newPath);
+      }
+    }
+    const manager = new Manager();
+    rig.app.fileManager = manager;
+    const files = ['Welcome.md', 'Zed.md'].map((path) => rig.vault.getAbstractFileByPath(path)!);
+    await rig.actions.move(files, rig.vault.getAbstractFileByPath('Projects') as O.TFolder);
+    expect(manager.asked).toBe(1);
+    expect(rig.vault.getAbstractFileByPath('Projects/Welcome.md')).not.toBeNull();
+    expect(rig.vault.getAbstractFileByPath('Projects/Zed.md')).not.toBeNull();
+    // The file manager is as it was: its own method, not a leftover of the move.
+    expect(Object.prototype.hasOwnProperty.call(manager, 'confirmLinkUpdate')).toBe(false);
+    await rig.actions.move([rig.vault.getAbstractFileByPath('Projects/Zed.md')!], rig.vault.root);
+    expect(manager.asked).toBe(2);
+  });
+
   it('creates a note and a folder with the name being edited, and opens the note once it is named', async () => {
     rig = await createRig(VAULT);
     await rig.view.createNote(null);
