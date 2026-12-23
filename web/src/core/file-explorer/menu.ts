@@ -157,7 +157,8 @@ export function showRootMenu(view: FileExplorerView, position: MenuPosition): vo
 }
 
 export function showSortMenu(view: FileExplorerView, position: MenuPosition): void {
-  const menu = new Menu();
+  // No item has an icon: the titles start at the menu's edge, the check mark stays on the right.
+  const menu = new Menu().setNoIcon();
   // Pairs: name, modified, created.
   menu.addSections(['name', 'modified', 'created']);
   const sections = ['name', 'name', 'modified', 'modified', 'created', 'created'];
