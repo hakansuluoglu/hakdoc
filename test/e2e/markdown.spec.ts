@@ -213,11 +213,14 @@ test.describe('reading view in a real browser', () => {
       const middle = {
         pusher: Number.parseFloat(view.pusherEl.style.marginBottom),
         attached: view.sizerEl.querySelectorAll(':scope > [class^="el-"]').length,
-        // Something is painted at the centre of the viewport.
+        // Something is painted around the centre of the viewport. Several points, because a single
+        // one can fall into the margin between two blocks, which belongs to the sizer.
         hit: (() => {
           const rect = scroller.getBoundingClientRect();
-          const el = document.elementFromPoint(rect.left + 80, rect.top + rect.height / 2);
-          return !!el && view.sizerEl.contains(el) && el !== view.sizerEl;
+          return [-36, -18, 0, 18, 36].some((dy) => {
+            const el = document.elementFromPoint(rect.left + 80, rect.top + rect.height / 2 + dy);
+            return !!el && view.sizerEl.contains(el) && el !== view.sizerEl;
+          });
         })(),
         firstAttached: view.sizerEl.querySelector(':scope > [class^="el-"]')!.textContent,
       };
@@ -259,11 +262,11 @@ test.describe('reading view in a real browser', () => {
     expect(report.processed).toBe(0);
     expect(report.middle.pusher).toBeGreaterThan(1000);
     expect(report.middle.attached).toBeLessThan(200);
-    expect(report.middle.hit).toBe(true);
+    expect(report.middle.hit, 'something is painted at the centre after a jump').toBe(true);
     expect(report.middle.firstAttached).not.toBe(report.firstAtTop);
     expect(report.worstDrift).toBeLessThanOrEqual(2);
     expect(report.lastText).toBe('End of note.');
-    expect(report.atEnd).toBe(true);
+    expect(report.atEnd, 'the end of the note can be reached').toBe(true);
     expect(report.backAtTop).toBe(report.firstAtTop);
     expect(report.pusherAtTop).toBe('0px');
   });

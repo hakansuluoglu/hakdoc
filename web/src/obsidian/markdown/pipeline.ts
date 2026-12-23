@@ -44,9 +44,21 @@ export function lineBreaksOption(app: O.App | null): boolean {
   }
 }
 
-/** The one gate between note text and the DOM: every section string passes through here. */
+/**
+ * The one gate between note text and the DOM: every section string passes through here.
+ *
+ * On top of the sanitiser's rules: an anchor that brought its own `rel` keeps it (as observed), but
+ * always with `noopener`, because every anchor opens a new browsing context and a note must not be
+ * able to hand the page it links to a reference to this window.
+ */
 export function sanitizeSection(html: string): DocumentFragment {
-  return sanitizeHTMLToDom(html);
+  const fragment = sanitizeHTMLToDom(html);
+  for (const anchor of Array.from(fragment.querySelectorAll('a[rel]'))) {
+    const rel = (anchor.getAttribute('rel') ?? '').split(/\s+/).filter((token) => token !== '' && token.toLowerCase() !== 'opener');
+    if (!rel.some((token) => token.toLowerCase() === 'noopener')) rel.push('noopener');
+    anchor.setAttribute('rel', rel.join(' '));
+  }
+  return fragment;
 }
 
 /**
