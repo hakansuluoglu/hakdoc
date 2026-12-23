@@ -635,7 +635,12 @@ export interface AppOptions {
   configFiles: Promise<PrefetchedFiles>;
   /** Where `div.app-container` is attached: `document.body` [ARCH start-up 2-3]. */
   containerEl: HTMLElement;
+  /** Called at the start of each boot phase, for the splash; `detail` is free text [ARCH start-up]. */
+  onProgress?: (phase: BootPhase, detail?: string) => void;
 }
+
+/** The moments `App.boot()` reports to `AppOptions.onProgress`, in order [ARCH start-up]. */
+export type BootPhase = 'config' | 'core-plugins' | 'plugins' | 'vault' | 'metadata' | 'layout' | 'ready';
 
 /** The one call `boot.ts` makes after publishing `window.app`. */
 export interface AppBoot {

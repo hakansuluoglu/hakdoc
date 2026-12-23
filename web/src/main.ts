@@ -1,15 +1,8 @@
-async function boot(): Promise<void> {
-  const el = document.createElement('pre');
-  el.style.cssText = 'font: 14px/1.5 ui-monospace, monospace; padding: 24px; color: #ddd; background: #1e1e1e; margin: 0; min-height: 100vh;';
-  document.body.style.margin = '0';
-  document.body.appendChild(el);
-  try {
-    const health = await (await fetch('/api/health')).json();
-    el.textContent = `HakDoc ${health.version}\nserver: ok\nvault: ${health.vault}`;
-  } catch (error) {
-    el.textContent = `HakDoc\nserver unreachable: ${String(error)}`;
-  }
-}
+// Entry point. The global helpers must exist before any other app module is evaluated, so the rest
+// of the app is imported dynamically after they are installed.
+import { installHostGlobals } from './obsidian/base/globals/host';
+
+installHostGlobals(window);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('/sw.js').catch(() => {
@@ -17,4 +10,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
-void boot();
+void (async () => {
+  const [{ boot }, { appParts }] = await Promise.all([import('./boot'), import('./compose')]);
+  // A failed start has already put its error screen on the page and logged the cause.
+  await boot(appParts).catch(() => {});
+})();

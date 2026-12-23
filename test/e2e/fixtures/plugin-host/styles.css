@@ -1,0 +1,5 @@
+/* hakdoc-probe: this comment must survive, Style Settings reads stylesheets back from the page */
+.hakdoc-probe-view {
+  --hakdoc-probe-marker: 1;
+  outline: 3px solid rgb(1, 2, 3);
+}
