@@ -119,3 +119,37 @@ test.describe('command palette', () => {
     expect(problems).toEqual([]);
   });
 });
+
+test.describe('search', () => {
+  async function openSearch(page: Page, query: string): Promise<void> {
+    await page.evaluate((text) => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch(text), query);
+    await expect(page.locator('.workspace-leaf-content[data-type="search"] input[type="search"]')).toBeVisible();
+  }
+
+  test('finds words across the vault and opens a note at the match', async ({ page }, testInfo) => {
+    const problems = await boot(page);
+    await openNote(page, 'Welcome');
+    await openSearch(page, 'fixture');
+    const pane = page.locator('.workspace-leaf-content[data-type="search"]');
+    await expect(pane.locator('.search-result-file-title').first()).toBeVisible();
+    await expect(pane.locator('.search-result-file-matched-text').first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('search-results.png') });
+
+    await openSearch(page, 'tag:#reference');
+    await expect(pane.locator('.search-result-file-title')).toHaveCount(1);
+    await expect(pane.locator('.search-result-file-title .tree-item-inner')).toHaveText('Markdown Tour');
+    await page.screenshot({ path: testInfo.outputPath('search-tag.png') });
+
+    await openSearch(page, 'line:(struck highlighted)');
+    await expect(pane.locator('.search-result-file-match').first()).toContainText('highlighted');
+    await pane.locator('.search-result-file-match').first().click();
+    await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath('search-opened.png') });
+
+    await openSearch(page, '');
+    await expect(pane.locator('.search-suggest-item').first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('search-empty.png') });
+    expect(problems).toEqual([]);
+  });
+});

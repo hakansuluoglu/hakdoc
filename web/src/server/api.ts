@@ -219,6 +219,14 @@ export class ServerApi {
     return this.json('POST', '/api/fs/search', { query, ...options });
   }
 
+  /**
+   * First pass of the search view: which notes contain which of these texts, compared the way
+   * `shared/text/fold.ts` folds them. Bit `i` of a file's mask stands for `terms[i]`.
+   */
+  async searchTerms(terms: string[]): Promise<{ files: Array<[path: string, mask: number]>; indexed: number }> {
+    return this.json('POST', '/api/fs/search', { terms });
+  }
+
   /** HTTP request made by the server, free of browser cross-origin limits (backs `requestUrl`). */
   async request(request: ProxiedRequest): Promise<ProxiedResponse> {
     const payload = {

@@ -1,0 +1,62 @@
+// Every user-visible string of search.
+const strings = {
+  name: 'Search',
+  description: 'Find notes by their text, tags, properties and paths.',
+  commandOpen: 'Search in all files',
+  viewTitle: 'Search',
+  placeholder: 'Search…',
+  inputLabel: 'Search in all files',
+  clear: 'Clear search',
+  matchCase: 'Match case',
+  settings: 'Search settings',
+  collapse: 'Collapse results',
+  moreContext: 'Show more context',
+  sortLabel: 'Sort order',
+  sortAlphabetical: 'File name (A to Z)',
+  sortAlphabeticalReverse: 'File name (Z to A)',
+  sortByModifiedTime: 'Modified time (new to old)',
+  sortByModifiedTimeReverse: 'Modified time (old to new)',
+  sortByCreatedTime: 'Created time (new to old)',
+  sortByCreatedTimeReverse: 'Created time (old to new)',
+  resultOptions: 'Result options',
+  copyResults: 'Copy search results',
+  copied: 'Search results copied.',
+  copyFailed: 'Could not copy the search results.',
+  countFiles: '{count} files',
+  countFile: '1 file',
+  countMatches: '{matches} matches in {count} files',
+  countMatchesOneFile: '{matches} matches in 1 file',
+  countOne: '1 match in 1 file',
+  countNone: 'No results',
+  counting: 'Searching…',
+  noMatches: 'No matches found.',
+  degraded: 'The server could not be asked; reading every note instead.',
+  errorRegex: 'Invalid regular expression: /{source}/',
+  loadingMore: 'Loading more…',
+  moreInFile: 'Show {count} more matches',
+  expandUp: 'Show more context above',
+  expandDown: 'Show more context below',
+  toggleFile: 'Collapse or expand',
+  matchesInFile: '{count} matches',
+  optionsHeading: 'Search options',
+  recentHeading: 'Recent searches',
+  clearRecent: 'Clear recent searches',
+  optionPath: 'match path of the file',
+  optionFile: 'match file name',
+  optionTag: 'search for tags',
+  optionLine: 'search keywords on the same line',
+  optionSection: 'search keywords under the same heading',
+  optionProperty: 'match property',
+  optionTask: 'search in tasks',
+  embedTitle: 'Search: {query}',
+  embedOpen: 'Open in search',
+  embedEmpty: 'Empty query',
+} as const;
+
+export type SearchString = keyof typeof strings;
+
+export function t(key: SearchString, values?: Record<string, string | number>): string {
+  const text: string = strings[key];
+  if (!values) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+}
