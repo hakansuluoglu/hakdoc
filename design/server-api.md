@@ -85,7 +85,9 @@ is one JSON line `{ status, headers }`, a `\n`, then the upstream body bytes
 
 Targets in private, loopback, link-local or tailnet address space are refused
 (`403`) unless listed in `HAKDOC_PROXY_ALLOW` (comma-separated `host` or
-`host:port`), which is how a local model server is made reachable.
+`host:port`), which is how a local model server is made reachable. An IPv4
+address written inside IPv6 (mapped `::ffff:…` in either notation, NAT64
+`64:ff9b::/96`) is judged as that IPv4 address; the rest of `::/96` is refused.
 
 ## Other
 
