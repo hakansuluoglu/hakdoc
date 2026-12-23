@@ -184,7 +184,14 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
       if (workspace && this.parent && workspace.activeLeaf !== this) workspace.setActiveLeaf(this, { focus: false });
     };
     this.containerEl.addEventListener('pointerdown', activate, true);
-    this.containerEl.addEventListener('focusin', activate);
+    // Focus that lands in a pane of a closed sidebar is not the user choosing that pane: a dialog
+    // that closes puts the focus back where it was, and by then the pane it was opened from may
+    // have been put away (a note opened from a drawer on the phone). The pane on screen stays active.
+    this.containerEl.addEventListener('focusin', () => {
+      const root = this.getRoot() as unknown as { collapsed?: boolean } | null;
+      if (root?.collapsed === true) return;
+      activate();
+    });
 
     // A leaf is never without a view: it starts as an empty tab.
     const view = new EmptyView(this);

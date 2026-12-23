@@ -19,9 +19,18 @@
   display: none;
 }
 
+/* No strip, nothing to keep clear of (workspace.css reserves the room where the strip shows). */
+.is-mobile .app-container .workspace-drawer .workspace-drawer-active-tab-content {
+  --status-bar-reserve: 0px;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .is-tablet .status-bar {
     display: flex;
+  }
+
+  .is-tablet .app-container .workspace-drawer .workspace-drawer-active-tab-content {
+    --status-bar-reserve: 28px;
   }
 }
 

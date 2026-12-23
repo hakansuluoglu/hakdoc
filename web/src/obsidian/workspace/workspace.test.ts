@@ -409,6 +409,30 @@ describe('opening', () => {
     expect(workspace.activeLeaf?.id).toBe('1111111111111112');
   });
 
+  it('focus returning to a pane of a closed drawer does not make that pane active again', async () => {
+    const layout = {
+      main: { id: '1111111111111110', type: 'split', direction: 'vertical', children: [{ id: '1111111111111111', type: 'tabs', children: [{ id: '1111111111111112', type: 'leaf', state: { type: 'empty', state: {} } }] }] },
+      left: { id: '2222222222222220', type: 'mobile-drawer', children: [], currentTab: 0 },
+      right: { id: '3333333333333330', type: 'mobile-drawer', children: [{ id: '3333333333333331', type: 'leaf', state: { type: 'pane', state: {}, title: 'One' } }], currentTab: 0 },
+    };
+    const fake = await boot({ layout });
+    const { workspace } = fake;
+    const pane = workspace.getLeafById('3333333333333331') as WorkspaceLeaf;
+    const main = workspace.getLeafById('1111111111111112') as WorkspaceLeaf;
+    await workspace.revealLeaf(pane);
+    expect(workspace.activeLeaf).toBe(pane);
+    // A note is opened from the pane: the main tab becomes active and the drawer is put away.
+    workspace.setActiveLeaf(main, { focus: true });
+    expect(workspace.rightSplit.collapsed).toBe(true);
+    // A dialog that closes now hands the focus back to where it was, inside the hidden pane.
+    pane.containerEl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(workspace.activeLeaf).toBe(main);
+    // In an open drawer, focus still chooses the pane.
+    workspace.rightSplit.expand();
+    pane.containerEl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(workspace.activeLeaf).toBe(pane);
+  });
+
   it('a view set active in a closed sidebar opens the sidebar only when the user asked for it', async () => {
     const fake = await boot();
     const { workspace } = fake;

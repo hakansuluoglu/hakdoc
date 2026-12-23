@@ -1370,6 +1370,23 @@ body:not(.show-ribbon) .side-dock-ribbon {
   display: none !important;
 }
 
+/*
+ * The strip floats over the end corner of the window, which is the foot of the sidebar on that
+ * side when it is open. A pane there keeps that much room free, so its last row (the send row of
+ * a chat pane, the last item of a list) is never under the strip.
+ */
+.app-container:has(> .status-bar .status-bar-item:not(:empty)) .workspace-drawer.mod-right .workspace-drawer-active-tab-content {
+  padding-block-end: var(--status-bar-reserve, 28px);
+}
+
+.mod-rtl .app-container:has(> .status-bar .status-bar-item:not(:empty)) .workspace-drawer.mod-right .workspace-drawer-active-tab-content {
+  padding-block-end: 0;
+}
+
+.mod-rtl .app-container:has(> .status-bar .status-bar-item:not(:empty)) .workspace-drawer.mod-left .workspace-drawer-active-tab-content {
+  padding-block-end: var(--status-bar-reserve, 28px);
+}
+
 .mod-rtl .status-bar {
   border-width: 1px 1px 0 0;
   border-radius: 0 var(--radius-l) 0 0;

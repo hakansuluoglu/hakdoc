@@ -24,9 +24,12 @@ test('Calendar shows the month in the sidebar and opens or creates daily notes',
   const dayCell = (day: number) => calendar.locator('td .day:not(.adjacent-month)', { hasText: new RegExp(`^\\s*${day}\\s*$`) });
   const activePath = (): Promise<string> => page.evaluate(() => (window as any).app.workspace.getActiveFile()?.path ?? '');
   const showCalendar = async (): Promise<void> => {
-    await page.evaluate(() => {
+    // The right sidebar holds other panes too (backlinks, outline, …): pick Calendar's, as its tab would.
+    await page.evaluate(async () => {
       const app = (window as any).app;
-      if (app.workspace.rightSplit.collapsed) app.commands.executeCommandById('app:toggle-right-sidebar');
+      const leaf = app.workspace.getLeavesOfType('calendar')[0];
+      if (leaf) await app.workspace.revealLeaf(leaf);
+      else if (app.workspace.rightSplit.collapsed) app.commands.executeCommandById('app:toggle-right-sidebar');
     });
     await expect(calendar).toBeVisible();
   };
