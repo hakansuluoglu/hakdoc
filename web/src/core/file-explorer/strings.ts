@@ -6,7 +6,6 @@ const STRINGS = {
   'tree.label': 'Files of the vault',
   'empty.title': 'This vault is empty',
   'empty.hint': 'Create a note to get started.',
-  'empty.action': 'Create new note',
 
   'nav.new-note': 'New note',
   'nav.new-folder': 'New folder',
@@ -30,8 +29,6 @@ const STRINGS = {
   'command.reveal-active-file': 'Reveal current file in navigation',
   'command.move-file': 'Move current file to another folder',
   'command.duplicate-file': 'Make a copy of the current file',
-  'command.rename-file': 'Rename current file',
-  'command.delete-file': 'Delete current file',
 
   'menu.open-tab': 'Open in new tab',
   'menu.open-split': 'Open to the right',
@@ -45,7 +42,6 @@ const STRINGS = {
   'menu.delete': 'Delete',
   'menu.delete-many': 'Delete {count} items',
   'menu.copy-path': 'Copy path',
-  'menu.reveal': 'Reveal in navigation',
   'menu.download': 'Download',
   'menu.items': '{count} items',
 
@@ -81,7 +77,6 @@ const STRINGS = {
   'notice.uploaded-one': 'Uploaded “{name}” to {folder}.',
   'notice.uploaded-many': 'Uploaded {count} files to {folder}.',
   'notice.no-view': 'HakDoc cannot show “.{ext}” files. Use “Download” in the file menu instead.',
-  'notice.no-active-file': 'No file is open.',
 
   'delete.title-many': 'Delete {count} items',
   'delete.message-many-trash': 'Are you sure you want to delete these {count} items? They will be moved to the trash.',

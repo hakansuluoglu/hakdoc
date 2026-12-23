@@ -106,6 +106,8 @@ export class FileExplorerView extends View implements DndHost {
     // `aria-label` as a tooltip, which is right for a button and wrong for a whole pane.
     const labelId = `file-explorer-label-${++labelCount}`;
     this.navHeaderEl.createSpan({ text: t('tree.label'), attr: { id: labelId, hidden: '' } });
+    const renameLabelId = `${labelId}-rename`;
+    this.navHeaderEl.createSpan({ text: t('rename.label'), attr: { id: renameLabelId, hidden: '' } });
     this.filesEl = this.containerEl.createDiv({
       cls: ['nav-files-container', 'node-insert-event'],
       attr: { tabindex: '0', role: 'tree', 'aria-labelledby': labelId, 'aria-multiselectable': 'true' },
@@ -119,6 +121,7 @@ export class FileExplorerView extends View implements DndHost {
 
     this.fileItems = this.createFileItemsProxy();
     this.rename = new InlineRename({
+      labelId: renameLabelId,
       apply: (item, name) => this.actions.rename(item.file, name),
       editableName: (item) => this.actions.editableName(item.file),
       done: (item, how, renamed) => this.onRenameDone(item, how, renamed),
@@ -701,7 +704,9 @@ export class FileExplorerView extends View implements DndHost {
       this.selectRange(file);
       return;
     }
-    if (evt.altKey && !mod) {
+    // Alt-click builds a selection. Mod-click opens a new tab, except while a selection is being
+    // built: there it adds or removes the row, as it does in a file manager.
+    if ((evt.altKey && !mod) || (mod && !evt.altKey && !evt.shiftKey && this.selection.size > 0)) {
       this.toggleSelected(file);
       return;
     }

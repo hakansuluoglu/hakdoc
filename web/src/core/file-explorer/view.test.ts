@@ -179,6 +179,14 @@ describe('file explorer view (dom-and-css §4.1)', () => {
     click(rig.row('Zed.md'), { altKey: true });
     expect(rig.view.selectedFiles().map((file) => file.path)).toEqual(['Welcome.md', 'Zed.md']);
     expect(rig.row('Zed.md').getAttribute('aria-selected')).toBe('true');
+    // While a selection is being built, Mod-click adds and removes rows instead of opening tabs.
+    const mod = Platform.isMacOS ? { metaKey: true } : { ctrlKey: true };
+    click(rig.row('Projects'), mod);
+    expect(rig.view.selectedFiles().map((file) => file.path)).toEqual(['Projects', 'Welcome.md', 'Zed.md']);
+    click(rig.row('Projects'), mod);
+    expect(rig.view.selectedFiles().map((file) => file.path)).toEqual(['Welcome.md', 'Zed.md']);
+    click(rig.row('Zed.md'), { altKey: true });
+    click(rig.row('Zed.md'), { altKey: true });
     click(rig.row('Attachments'), { shiftKey: true });
     expect(rig.view.selectedFiles().map((file) => file.path)).toEqual(['Attachments', 'Projects', 'Welcome.md', 'Zed.md']);
     expect(rig.opened).toEqual([]);

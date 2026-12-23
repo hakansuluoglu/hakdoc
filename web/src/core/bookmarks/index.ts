@@ -1,7 +1,7 @@
 // Core plugin `bookmarks`: the bookmark list (`bookmarks.json`), its pane, and the ways to bookmark
 // things from where they are (file menus, the editor menu, the search results menu, commands).
 // Dataview reads `instance.items`, so that array exists from construction and is changed in place.
-import { MarkdownView, Notice, Plugin, TFile, TFolder } from '@obsidian';
+import { MarkdownView, Notice, Plugin, TFile, TFolder, debounce } from '@obsidian';
 import { asInternal } from '@obsidian/internal';
 import type { InternalPluginDefinition } from '@obsidian/internal';
 import type * as O from 'obsidian';
@@ -46,13 +46,27 @@ export class BookmarksPlugin extends Plugin {
     this.registerView(BOOKMARKS_VIEW_TYPE, (leaf) => new BookmarksView(leaf, this) as unknown as O.View);
     this.registerCommands();
     this.registerMenus();
+    // A folder rename or a sync brings many events at once: one save and one redraw for all of them.
+    let dirty = false;
+    const settle = debounce(
+      () => {
+        if (dirty) this.changed();
+        else this.refreshViews();
+        dirty = false;
+      },
+      60,
+      true,
+    );
     this.registerEvent(
       this.app.vault.on('rename', (file, oldPath) => {
-        if (rewritePaths(this.items, oldPath, file.path)) this.changed();
-        else this.refreshViews();
+        if (rewritePaths(this.items, oldPath, file.path)) dirty = true;
+        settle();
       }),
     );
-    this.registerEvent(this.app.vault.on('delete', () => this.refreshViews()));
+    // A bookmark shows whether what it points at exists.
+    this.registerEvent(this.app.vault.on('delete', () => settle()));
+    this.registerEvent(this.app.vault.on('create', () => settle()));
+    this.register(() => settle.cancel());
     this.app.workspace.onLayoutReady(() => void this.placeOnce().catch((error: unknown) => console.error(error)));
   }
 

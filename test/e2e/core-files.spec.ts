@@ -322,6 +322,31 @@ test.describe('file explorer', () => {
     expect(problems).toEqual([]);
   });
 
+  test('"Create new note" on an empty tab makes a note whose title is typed right away', async ({ page }, testInfo) => {
+    const problems = watch(page);
+    await boot(page, testInfo);
+    await page.evaluate(() => {
+      const app = (window as any).app;
+      app.workspace.setActiveLeaf(app.workspace.getLeaf('tab'), { focus: true });
+      if (document.body.classList.contains('is-phone') && !app.workspace.leftSplit.collapsed) app.workspace.leftSplit.collapse();
+    });
+    const action = page.locator('.workspace-leaf.mod-active .empty-state-action').filter({ hasText: 'Create new note' });
+    await expect(action).toBeVisible();
+    await action.click();
+    await expect.poll(() => activeFile(page)).toMatch(/^Untitled( \d+)?\.md$/);
+    // The name is selected in the note's title: typing replaces it, Enter moves on to the text.
+    const title = page.locator('.workspace-leaf.mod-active .inline-title');
+    await expect(title).toBeFocused();
+    const name = `Titled ${testInfo.project.name}`;
+    await page.keyboard.type(name);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => activeFile(page)).toBe(`${name}.md`);
+    await expect(page.locator('.workspace-leaf.mod-active .cm-content')).toBeFocused();
+    if (isPhone(testInfo)) await openDrawer(page);
+    await expect(row(page, `${name}.md`)).toHaveClass(/is-active/);
+    expect(problems).toEqual([]);
+  });
+
   test('comes back in a layout that was saved without it', async ({ page }, testInfo) => {
     test.skip(isPhone(testInfo), 'one profile is enough: the layout file is shared');
     await boot(page, testInfo);

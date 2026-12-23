@@ -24,7 +24,7 @@ function createMenu(title: string): Menu {
 }
 
 export function showFileMenu(view: FileExplorerView, file: O.TAbstractFile, position: MenuPosition): void {
-  const menu = createMenu(file.name);
+  const menu = createMenu(file instanceof TFile && file.extension === 'md' ? file.basename : file.name);
   if (file instanceof TFile) {
     menu.addItem((item) =>
       item

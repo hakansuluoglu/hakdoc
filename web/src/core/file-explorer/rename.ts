@@ -3,9 +3,10 @@
 // field stays open with what was typed and says what is wrong.
 import { Notice } from '@obsidian';
 import type { ExplorerItem } from './items';
-import { t } from './strings';
 
 export interface RenameHost {
+  /** Id of the element that names the field for assistive technology. */
+  labelId: string;
   /** Applies the name. Resolves with a sentence for the user when it cannot be used. */
   apply(item: ExplorerItem, name: string): Promise<string | null>;
   /** The text the field starts with. */
@@ -48,7 +49,8 @@ export class InlineRename {
     field.setText(this.host.editableName(item));
     field.setAttribute('contenteditable', 'true');
     field.setAttribute('role', 'textbox');
-    field.setAttribute('aria-label', t('rename.label'));
+    // Not `aria-label`: the host shows that as a tooltip over the field.
+    field.setAttribute('aria-labelledby', this.host.labelId);
     field.setAttribute('spellcheck', 'false');
     field.setAttribute('autocapitalize', 'off');
     field.setAttribute('autocorrect', 'off');
@@ -97,7 +99,7 @@ export class InlineRename {
     this.cleanup.push(() => {
       row.removeClass('is-being-renamed');
       if (wasDraggable !== null) row.setAttribute('draggable', wasDraggable);
-      for (const name of ['contenteditable', 'role', 'aria-label', 'spellcheck', 'autocapitalize', 'autocorrect', 'enterkeyhint', 'aria-invalid']) {
+      for (const name of ['contenteditable', 'role', 'aria-labelledby', 'spellcheck', 'autocapitalize', 'autocorrect', 'enterkeyhint', 'aria-invalid']) {
         field.removeAttribute(name);
       }
     });

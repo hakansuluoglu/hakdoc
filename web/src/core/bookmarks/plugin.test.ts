@@ -147,7 +147,9 @@ describe('core plugin `bookmarks`', () => {
     const items = instance.items;
     app.vault.trigger('rename', { path: 'Start.md' }, 'Welcome.md');
     app.vault.trigger('rename', { path: 'Work' }, 'Projects');
-    await tick(10);
+    // Paths follow at once; the file is written once for the whole burst.
+    expect(items[0].path).toBe('Start.md');
+    await tick(120);
     expect(items[0].path).toBe('Start.md');
     expect(items[1].items[0].path).toBe('Work/Roadmap.md');
     expect((await saved(adapter)).items[0].path).toBe('Start.md');
