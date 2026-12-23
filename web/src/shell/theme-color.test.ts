@@ -1,6 +1,8 @@
 // @vitest-environment node
 // The colours written as literals where no stylesheet can reach (index.html before the first
-// frame, the web app manifest) must stay equal to the themes' note background.
+// frame, the web app manifest) must stay equal to the themes' note background, and the manifest
+// and icons must be what installation needs. (The splash markup itself has its own test next to
+// the stylesheet.)
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,16 +31,10 @@ describe('colours outside the stylesheet', () => {
     expect(dark).not.toBe(light);
   });
 
-  it('index.html declares the theme colour of each scheme', () => {
-    expect(html).toContain(`<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${dark}" />`);
-    expect(html).toContain(`<meta name="theme-color" media="(prefers-color-scheme: light)" content="${light}" />`);
-  });
-
-  it('the splash of index.html is painted on the same ground in both themes', () => {
-    expect(html).toContain(`html { background-color: ${dark}; }`);
-    expect(html).toContain(`html:has(body.theme-light) { background-color: ${light}; }`);
-    expect(html).toMatch(new RegExp(`\\.app-splash \\{[^}]*background-color: ${dark};`));
-    expect(html).toMatch(new RegExp(`\\.theme-light > \\.app-splash \\{[^}]*background-color: ${light};`));
+  it('index.html starts from the dark note background, as theme colour and as the page ground', () => {
+    expect(html).toContain(`<meta name="theme-color" content="${dark}" />`);
+    expect(html).toMatch(new RegExp(`html \\{\\s*background-color: ${dark};`));
+    expect(html).toMatch(new RegExp(`html\\[data-hakdoc-theme='light'\\] \\{\\s*background-color: ${light};`));
   });
 
   it('the manifest uses the dark ground for the launch screen and the title bar', () => {

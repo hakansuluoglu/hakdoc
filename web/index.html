@@ -9,15 +9,12 @@
     <title>HakDoc</title>
     <meta name="description" content="Your Markdown vault, everywhere." />
     <meta name="application-name" content="HakDoc" />
-    <!-- Kept equal to the background of each theme (shell/theme-color.test.ts); the running app
-         replaces them with the colour of the theme in use. -->
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171a22" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fefdfc" />
-    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#171a22" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="HakDoc" />
-    <!-- Safari must not turn numbers and dates in notes into links. -->
     <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
@@ -27,52 +24,201 @@
     <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png" />
     <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-    <style>
-      /* The first frame, before the stylesheet and any script: the splash on the theme's ground. */
-      html { background-color: #171a22; }
-      html:has(body.theme-light) { background-color: #fefdfc; }
-      body { margin: 0; }
-      .app-splash {
-        position: fixed; inset: 0; z-index: 1000;
-        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-        padding: 24px; text-align: center;
-        font: 15px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-        background-color: #171a22; color: #b3b7c1;
-      }
-      .theme-light > .app-splash { background-color: #fefdfc; color: #4c5059; }
-      .app-splash-title { font-size: 17px; font-weight: 600; letter-spacing: 0.01em; color: #e4e6ec; }
-      .theme-light .app-splash-title { color: #1b1f2a; }
-      .app-splash-message { min-height: 1.4em; }
-    </style>
-  </head>
-  <body class="theme-dark">
+    <!--
+      Splash. It is painted from this file alone, before any script or stylesheet of the app arrives,
+      so its rules and its colours are inline. The colours are the note surface of each scheme
+      (styles/tokens-palette.css); styles/splash.test.ts fails when they drift. The scheme is the one
+      the app last applied on this device (recorded by the script after the splash markup), else the
+      system's.
+    -->
     <script>
-      // The theme the app used last on this device, or else the system's, before the first frame.
       (function () {
+        var root = document.documentElement;
+        var scheme = null;
         try {
-          var stored = localStorage.getItem('hakdoc-theme');
-          var dark = stored ? stored === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
-          if (!dark) document.body.className = 'theme-light';
-        } catch (error) {}
+          scheme = localStorage.getItem('hakdoc-theme');
+        } catch (error) {
+          /* Storage can be unavailable (private mode); the system preference decides. */
+        }
+        if (scheme !== 'dark' && scheme !== 'light') {
+          scheme = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        root.setAttribute('data-hakdoc-theme', scheme);
+        /* The browser's own chrome takes the colour of what sits at the top: the note on a phone, the tab row otherwise. */
+        var wide = window.matchMedia && matchMedia('(min-width: 600px) and (min-height: 600px)').matches;
+        var colors = { dark: wide ? '#0f1219' : '#171a22', light: wide ? '#f3f1ed' : '#fefdfc' };
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', colors[scheme]);
       })();
     </script>
-    <div class="app-splash" role="status" aria-live="polite">
-      <svg class="app-splash-mark" viewBox="0 0 512 512" width="72" height="72" aria-hidden="true">
+    <style>
+      html {
+        background-color: #171a22;
+        color-scheme: dark;
+      }
+      html[data-hakdoc-theme='light'] {
+        background-color: #fefdfc;
+        color-scheme: light;
+      }
+      .hakdoc-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        padding: env(safe-area-inset-top, 0px) 24px env(safe-area-inset-bottom, 0px);
+        background-color: #171a22;
+        color: #b3b7c1;
+        font: 13px/1.4 ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        transition: opacity 0.18s ease;
+      }
+      html[data-hakdoc-theme='light'] .hakdoc-splash {
+        background-color: #fefdfc;
+        color: #4c5059;
+      }
+      .hakdoc-splash.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .hakdoc-splash-mark {
+        display: block;
+        width: 72px;
+        height: 72px;
+      }
+      /* Both lines keep their height while empty, so nothing moves when progress starts to arrive. */
+      .hakdoc-splash-progress {
+        width: 160px;
+        height: 3px;
+        border-radius: 3px;
+        background-color: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+        visibility: hidden;
+      }
+      html[data-hakdoc-theme='light'] .hakdoc-splash-progress {
+        background-color: rgba(27, 31, 42, 0.1);
+      }
+      .hakdoc-splash-progress.is-visible {
+        visibility: visible;
+      }
+      .hakdoc-splash-progress-bar {
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background-color: #f69431;
+        transition: width 0.2s ease;
+      }
+      .hakdoc-splash-message {
+        min-height: 1.4em;
+        max-width: 100%;
+        overflow: hidden;
+        text-align: center;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hakdoc-splash,
+        .hakdoc-splash-progress-bar {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hakdoc-splash" class="hakdoc-splash" role="status" aria-live="polite" aria-label="HakDoc is starting">
+      <svg class="hakdoc-splash-mark" viewBox="0 0 96 96" aria-hidden="true">
         <defs>
-          <linearGradient id="hd-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#30386b" /><stop offset="1" stop-color="#171b38" /></linearGradient>
-          <linearGradient id="hd-l" x1=".9" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#ffa02e" /><stop offset="1" stop-color="#ff5a1f" /></linearGradient>
-          <linearGradient id="hd-r" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#ffc83d" /><stop offset="1" stop-color="#ff9320" /></linearGradient>
+          <linearGradient id="hakdoc-splash-tile" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2b3160" />
+            <stop offset="1" stop-color="#181b3a" />
+          </linearGradient>
+          <linearGradient id="hakdoc-splash-stroke" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ff6a1a" />
+            <stop offset="1" stop-color="#ffb720" />
+          </linearGradient>
         </defs>
-        <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#hd-g)" />
-        <g transform="translate(256 256) scale(.94) translate(-256 -256)" fill="none" stroke-width="50" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M214 150 108 256l106 106" stroke="url(#hd-l)" />
-          <path d="M298 150l106 106-106 106" stroke="url(#hd-r)" />
-        </g>
+        <rect width="96" height="96" rx="22" fill="url(#hakdoc-splash-tile)" />
+        <path d="M41 30 21 48l20 18M55 30l20 18-20 18" fill="none" stroke="url(#hakdoc-splash-stroke)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
-      <div class="app-splash-title">HakDoc</div>
-      <div class="app-splash-message">Starting…</div>
+      <div class="hakdoc-splash-progress"><div class="hakdoc-splash-progress-bar"></div></div>
+      <div class="hakdoc-splash-message"></div>
+      <noscript>HakDoc needs JavaScript to run.</noscript>
     </div>
-    <noscript><p style="position: fixed; inset: auto 0 24px; z-index: 1001; text-align: center; color: #b3b7c1">HakDoc needs JavaScript to run.</p></noscript>
+    <script>
+      /*
+       * Hands the splash over to the app without the app having to know it. Start-up creates its own
+       * status element (`.app-splash`, boot.ts) under this one; its messages are mirrored here, and
+       * this splash leaves when that element does. A failed start turns the status element into the
+       * error screen, which is uncovered at once. The scheme the app applies to `body` is recorded,
+       * so the next start paints in it from the first frame.
+       */
+      (function () {
+        var root = document.documentElement;
+        var body = document.body;
+        var splash = document.getElementById('hakdoc-splash');
+        var line = splash.querySelector('.hakdoc-splash-message');
+        var seen = false;
+        var gone = false;
+        var recorded = root.getAttribute('data-hakdoc-theme');
+        /* Tokens resolve from the first frame; the app keeps exactly one of the two classes afterwards. */
+        body.classList.add(recorded === 'light' ? 'theme-light' : 'theme-dark');
+
+        function leave(now) {
+          if (gone) return;
+          gone = true;
+          if (now) {
+            splash.remove();
+            return;
+          }
+          splash.classList.add('is-leaving');
+          setTimeout(function () {
+            splash.remove();
+          }, 200);
+        }
+
+        function record() {
+          var scheme = body.classList.contains('theme-light') ? 'light' : body.classList.contains('theme-dark') ? 'dark' : null;
+          if (!scheme || scheme === recorded) return;
+          recorded = scheme;
+          try {
+            localStorage.setItem('hakdoc-theme', scheme);
+          } catch (error) {
+            /* Without storage the next start follows the system setting. */
+          }
+          root.setAttribute('data-hakdoc-theme', scheme);
+          var wide = window.matchMedia && matchMedia('(min-width: 600px) and (min-height: 600px)').matches;
+          var colors = { dark: wide ? '#0f1219' : '#171a22', light: wide ? '#f3f1ed' : '#fefdfc' };
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', colors[scheme]);
+        }
+
+        var watcher = new MutationObserver(function () {
+          record();
+          if (gone) return;
+          var status = document.querySelector('.app-splash');
+          if (status) {
+            seen = true;
+            if (status.classList.contains('mod-error')) {
+              leave(true);
+            } else {
+              var message = status.querySelector('.app-splash-message');
+              if (message && line.textContent !== message.textContent) line.textContent = message.textContent;
+            }
+          } else if (seen || document.querySelector('.app-container')) {
+            leave(false);
+          }
+          if (gone) {
+            /* From here on only the scheme matters: one attribute of one element. */
+            watcher.disconnect();
+            watcher.observe(body, { attributes: true, attributeFilter: ['class'] });
+          }
+        });
+        watcher.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true });
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

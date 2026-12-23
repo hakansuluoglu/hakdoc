@@ -157,7 +157,7 @@ test.describe('installable app and offline shell', () => {
     // The cause is there for whoever wants it, folded away.
     await expect(screen.locator('details')).not.toHaveAttribute('open', '');
     const box = await screen.getByRole('button', { name: 'Try again' }).boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
 
     await context.setOffline(false);
     await ready(page);
@@ -231,7 +231,7 @@ test.describe('sync status', () => {
     await expect(status).toHaveAttribute('aria-label', 'Sync status: Saved');
     if (phone) {
       const box = await status.boundingBox();
-      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.round(Math.min(box!.width, box!.height))).toBeGreaterThanOrEqual(44);
     } else {
       await expect(status).toHaveText('Saved');
     }
@@ -261,7 +261,8 @@ test.describe('sync status', () => {
     await page.screenshot({ path: testInfo.outputPath('panel-offline.png') });
     if (phone) {
       for (const button of await panel.locator('button:visible').all()) {
-        expect((await button.boundingBox())!.height, await button.textContent() ?? '').toBeGreaterThanOrEqual(44);
+        // Rounded: fractional device pixels put a 44 px box at 43.99998.
+        expect(Math.round((await button.boundingBox())!.height), await button.textContent() ?? '').toBeGreaterThanOrEqual(44);
       }
     }
 
@@ -641,17 +642,17 @@ test.describe('theme colour and the first frame', () => {
       expect(colours.metas[0]!.media).toBe('');
       expect([colours.strip ?? colours.body, colours.body]).toContain(colours.metas[0]!.content);
       expect(colours.html).toBe(colours.body);
-      expect(colours.stored).toBe(scheme);
+      // Recorded when it differs from what the splash assumed; absent means "as the system".
+      expect([null, scheme]).toContain(colours.stored);
 
       // The next start: the splash is on the page before any script, on the same ground.
       await page.route('**/assets/*.js', (route) => route.abort());
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(page.locator('body')).toHaveClass(`theme-${scheme}`);
-      const splash = page.locator('.app-splash');
+      const splash = page.locator('#hakdoc-splash');
       await expect(splash).toBeVisible();
-      await expect(splash.locator('.app-splash-message')).toHaveText('Starting…');
       const ground = (): Promise<string[]> =>
-        page.evaluate(() => [getComputedStyle(document.querySelector('.app-splash')!).backgroundColor, getComputedStyle(document.documentElement).backgroundColor]);
+        page.evaluate(() => [getComputedStyle(document.getElementById('hakdoc-splash')!).backgroundColor, getComputedStyle(document.documentElement).backgroundColor]);
       const [splashGround, pageGround] = await ground();
       expect(splashGround).toBe(pageGround);
 

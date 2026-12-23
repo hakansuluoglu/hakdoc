@@ -14,39 +14,40 @@ afterEach(() => {
 });
 
 describe('splash', () => {
-  it('adopts the splash index.html painted instead of adding a second one', () => {
-    const painted = document.body.createDiv({ cls: 'app-splash', attr: { role: 'status' } });
-    painted.createDiv({ cls: 'app-splash-message', text: 'Starting…' });
-    const splash = createSplash(document.body);
-    splash.set('Reading the vault…');
-    expect(document.querySelectorAll('.app-splash')).toHaveLength(1);
-    expect(painted.querySelector('.app-splash-message')?.textContent).toBe('Reading the vault…');
-  });
-
-  it('builds the same screen on a page that has none', () => {
-    createSplash(document.body, 'Starting…');
+  it('builds the status element start-up reports through, replacing one a failed start left behind', () => {
+    const stale = document.body.createDiv({ cls: 'app-splash mod-error' });
+    const splash = createSplash(document.body, 'Starting…');
+    expect(stale.isConnected).toBe(false);
     const el = document.querySelector('.app-splash') as HTMLElement;
+    expect(document.querySelectorAll('.app-splash')).toHaveLength(1);
     expect(el.getAttribute('role')).toBe('status');
-    expect(el.querySelector('.app-splash-mark')).not.toBeNull();
     expect(el.querySelector('.app-splash-title')?.textContent).toBe('HakDoc');
     expect(el.querySelector('.app-splash-message')?.textContent).toBe('Starting…');
+    splash.set('Reading the vault…');
+    expect(el.querySelector('.app-splash-message')?.textContent).toBe('Reading the vault…');
   });
 
-  it('shows a determinate bar for a long first indexing pass', () => {
+  it('shows a determinate bar for a long first indexing pass, also on the splash index.html painted', () => {
+    // The painted splash, as index.html has it.
+    const painted = document.body.createDiv({ attr: { id: 'hakdoc-splash' } });
+    const track = painted.createDiv('hakdoc-splash-progress');
+    const fill = track.createDiv('hakdoc-splash-progress-bar');
     const splash = createSplash(document.body);
     splash.progress(750, 3000);
     const bar = document.querySelector('.app-splash-progress') as HTMLElement;
     expect([bar.getAttribute('role'), bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['progressbar', '750', '3000']);
     expect((bar.firstElementChild as HTMLElement).style.width).toBe('25.0%');
+    expect(track.classList.contains('is-visible')).toBe(true);
+    expect(fill.style.width).toBe('25%');
     splash.progress(0, 0);
     expect(document.querySelector('.app-splash-progress')).toBeNull();
+    expect(track.classList.contains('is-visible')).toBe(false);
   });
 
-  it('is no longer "the splash" once the app is there', () => {
+  it('leaves at once when the app is there (the painted splash does the fade)', () => {
     const splash = createSplash(document.body);
     splash.done();
     expect(document.querySelector('.app-splash')).toBeNull();
-    vi.advanceTimersByTime(1000);
     expect(document.body.childElementCount).toBe(0);
   });
 

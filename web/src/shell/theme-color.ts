@@ -1,10 +1,12 @@
-// Keeps the browser's chrome in the app's colours: the `theme-color` of the page (the title bar of
-// the installed app on a Mac, the toolbar tint in Safari and Chrome on a phone), the ground behind
-// the app frame (what shows while a page rubber-bands or the keyboard slides), and the theme the
-// splash of the next start uses (index.html reads `hakdoc-theme` before its first frame).
+// Keeps the browser's chrome in the colours the app really has: the `theme-color` of the page (the
+// title bar of the installed app on a Mac, the toolbar tint in Safari and Chrome on a phone) and
+// the ground behind the app frame (what shows while a page rubber-bands or the keyboard slides).
+//
+// index.html already does this for the two built-in schemes from fixed colours, before and after
+// the app starts, and records the scheme for the next start's splash. This adds what fixed colours
+// cannot know: a community theme's or a snippet's surfaces, and the switch between the phone
+// layout (the note is at the top) and the tablet layout (the tab strip is).
 import type { AppInternal } from '../obsidian/internal';
-
-export const THEME_STORAGE_KEY = 'hakdoc-theme';
 
 /** `rgb(23, 26, 34)` / `rgba(…)` to `#171a22`; `null` for anything else, transparent included. */
 export function toHexColour(value: string): string | null {
@@ -37,12 +39,6 @@ export function installThemeColor(app: AppInternal, doc: Document = document): (
   const apply = (): void => {
     frame = 0;
     const body = doc.body;
-    const dark = body.classList.contains('theme-dark');
-    try {
-      doc.defaultView?.localStorage.setItem(THEME_STORAGE_KEY, dark ? 'dark' : 'light');
-    } catch {
-      // Storage can be blocked; the splash then follows the system.
-    }
     const ground = doc.defaultView ? toHexColour(doc.defaultView.getComputedStyle(body).backgroundColor) : null;
     if (ground) doc.documentElement.style.backgroundColor = ground;
     const colour = chromeColour(doc) ?? ground;

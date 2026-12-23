@@ -66,74 +66,30 @@ body.is-standalone.is-ios.theme-light .hakdoc-statusbar-scrim {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Start-up: splash, "cannot reach the server", "could not start"
+ * Start-up failure screens: what the shell adds to `.app-splash.mod-error` (base.css)
  * --------------------------------------------------------------------------------------------- */
 
-.app-splash,
-.app-splash-out {
-  font-family: var(--font-interface);
-  font-size: var(--font-ui-medium);
-  line-height: var(--line-height-normal);
-  color: var(--text-muted);
+/* "HakDoc opens by itself as soon as the server answers." */
+.app-splash-status {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-wrap: balance;
 }
 
-.app-splash-mark {
-  width: 72px;
-  height: 72px;
-  border-radius: 22%;
-  box-shadow: var(--shadow-s);
-}
+/* The cause of an unreachable server, folded away under the button. */
+.app-splash-disclosure {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
 
-.app-splash-title {
-  color: var(--text-normal);
-  font-size: var(--font-ui-large);
-  font-weight: var(--font-semibold);
-}
-
-.app-splash-message {
-  min-height: 1.4em;
-  font-variant-numeric: tabular-nums;
+  & .app-splash-summary {
+    min-height: var(--touch-size-m);
+    line-height: var(--touch-size-m);
+    cursor: var(--cursor);
+  }
 }
 
 .app-splash-progress-fill {
   transition: width var(--anim-duration-fast) linear;
-}
-
-.app-splash.mod-error {
-  gap: var(--size-4-4);
-  user-select: text;
-  -webkit-user-select: text;
-
-  & .app-splash-title {
-    max-width: 30em;
-    font-size: var(--font-ui-large);
-    text-wrap: balance;
-  }
-
-  & .app-splash-message {
-    color: var(--text-muted);
-    text-wrap: pretty;
-  }
-
-  & .app-splash-status {
-    color: var(--text-faint);
-    font-size: var(--font-ui-small);
-  }
-
-  & .app-splash-details {
-    margin: 0;
-    padding: var(--size-4-3);
-    border: var(--border-width) solid var(--background-modifier-border);
-    border-radius: var(--radius-m);
-    background-color: var(--background-secondary);
-    color: var(--text-muted);
-    font-family: var(--font-monospace);
-    font-size: var(--font-ui-smaller);
-  }
-
-  & .app-splash-summary {
-    color: var(--text-faint);
-  }
 }
 
 /* ------------------------------------------------------------------------------------------------

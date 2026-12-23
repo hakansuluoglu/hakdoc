@@ -1,9 +1,11 @@
-// The screen shown until the workspace is there, and the two shown instead when start-up fails.
+// Start-up status, and the two screens shown instead when start-up fails.
 //
-// index.html already carries the splash (so it is painted before any script has loaded) and this
-// module adopts that element; a page without it (tests, embedders) gets the same element built
-// here. It uses plain DOM calls and a few inline declarations on purpose: it must work before the
-// global helpers exist and stay readable when the stylesheet itself is what failed to load.
+// web/index.html paints its own splash before any script has loaded, and hands over without the
+// app having to know: a script there mirrors the messages of the status element built here
+// (`.app-splash`), leaves when that element leaves, and steps aside at once when it turns into a
+// failure screen (`mod-error`). So this module only has to keep that element truthful.
+// It uses plain DOM calls and a few inline declarations on purpose: it must work before the global
+// helpers exist and stay readable when the stylesheet itself is what failed to load.
 import { t } from './strings';
 
 export interface SplashFailOptions {
@@ -21,7 +23,7 @@ export interface Splash {
   set(message: string): void;
   /** A determinate bar under the status line; `total <= 0` hides it. */
   progress(done: number, total: number): void;
-  /** The workspace is there: fades the splash away. */
+  /** The workspace is there: takes the status element away. */
   done(): void;
   /** Start-up failed: replaces the splash with a screen that says why and how to go on. */
   fail(error: unknown, options?: SplashFailOptions): void;
@@ -29,17 +31,6 @@ export interface Splash {
 
 /** Pause between background checks of an unreachable server: quick at first, then every 15 s. */
 const RETRY_DELAYS_MS = [2000, 3000, 5000, 8000, 15_000];
-const FADE_MS = 160;
-
-// The mark of the app icon (tools/icons/render.mjs draws the same paths).
-const MARK =
-  '<svg class="app-splash-mark" viewBox="0 0 512 512" width="72" height="72" aria-hidden="true">' +
-  '<defs><linearGradient id="hd-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#30386b"/><stop offset="1" stop-color="#171b38"/></linearGradient>' +
-  '<linearGradient id="hd-l" x1=".9" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#ffa02e"/><stop offset="1" stop-color="#ff5a1f"/></linearGradient>' +
-  '<linearGradient id="hd-r" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#ffc83d"/><stop offset="1" stop-color="#ff9320"/></linearGradient></defs>' +
-  '<rect x="16" y="16" width="480" height="480" rx="108" fill="url(#hd-g)"/>' +
-  '<g transform="translate(256 256) scale(.94) translate(-256 -256)" fill="none" stroke-width="50" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M214 150 108 256l106 106" stroke="url(#hd-l)"/><path d="M298 150l106 106-106 106" stroke="url(#hd-r)"/></g></svg>';
 
 const BASE_STYLE =
   'position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;' +
@@ -56,7 +47,6 @@ function build(doc: Document): HTMLElement {
   el.className = 'app-splash';
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
-  el.innerHTML = MARK;
   const title = el.appendChild(doc.createElement('div'));
   title.className = 'app-splash-title';
   title.textContent = 'HakDoc';
@@ -64,14 +54,14 @@ function build(doc: Document): HTMLElement {
   return el;
 }
 
-/** Adopts the splash that index.html painted, or builds it. */
+/** The id and class names of the splash index.html paints; its progress bar is driven from here. */
+const PAINTED_SPLASH_ID = 'hakdoc-splash';
+
+/** Builds the status element (replacing one a previous, failed start left behind). */
 export function createSplash(containerEl: HTMLElement, message: string = ''): Splash {
   const doc = containerEl.ownerDocument;
-  let el = containerEl.querySelector<HTMLElement>(':scope > .app-splash');
-  if (!el || el.classList.contains('mod-error')) {
-    el?.remove();
-    el = containerEl.appendChild(build(doc));
-  }
+  containerEl.querySelector(':scope > .app-splash')?.remove();
+  const el = containerEl.appendChild(build(doc));
   const splashEl = el;
   // Inline, so the screen is complete even without the stylesheet (see the note at the top).
   splashEl.style.cssText = BASE_STYLE;
@@ -87,6 +77,14 @@ export function createSplash(containerEl: HTMLElement, message: string = ''): Sp
     },
 
     progress(done: number, total: number): void {
+      // The bar the user sees is the one of the painted splash that lies over this element.
+      const painted = doc.getElementById(PAINTED_SPLASH_ID);
+      const track = painted?.querySelector<HTMLElement>('.hakdoc-splash-progress');
+      const fill = painted?.querySelector<HTMLElement>('.hakdoc-splash-progress-bar');
+      if (track && fill) {
+        track.classList.toggle('is-visible', total > 0);
+        if (total > 0) fill.style.width = `${Math.round(Math.max(0, Math.min(1, done / total)) * 100)}%`;
+      }
       if (total <= 0) {
         barEl?.remove();
         barEl = null;
@@ -111,23 +109,8 @@ export function createSplash(containerEl: HTMLElement, message: string = ''): Sp
 
     done(): void {
       stopRetrying?.();
-      const view = doc.defaultView;
-      const still = !view || typeof view.matchMedia !== 'function' || view.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (still || typeof splashEl.animate !== 'function') {
-        splashEl.remove();
-        return;
-      }
-      // No longer "the splash" for anything that looks for it: it is only fading out.
-      splashEl.className = 'app-splash-out';
-      splashEl.removeAttribute('role');
-      splashEl.removeAttribute('aria-live');
-      splashEl.setAttribute('aria-hidden', 'true');
-      splashEl.style.pointerEvents = 'none';
-      const fade = splashEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out', fill: 'forwards' });
-      const remove = (): void => splashEl.remove();
-      fade.addEventListener('finish', remove);
-      fade.addEventListener('cancel', remove);
-      setTimeout(remove, FADE_MS + 100);
+      // The painted splash sees this element go and fades away over the app.
+      splashEl.remove();
     },
 
     fail(error: unknown, options: SplashFailOptions = {}): void {
@@ -148,12 +131,13 @@ export function createSplash(containerEl: HTMLElement, message: string = ''): Sp
         return child;
       };
 
-      add('h1', 'app-splash-title', t(offline ? 'start.offline-title' : 'start.failed-title')).style.cssText = 'margin:0;font-size:1.25em;';
-      add('p', 'app-splash-message', t(offline ? 'start.offline-hint' : 'start.failed-hint')).style.cssText = 'margin:0;max-width:34em;';
+      // Title, message and details are styled by the stylesheet (`.app-splash.mod-error`, base.css).
+      add('h1', 'app-splash-title', t(offline ? 'start.offline-title' : 'start.failed-title'));
+      add('p', 'app-splash-message', t(offline ? 'start.offline-hint' : 'start.failed-hint'));
       const statusEl = offline && options.probe ? add('p', 'app-splash-status', t('start.offline-waiting')) : null;
       if (statusEl) {
         statusEl.setAttribute('aria-live', 'polite');
-        statusEl.style.cssText = 'margin:0;max-width:34em;min-height:1.5em;opacity:0.75;';
+        statusEl.style.cssText = 'margin:0;max-width:46ch;';
       }
 
       const retry = add('button', 'mod-cta', t('start.retry'));
@@ -162,12 +146,12 @@ export function createSplash(containerEl: HTMLElement, message: string = ''): Sp
       retry.addEventListener('click', reload);
 
       const details = error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error);
-      const preStyle = 'max-width:100%;max-height:40vh;overflow:auto;text-align:left;white-space:pre-wrap;user-select:text;-webkit-user-select:text;font-size:12px;';
+      const preStyle = 'max-width:100%;max-height:40vh;overflow:auto;text-align:left;white-space:pre-wrap;user-select:text;-webkit-user-select:text;';
       if (offline) {
         // Not a fault of the app: the cause is one line, kept out of the way.
         const disclosure = add('details', 'app-splash-disclosure');
-        disclosure.style.cssText = 'max-width:100%;font-size:13px;opacity:0.75;';
-        add('summary', 'app-splash-summary', t('start.details'), disclosure).style.cssText = 'cursor:pointer;min-height:44px;line-height:44px;';
+        disclosure.style.cssText = 'max-width:100%;';
+        add('summary', 'app-splash-summary', t('start.details'), disclosure).style.cssText = 'cursor:pointer;';
         add('pre', 'app-splash-details', error instanceof Error ? error.message : details, disclosure).style.cssText = preStyle;
       } else {
         add('pre', 'app-splash-details', details).style.cssText = preStyle;
