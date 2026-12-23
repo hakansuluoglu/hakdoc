@@ -55,6 +55,8 @@ function isPhone(testInfo: TestInfo): boolean {
 /** Runs a ribbon action: its icon on wide screens, the navigation bar's menu on the phone. */
 async function ribbon(page: Page, testInfo: TestInfo, title: string): Promise<void> {
   if (isPhone(testInfo)) {
+    // The navigation bar gives way to the editing toolbar while the keyboard is up; put it away first.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.locator('.mobile-navbar-action-menu .clickable-icon').tap();
     await page.locator('.menu .menu-item', { hasText: title }).tap();
   } else {
@@ -301,8 +303,16 @@ test.describe('with the Calendar community plugin', () => {
     await boot(page);
     try {
       await expect.poll(() => page.evaluate((id) => !!(window as any).app.plugins.plugins[id], manifest.id)).toBe(true);
-      await runCommand(page, 'calendar:show-calendar-view');
-      const cell = page.locator('#calendar-container .day:not(.adjacent-month)', { hasText: /^17$/ });
+      // Calendar puts its view into the right sidebar without opening it; show it.
+      const showCalendar = async (): Promise<void> => {
+        await runCommand(page, 'calendar:show-calendar-view');
+        await page.evaluate(() => {
+          const app = (window as any).app;
+          return app.workspace.revealLeaf(app.workspace.getLeavesOfType('calendar')[0]);
+        });
+      };
+      await showCalendar();
+      const cell = page.locator('#calendar-container .day:not(.adjacent-month)').filter({ hasText: /^\s*17\s*$/ });
       await expect(cell).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('calendar.png') });
       await cell.click();
@@ -314,7 +324,7 @@ test.describe('with the Calendar community plugin', () => {
       // The day now has a note: the same click opens it instead of asking again.
       await page.evaluate(() => (window as any).app.workspace.openLinkText('Welcome', '', false));
       await expect.poll(() => activePath(page)).toBe('Welcome.md');
-      if (isPhone(testInfo)) await runCommand(page, 'calendar:show-calendar-view');
+      await showCalendar();
       await cell.click();
       await expect.poll(() => activePath(page)).toBe(note);
       await expect(page.locator('.modal-container')).toHaveCount(0);
