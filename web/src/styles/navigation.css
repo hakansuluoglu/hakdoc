@@ -384,6 +384,13 @@
       display: flex;
     }
   }
+
+  @media (hover: none) {
+    & .search-result-hover-button {
+      display: flex;
+      opacity: 0.7;
+    }
+  }
 }
 
 .search-result-file-matched-text {

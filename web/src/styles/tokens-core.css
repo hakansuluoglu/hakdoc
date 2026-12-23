@@ -108,6 +108,48 @@
   --input-shadow-hover: inset 0 0 0 1px var(--color-base-40), 0 1px 1px rgba(27, 31, 42, 0.04);
 }
 
+/* Paper is light whatever the screen shows: in print the dark scheme takes the light values.
+   tokens.test.ts keeps this block equal to `.theme-light` above. */
+@media print {
+  .theme-dark {
+    color-scheme: light;
+
+    --hd-surface-content: var(--color-base-00);
+    --hd-surface-content-alt: var(--color-base-10);
+    --hd-surface-chrome: var(--color-base-20);
+    --hd-surface-raised: var(--color-base-00);
+    --hd-surface-field: var(--color-base-00);
+    --hd-surface-control: var(--color-base-00);
+    --hd-surface-control-hover: var(--color-base-10);
+    --hd-tint-strength: 10%;
+    --hd-accent-text-shift: 24%;
+    --hd-accent-fill-shift: 15%;
+    --hd-ring-highlight: rgba(255, 255, 255, 0);
+
+    --color-accent-hsl: var(--accent-h), var(--accent-s), calc(var(--accent-l) - 15%);
+    --color-accent: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) - 15%));
+    --color-accent-1: hsl(calc(var(--accent-h) - 2), var(--accent-s), calc(var(--accent-l) - 19%));
+    --color-accent-2: hsl(calc(var(--accent-h) - 4), var(--accent-s), calc(var(--accent-l) - 24%));
+    --color-secondary-2: var(--color-blue);
+    --color-secondary-3: var(--color-green);
+    --color-secondary-4: var(--color-purple);
+    --color-secondary-5: var(--color-cyan);
+    --color-secondary-6: var(--color-pink);
+
+    --background-secondary-alt: var(--color-base-25);
+    --background-modifier-box-shadow: rgba(27, 31, 42, 0.14);
+    --background-modifier-cover: rgba(27, 31, 42, 0.28);
+    --highlight-mix-blend-mode: darken;
+
+    --shadow-edges: 0 0 0 1px rgba(27, 31, 42, 0.08);
+    --shadow-xs: 0 1px 2px rgba(27, 31, 42, 0.08);
+    --shadow-s: 0 1px 2px rgba(27, 31, 42, 0.06), 0 4px 12px rgba(27, 31, 42, 0.08);
+    --shadow-l: 0 2px 6px rgba(27, 31, 42, 0.06), 0 16px 40px rgba(27, 31, 42, 0.14), 0 32px 80px rgba(27, 31, 42, 0.1);
+    --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover), 0 1px 1px rgba(27, 31, 42, 0.04);
+    --input-shadow-hover: inset 0 0 0 1px var(--color-base-40), 0 1px 1px rgba(27, 31, 42, 0.04);
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Colour roles
  * --------------------------------------------------------------------------------------------- */

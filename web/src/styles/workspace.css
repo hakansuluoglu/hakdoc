@@ -359,10 +359,6 @@
       color: var(--icon-color-hover);
     }
   }
-
-  @media (hover: none) {
-    opacity: 1;
-  }
 }
 
 .workspace-tab-header-new-tab,

@@ -52,12 +52,17 @@ describe('theme contract variables', () => {
     const stray = declarations.filter((d) => !allowed.has(d.selector)).map((d) => `${d.file}: ${d.selector} { ${d.name} }`);
     expect(stray).toEqual([]);
     const media = new Set(declarations.map((d) => d.at).filter(Boolean));
-    expect([...media]).toEqual(['@media (pointer: coarse)']);
+    expect([...media].sort()).toEqual(['@media (pointer: coarse)', '@media print']);
   });
 
   it('declares the same names for both schemes', () => {
     const names = (selector: string): string[] => declarations.filter((d) => d.selector === selector && !d.at).map((d) => d.name).sort();
     expect(names('.theme-dark')).toEqual(names('.theme-light'));
+  });
+
+  it('prints the dark scheme with the light values', () => {
+    const block = (selector: string, at: string): string[] => declarations.filter((d) => d.selector === selector && d.at === at).map((d) => `${d.name}: ${d.value}`);
+    expect(block('.theme-dark', '@media print')).toEqual(block('.theme-light', ''));
   });
 
   it('keeps the two touch blocks identical', () => {

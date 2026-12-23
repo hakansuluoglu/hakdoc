@@ -97,7 +97,7 @@ body {
   --sidebar-tab-container-background: var(--background-secondary);
 
   --mobile-sidebar-width: 300px;
-  --mobile-sidebar-width-pinned: 300px;
+  --mobile-sidebar-width-pinned: calc(300px + 40px * var(--hd-touch));
   --mobile-sidebar-min-width: 220px;
   --mobile-sidebar-max-width: 440px;
   --mobile-sidebar-radius: var(--radius-l);
