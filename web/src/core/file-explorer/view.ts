@@ -672,14 +672,23 @@ export class FileExplorerView extends View implements DndHost {
   // Opening
   // -------------------------------------------------------------------------------------------
 
-  async openFile(file: O.TFile, pane: ReturnType<typeof Keymap.isModEvent> = false): Promise<void> {
+  async openFile(file: O.TFile, pane: ReturnType<typeof Keymap.isModEvent> = false, how?: Pick<O.OpenViewState, 'state' | 'eState'>): Promise<void> {
     const app = asInternal(this.app);
     if (!app.viewRegistry.getTypeByExtension(file.extension)) {
       new Notice(t('notice.no-view', { ext: file.extension }));
       return;
     }
     const leaf = app.workspace.getLeaf(pane);
-    await leaf.openFile(file, { active: true });
+    await leaf.openFile(file, { active: true, ...how });
+  }
+
+  /**
+   * A note that was just made is there to be written in: it opens for editing whatever mode the tab
+   * was in, with the caret in it, also on a phone (where opening a note normally leaves the
+   * keyboard down).
+   */
+  private openNewNote(file: O.TFile): void {
+    void this.openFile(file, false, { state: { mode: 'source' }, eState: { focus: true, focusOnMobile: true } });
   }
 
   // -------------------------------------------------------------------------------------------
@@ -966,14 +975,22 @@ export class FileExplorerView extends View implements DndHost {
     this.rename.start(item);
   }
 
-  private onRenameDone(item: ExplorerItem, how: 'enter' | 'blur' | 'escape', _renamed: boolean): void {
+  private onRenameDone(item: ExplorerItem, how: 'enter' | 'blur' | 'escape', renamed: boolean): void {
     const file = item.file;
     const open = this.openAfterRename === file ? (file as O.TFile) : null;
     this.openAfterRename = null;
     if ((file as { deleted?: boolean }).deleted) return;
+    if (renamed) {
+      // A new name sorts the row somewhere else; the tree goes with it.
+      this.rebuild();
+      this.focused = file;
+      this.anchor = file;
+      this.scrollToRow(this.layout.indexOf(file), 'nearest');
+    }
     if (open) {
-      // The new note opens once it has its name; Enter also puts the caret into it.
-      void this.openFile(open, false);
+      // The new note opens once its name is settled with a key. Leaving the field with the pointer
+      // means the user went somewhere else; opening the note then would undo what they just chose.
+      if (how !== 'blur') this.openNewNote(open);
       return;
     }
     if (how !== 'blur') {
@@ -995,7 +1012,7 @@ export class FileExplorerView extends View implements DndHost {
     // The row could not be shown (the pane is not on screen): open the note right away.
     if (this.rename.item?.file !== file) {
       this.openAfterRename = null;
-      void this.openFile(file, false);
+      this.openNewNote(file);
     }
   }
 
