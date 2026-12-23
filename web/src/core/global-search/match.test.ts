@@ -180,6 +180,16 @@ describe('matchFile', () => {
   it('merges overlapping hits', () => {
     expect(run('flour "the flour"')?.content[0]).toEqual([offsetOf('the Flour'), offsetOf('the Flour') + 9]);
   });
+
+  it('keeps a scoped hit inside its segment, in offsets of the whole text', () => {
+    const text = 'abcdefghij';
+    const cache = { sections: [{ type: 'paragraph', position: pos(0, 5) }, { type: 'paragraph', position: pos(5, 10) }] } as unknown as CachedMetadata;
+    const file: SearchFile = { ...FILE, cache };
+    expect(run('block:cdefg', file, text)).toBeNull();
+    expect(run('block:cde', file, text)?.content).toEqual([[2, 5]]);
+    expect(run('block:fgh', file, text)?.content).toEqual([[5, 8]]);
+    expect(run('block:(cde OR ghi)', file, text)?.content).toEqual([[2, 5], [6, 9]]);
+  });
 });
 
 describe('prejudge', () => {
@@ -274,4 +284,22 @@ describe('a 5,000-note vault', () => {
     console.log(`[search] exact matching of 40 notes of 200 lines: ${elapsed.toFixed(1)} ms`);
     expect(elapsed).toBeLessThan(1000);
   });
+
+  // Each line, block or task is searched on its own: work proportional to the note, not to its
+  // length times its number of lines.
+  it('matches line:, block: and task: in a long note in time proportional to the note', () => {
+    const lines = Array.from({ length: 8_000 }, (_, index) => (index % 6 === 5 ? '' : `- [ ] Line ${index} of a long journal with ordinary words and no particular term in it.`));
+    lines[lines.length - 2] = '- [ ] the deadline is near';
+    const text = lines.join('\n');
+    const bare: SearchFile = { ...FILE, cache: null };
+    const started = performance.now();
+    for (const query of ['line:(deadline)', 'block:(deadline)', 'task:(deadline)']) {
+      const { node } = parseQuery(query);
+      expect(matchFile(node!, bare, text, false)?.content, query).toEqual([[text.indexOf('deadline'), text.indexOf('deadline') + 8]]);
+    }
+    const elapsed = performance.now() - started;
+    console.log(`[search] line:, block: and task: over a note of ${lines.length} lines: ${elapsed.toFixed(1)} ms`);
+    // Generous on purpose: the machine running the suite is shared. Before the fix this took seconds.
+    expect(elapsed).toBeLessThan(1000);
+  }, 120_000);
 });
