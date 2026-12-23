@@ -53,6 +53,13 @@
 
   & .pane-empty {
     padding-block-start: var(--size-4-8);
+
+    /* The title says what is missing and leads; the hint under it is quieter. */
+    & > :first-child {
+      margin-block-end: var(--size-2-2);
+      color: var(--text-normal);
+      font-weight: var(--font-medium);
+    }
   }
 }
 
