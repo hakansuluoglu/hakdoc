@@ -1,163 +1,153 @@
-<p align="center">
-  <img src="src-tauri/icons/128x128@2x.png" width="128" height="128" alt="HakDoc icon">
-</p>
+# HakDoc
 
-<h1 align="center">HakDoc</h1>
+Your Markdown notes on your own server, opened from every device you own.
 
-<p align="center">
-  <strong>Your docs, your machine, zero cloud.</strong><br>
-  A native macOS app for browsing, editing, and summarizing Markdown &amp; PDF files — built for developers who live across multiple repos.
-</p>
+HakDoc is a small server that keeps a folder of Markdown files (a vault) and a web app that reads
+and edits it. You run the server at home, reach it over your private network, and install the app
+on a Mac, an iPhone or an iPad from the browser. There is no account, no cloud and no app store.
 
-<p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/hakansuluoglu/Hakdoc?style=for-the-badge&color=blue&cache=123" alt="Latest Release"></a>&nbsp;
-  <img src="https://img.shields.io/badge/platform-macOS-lightgrey?style=for-the-badge&logo=apple" alt="macOS">&nbsp;
-  <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License">
-</p>
+**Status: 2.0 alpha.** It runs and is tested in Chrome on a desktop-sized and a phone-sized
+profile. It has not yet been run in Safari or on a real iPhone; see [What is not verified](#what-is-not-verified).
 
-<p align="center">
-  <a href="../../releases/latest">Download the latest release</a>
-</p>
+## What you get
 
----
+- **One vault, every device.** The server is the only thing that touches the files. Changes made
+  on one device, or directly in the folder, appear on the others. Edits made without a connection
+  are queued and sent later; a conflict keeps both versions.
+- **A full notes app.** Editor with live preview, reading view, file tree, bookmarks, quick
+  switcher, command palette, search across the vault, backlinks, outline, tags, properties, graph,
+  daily notes, templates, page previews, file recovery, themes and CSS snippets.
+- **Community plugins.** The app implements the plugin interface that Obsidian plugins are written
+  against, so plugins that are not marked desktop-only can be installed from the community list.
+  The vault format is the same, so an existing vault opens as it is. What is tested is listed in
+  [Plugins](#plugins).
+- **Agents.** Your own agents (Claude Code or any MCP client) can read and edit the vault through
+  a built-in MCP endpoint, with every change recorded and undoable in the app. A chat pane inside
+  the app can use the Claude API or any provider that speaks the OpenAI chat format, including a
+  local model.
+- **Installable.** "Add to Home Screen" on iPhone and iPad, "Add to Dock" or "Install" on a Mac.
+  The app starts from its cache and updates itself after a deploy.
 
-## The Problem
+HakDoc is an independent project. It is not affiliated with or endorsed by Obsidian, and contains
+none of its code.
 
-If you work with AI coding tools across multiple repositories, you know this cycle:
+## Install on a home server
 
-1. You generate `.md` files — context docs, architecture notes, prompt logs.
-2. When the AI context fills up, you hand those docs to a new session.
-3. Commit time arrives and those files are everywhere. They're not code, but you don't want to lose them either.
-4. You add them to `.gitignore`, use global ignores, maybe even a `.dontcommit` folder — but with 5+ repos it's still a mess.
-5. You end up symlinking everything into a single folder on your machine.
+You need a machine that is always on (a Raspberry Pi 4 or 5 is enough) with Docker, and
+[Tailscale](https://tailscale.com) on that machine and on your devices. HTTPS comes from Tailscale;
+the server is never exposed to the internet.
 
-**Now you need a way to actually _read_ those files.** VS Code's Markdown preview is clunky for this. You want a fast, distraction-free viewer with a proper file tree — one that works on a single shared folder across all your projects.
+From a checkout of this repository on your computer:
 
-That's why HakDoc exists
-
----
-
-## What It Does
-
-<p align="center">
-  <img src="doc/screenshots/hero.gif" width="800" alt="HakDoc — app overview">
-</p>
-
-- **Browse a folder tree** — point HakDoc at any folder and instantly navigate your docs with a collapsible sidebar.
-- **Render Markdown beautifully** — syntax-highlighted code blocks, Mermaid diagrams, tables, checklists — all rendered in a dark GitHub-style theme.
-- **Edit in place** — format toolbar with headings, bold, italic, tables, code blocks, and more. Auto-save drafts mean you never lose work.
-- **View PDFs** — no need to switch apps.
-- **Multi-tab workflow** — open several files side by side, just like a browser.
-- **Full-text search** — find anything across all your docs instantly.
-- **Drag & drop** — move files around or drop new ones in from Finder.
-- **AI Summary** — summarize any document with one click. Bring your own provider (OpenAI, Anthropic, Google, Ollama, and more).
-- **Built-in Settings** — configure your docs folder and AI provider from within the app. No config files needed.
-- **100% local** — your files stay on your machine. No accounts, no sync, no telemetry.
-
----
-
-## Quick Start
-
-### 1. Download & Install
-
-1. Grab the `.dmg` from the **[Releases](../../releases/latest)** page.
-2. Open it, drag **HakDoc** to Applications.
-3. First launch: macOS may show a security warning — go to **System Settings → Privacy & Security → Open Anyway**.
-
-> **Prerequisite:** [Node.js](https://nodejs.org) must be installed.
-> Already using Homebrew? `brew install node` and you're set.
-
-### 2. Pick Your Docs Folder
-
-On first launch, HakDoc will ask you to choose a folder. This is where it reads your files from — pick your shared docs folder, a Notes directory, or anything you like. The folder will be created if it doesn't exist.
-
-<p align="center">
-  <img src="doc/screenshots/setup.png" width="500" alt="HakDoc — first-launch setup">
-</p>
-
-You can change this anytime from **Settings** (gear icon in the sidebar).
-
-### 3. (Optional) Enable AI Summaries
-
-Open **Settings** from the gear icon in the sidebar, pick your AI provider, paste your API key, and hit Save. That's it — no config files to edit.
-
-<p align="center">
-  <img src="doc/screenshots/settings.png" width="500" alt="HakDoc — settings with AI provider">
-</p>
-
-8 providers are supported out of the box:
-
-| Provider | What you need |
-|---|---|
-| **OpenAI** | API key |
-| **Anthropic** | API key |
-| **Google AI** | API key |
-| **DeepSeek** | API key |
-| **OpenRouter** | API key |
-| **Zhipu / Z.AI** | API key |
-| **Ollama** (local) | Just a running Ollama instance |
-| **LM Studio** (local) | Just a running LM Studio server |
-
-If no provider is configured, AI buttons stay hidden — nothing breaks.
-
-<details>
-<summary><strong>Prefer the command line?</strong></summary>
-
-You can also configure everything via `~/.config/hakdoc/.env`:
-
-```bash
-mkdir -p ~/.config/hakdoc
+```sh
+HAKDOC_SSH=<ssh name of the server> deploy/pi.sh
 ```
 
-```bash
-# Pick one: openai | anthropic | google | ollama | deepseek | openrouter | lmstudio | zhipu
-AI_PROVIDER=openai
-OPENAI_API_KEY=sk-...
+The script copies the source to `~/hakdoc/app` on the server, builds the image there, starts the
+container on a loopback-only port and publishes it on your tailnet with `tailscale serve`. It
+prints the address, which looks like `https://<machine>.<tailnet>.ts.net:8443`. Run the same
+command again to update.
 
-# Optional: override the default model
-OPENAI_MODEL=gpt-4o
+Everything lives in one folder on the server:
 
-# Docs folder (also configurable from the app)
-DOCS_ROOT=/Users/yourname/Documents/dev-docs
+| Path | What it is |
+|---|---|
+| `~/hakdoc/vault/` | Your notes. Put an existing vault here. A deploy never overwrites it. |
+| `~/hakdoc/data/` | Server state kept out of the vault: agent sessions, snapshots, the MCP token. |
+| `~/hakdoc/.env` | Optional settings and keys. [deploy/env.example](deploy/env.example) lists every variable. |
+
+Then open the address on each device and install the app:
+
+- **iPhone, iPad:** Safari → Share → Add to Home Screen.
+- **Mac:** Safari → File → Add to Dock, or Chrome → the install icon in the address bar.
+
+## Security model
+
+There is no login. Access control is your tailnet: whoever can reach the address can read and
+change the vault, so do not publish it with Tailscale Funnel or a public reverse proxy. Within
+that model the server still refuses requests from other web pages, confines every path to the
+vault, and keeps plugin network requests away from private addresses unless you allow a host.
+Details are in [design/server-api.md](design/server-api.md).
+
+## Agents
+
+**Your own agents, over MCP.** No API key is needed. The app's settings (Agent → Connect your
+agents) show the endpoint address, the access token and the command that adds it to Claude Code.
+The agent works with its own model and subscription. It can list, read, search, create and edit
+notes; it cannot delete, run commands or reach the network through HakDoc. Set
+`HAKDOC_MCP_WRITES=off` to make it read-only, or `HAKDOC_MCP=off` to turn the endpoint off.
+
+**The built-in chat pane.** Put one of these in `~/hakdoc/.env` on the server and restart:
+
+```sh
+# Claude API
+ANTHROPIC_API_KEY=...
+
+# or any OpenAI-compatible provider, including a local model
+OPENAI_BASE_URL=http://<host>:11434/v1
+HAKDOC_OPENAI_MODEL=<model name>
 ```
 
-See `.env.example` for all available options per provider.
+Keys stay on the server; the browser never sees them. In "ask" mode every change is shown as a
+diff and waits for you; in "auto" mode changes apply at once. Either way each turn can be undone.
 
-</details>
+## Plugins
 
----
+Plugins and themes are installed from Settings → Community plugins / Appearance, as usual. The
+app presents itself to plugins as a mobile device on every platform, because a browser has no
+Node.js or Electron; plugins marked desktop-only are not offered.
 
-## Tips for Multi-Repo Workflows
+These are run in the built app in real Chrome on both profiles by the conformance suite. The full
+tables, with what was not checked, are in
+[design/compat/conformance-report.md](design/compat/conformance-report.md).
 
-HakDoc was built for developers juggling docs across multiple projects. Here's a workflow that works well:
-
-1. **Create a shared docs folder** — e.g. `~/Documents/dev-docs`
-2. **Point HakDoc at it** — set it as your docs root on first launch
-3. **Symlink from each repo** — `ln -s ~/Documents/dev-docs .dontcommit/docs` in each project
-4. **Add `.dontcommit` to your global gitignore** — `echo ".dontcommit" >> ~/.config/git/ignore`
-
-Now every repo can read and write to the same folder, and HakDoc gives you a single place to browse everything.
-
----
-
-## Keyboard Shortcuts
-
-| Shortcut | Action |
+| Plugin or theme | Tested |
 |---|---|
-| `Cmd + S` | Save current file |
-| `Cmd + E` | Toggle edit mode |
-| `Cmd + F` | Search files |
-| `Cmd + W` | Close current tab |
-| `Cmd + Shift + N` | New file |
+| Dataview | Queries render and follow changes; tasks in results can be ticked. |
+| Templater | Template insertion, prompts, create from template. No system commands (desktop-only). |
+| Tasks | Queries, ticking, recurrence, the edit dialog. |
+| Kanban | Boards open, cards are added and moved, the file follows. |
+| Calendar | Month view, opening and creating daily notes. |
+| Style Settings | Settings list, live changes, saved and restored. One known failure, in the report. |
+| Copilot | Starts and its chat view works as a view. No model was called. |
+| Voice | Commands, settings and player pane. Reading aloud needs a provider account. |
+| Minimal (theme) | Restyles the app in dark and light. |
 
----
+## What is not verified
+
+- **Safari and real iPhones.** Everything was tested in Chrome, including the phone-sized profile.
+  The on-screen keyboard, long press, the back swipe and the installed app window on iOS are built
+  from documentation. [design/manual-checklist.md](design/manual-checklist.md) is the list to go
+  through on a first real run.
+- **Real model calls.** The agent is tested against recorded and fake providers only.
+- **Large vaults on a Pi.** Start-up with 3,000 notes was measured on a development machine.
+
+## Development
+
+Node 22 or newer.
+
+```sh
+npm install
+npm run dev          # server on :14296 and the Vite dev server
+npm run typecheck
+npm test             # unit and integration tests (Vitest)
+npm run test:e2e     # builds, then browser tests in Chrome (Playwright)
+npm run conformance  # community plugins in the built app; needs the plugin files, see the report
+```
+
+| Folder | Contents |
+|---|---|
+| `server/` | Express server: vault files, change events, request proxy, agent, MCP endpoint. |
+| `web/` | The app. `web/src/obsidian/` implements the plugin interface, `web/src/core/` the built-in features as internal plugins, `web/src/styles/` the stylesheet. |
+| `shared/` | Code used by both: the Markdown parser, link resolution, the agent protocol. |
+| `design/` | Architecture, server API, the agent, and the compatibility specifications. |
+| `deploy/` | Docker Compose file, the deploy script, the environment template. |
+| `test/` | Integration, browser, visual and conformance suites. |
+
+Start with [design/architecture.md](design/architecture.md) and [design/seams.md](design/seams.md).
+
+HakDoc 1.x was a macOS-only desktop app. It remains on the `main` branch and in the releases.
 
 ## License
 
-MIT
-
----
-
-<p align="center">
-  Built by <a href="https://github.com/hakansuluoglu">@hakansuluoglu</a>
-</p>
+MIT. See [LICENSE](LICENSE).
