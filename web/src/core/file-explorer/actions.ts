@@ -182,7 +182,7 @@ export class FileActions {
         if (!name) continue;
         // Refused before it is read: the whole file would be held in memory only for the server to turn it down.
         if (entry.file.size > MAX_UPLOAD_BYTES) {
-          new Notice(t('notice.upload-too-big', { name, limit: `${MAX_UPLOAD_BYTES / (1024 * 1024)} MB` }));
+          new Notice(t('notice.upload-too-big', { name, megabytes: MAX_UPLOAD_BYTES / (1024 * 1024) }));
           continue;
         }
         try {

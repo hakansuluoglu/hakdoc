@@ -75,7 +75,7 @@ const STRINGS = {
   'notice.move-into-self': 'A folder cannot be moved into itself.',
   'notice.duplicate-failed': '“{name}” could not be copied: {reason}',
   'notice.upload-failed': '“{name}” could not be uploaded: {reason}',
-  'notice.upload-too-big': '“{name}” was not uploaded: it is larger than {limit}.',
+  'notice.upload-too-big': '“{name}” was not uploaded: it is larger than {megabytes} MB.',
   'notice.uploading': 'Uploading {count} files…',
   'notice.uploaded-one': 'Uploaded “{name}” to {folder}.',
   'notice.uploaded-many': 'Uploaded {count} files to {folder}.',
