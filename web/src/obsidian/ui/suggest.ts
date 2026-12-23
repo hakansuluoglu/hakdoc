@@ -304,7 +304,9 @@ export abstract class AbstractInputSuggest<T> extends PopoverSuggest<T> implemen
     super.open();
     const win = this.suggestEl.ownerDocument.defaultView ?? window;
     const doc = this.suggestEl.ownerDocument;
-    const follow = (): void => {
+    const follow = (evt?: Event): void => {
+      // The list scrolling inside the popup moves nothing the popup is anchored to.
+      if (evt?.target instanceof Node && this.suggestEl.contains(evt.target)) return;
       if (!this.textInputEl.isConnected) this.close();
       else this.reposition(this.textInputEl.getBoundingClientRect());
     };
