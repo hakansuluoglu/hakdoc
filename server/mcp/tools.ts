@@ -62,7 +62,7 @@ const DESCRIPTIONS: Record<ToolName, { title: string; description: string }> = {
   },
   append_to_daily_note: {
     title: 'Append to a daily note',
-    description: `Add Markdown to the user's daily note for a date, creating it from their daily-note settings (folder, file-name format, template) when it does not exist. Give the date as YYYY-MM-DD in the user's own time zone: this server does not know what "today" is for them. Use this for journal entries, logs and quick captures. ${UNDO}`,
+    description: `Add Markdown to the daily note of a date in the user's notes vault, creating it from their daily-note settings (folder, file-name format, template) when it does not exist. Give the date as YYYY-MM-DD in the user's own time zone: this server does not know what "today" is for them. Use this for journal entries, logs and quick captures. ${UNDO}`,
   },
   move_path: {
     title: 'Move or rename',

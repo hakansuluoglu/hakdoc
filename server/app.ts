@@ -62,7 +62,7 @@ export function createHakdocServer(config: ServerConfig): HakdocServer {
   // The MCP endpoint for the owner's own agents. Outside `/api` (an MCP client cannot send the API's
   // client header) and before the web client's catch-all route; it has its own guards and token.
   app.all(MCP_PATH, mcp.handler);
-  app.use(/^\/\.well-known\/(oauth-|openid-configuration)/, mcp.wellKnown);
+  app.get(/^\/\.well-known\/(oauth-|openid-configuration)/, mcp.wellKnown);
   // Mounted after `api` so routers added later still come before the 404 and error handlers.
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: { code: 'ENOENT', message: 'unknown API route' } });

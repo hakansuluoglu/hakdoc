@@ -334,12 +334,12 @@ export class AgentService {
   // -------------------------------------------------------------- turns
 
   async startTurn(sessionId: string, raw: unknown): Promise<{ turnId: string; seq: number }> {
+    if (this.store.has(sessionId) && this.store.meta(sessionId).kind === 'external') {
+      throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes, not a chat; start a new chat instead');
+    }
     const settings = this.requireUsable();
     this.requireStorage();
     const meta = this.store.meta(sessionId);
-    if (meta.kind === 'external') {
-      throw new AgentError('EINVAL', 'this is a record of an outside agent\'s changes, not a chat; start a new chat instead');
-    }
     if (meta.toolsVersion !== TOOLS_VERSION) {
       throw new AgentError('EAGENT_ARCHIVED', 'this chat was created with an older tool set; continue in a new chat');
     }

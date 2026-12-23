@@ -31,7 +31,7 @@ export interface McpLimits {
   /** The same for writes, which also cost disk space for undo data. */
   writeBurst: number;
   writesPerSecond: number;
-  /** Requests served at the same time. */
+  /** Requests served at the same time. An agent issues several tool calls at once; this only stops a flood. */
   concurrency: number;
 }
 
@@ -41,7 +41,7 @@ export const MCP_LIMITS: McpLimits = {
   requestsPerSecond: 10,
   writeBurst: 60,
   writesPerSecond: 1,
-  concurrency: 8,
+  concurrency: 32,
 };
 
 export function mcpOptionsFromEnv(env: NodeJS.ProcessEnv): McpOptions {
