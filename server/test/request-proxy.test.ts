@@ -7,16 +7,24 @@ import { startTestServer, type TestServer } from './helpers.ts';
 
 let upstream: http.Server;
 let upstreamPort: number;
+/** A second upstream on another port, so another origin. */
+let other: http.Server;
+let otherPort: number;
 let open: TestServer;
 let locked: TestServer;
 
 beforeAll(async () => {
-  upstream = http.createServer((req, res) => {
+  const handler: http.RequestListener = (req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk) => chunks.push(chunk));
     req.on('end', () => {
       if (req.url === '/redirect') {
         res.writeHead(302, { location: '/echo' });
+        res.end();
+        return;
+      }
+      if (req.url === '/redirect-elsewhere') {
+        res.writeHead(302, { location: `http://127.0.0.1:${otherPort}/echo` });
         res.end();
         return;
       }
@@ -31,14 +39,20 @@ beforeAll(async () => {
           method: req.method,
           url: req.url,
           auth: req.headers.authorization ?? null,
+          cookie: req.headers.cookie ?? null,
+          apiKey: req.headers['x-api-key'] ?? null,
           body: Buffer.concat(chunks).toString('utf8'),
         }),
       );
     });
-  });
+  };
+  upstream = http.createServer(handler);
+  other = http.createServer(handler);
   await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
   upstreamPort = (upstream.address() as AddressInfo).port;
-  open = await startTestServer({ proxyAllowHosts: [`127.0.0.1:${upstreamPort}`] });
+  otherPort = (other.address() as AddressInfo).port;
+  open = await startTestServer({ proxyAllowHosts: [`127.0.0.1:${upstreamPort}`, `127.0.0.1:${otherPort}`] });
   locked = await startTestServer();
 });
 
@@ -46,6 +60,7 @@ afterAll(async () => {
   await open.stop();
   await locked.stop();
   await new Promise((resolve) => upstream.close(resolve));
+  await new Promise((resolve) => other.close(resolve));
 });
 
 async function proxied(t: TestServer, request: Record<string, unknown>) {
@@ -76,6 +91,14 @@ describe('request proxy', () => {
     const gzip = await proxied(open, { url: `http://127.0.0.1:${upstreamPort}/gzip` });
     expect(gzip.body).toBe('compressed body');
     expect(gzip.meta.headers['content-encoding']).toBeUndefined();
+  });
+
+  it('keeps credentials on a same-origin redirect and drops them on a redirect to another origin', async () => {
+    const headers = { Authorization: 'Bearer secret', Cookie: 'sid=1', 'X-Api-Key': 'k-123', Accept: 'application/json' };
+    const same = await proxied(open, { url: `http://127.0.0.1:${upstreamPort}/redirect`, headers });
+    expect(JSON.parse(same.body!)).toMatchObject({ url: '/echo', auth: 'Bearer secret', cookie: 'sid=1', apiKey: 'k-123' });
+    const elsewhere = await proxied(open, { url: `http://127.0.0.1:${upstreamPort}/redirect-elsewhere`, headers });
+    expect(JSON.parse(elsewhere.body!)).toMatchObject({ url: '/echo', auth: null, cookie: null, apiKey: null });
   });
 
   it('refuses private and loopback targets unless allow-listed', async () => {

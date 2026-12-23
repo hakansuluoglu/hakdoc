@@ -36,6 +36,9 @@ const HOP_BY_HOP = new Set([
   'content-length',
 ]);
 
+/** Header names that carry credentials: Authorization, Cookie, X-Api-Key, X-Auth-Token and the like. */
+const CREDENTIAL_HEADER = /auth|cookie|key|token|secret|session/i;
+
 const PRIVATE_V4: Array<[number, number]> = [
   [0x00000000, 8], // "this" network
   [0x0a000000, 8], // 10/8
@@ -178,7 +181,15 @@ async function fetchUpstream(
     const location = response.headers.location;
     if ([301, 302, 303, 307, 308].includes(status) && location) {
       response.resume();
-      url = new URL(location, url);
+      const next = new URL(location, url);
+      if (next.origin !== url.origin) {
+        // Like a browser, but wider: credentials a plugin meant for one service never follow a
+        // redirect to another origin (another host, port, or a downgrade to http).
+        for (const name of Object.keys(headers)) {
+          if (CREDENTIAL_HEADER.test(name)) delete headers[name];
+        }
+      }
+      url = next;
       if (status === 303 || ((status === 301 || status === 302) && currentMethod === 'POST')) {
         currentMethod = 'GET';
         currentBody = undefined;

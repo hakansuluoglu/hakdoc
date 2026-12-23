@@ -96,6 +96,10 @@ Request: `{ url, method?, headers?, body? }` where `body` is base64.
 Response: HTTP 200 with content type `application/vnd.hakdoc.proxied`; the body
 is one JSON line `{ status, headers }`, a `\n`, then the upstream body bytes
 (streamed, already decompressed). Transport failures are `502 EUPSTREAM`.
+Redirects are followed (up to 5). On a redirect to another origin (host, port
+or scheme) every header whose name suggests a credential (`auth`, `cookie`,
+`key`, `token`, `secret`, `session`, e.g. `Authorization`, `Cookie`,
+`X-Api-Key`) is dropped before the next hop.
 
 Targets in private, loopback, link-local or tailnet address space are refused
 (`403`) unless listed in `HAKDOC_PROXY_ALLOW` (comma-separated `host` or
