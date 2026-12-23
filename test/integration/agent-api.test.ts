@@ -1,7 +1,7 @@
 // The browser client's agent module, exercised against a real server with a scripted model backend.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiError } from '../../web/src/server/api';
-import { AgentApi, agentErrorCode, type AgentEvent, type StreamState } from '../../web/src/server/agent-api';
+import { AgentApi, agentErrorCode, claudeCodeMcpCommand, mcpEndpointUrl, type AgentEvent, type StreamState } from '../../web/src/server/agent-api';
 import { deferred, reduceBlocks, startAgentServer, type AgentTestServer } from '../../server/test/agent-helpers.ts';
 
 let t: AgentTestServer;
@@ -182,6 +182,39 @@ describe('AgentApi', () => {
     await expect.poll(() => errors.length, { timeout: 10_000 }).toBe(1);
     expect(errors[0]).toMatchObject({ code: 'ENOENT', status: 404 });
     expect(stream.state).toBe('closed');
+  });
+
+  it('shows the MCP connection details, rotates the token, and lists what an outside agent changed', async () => {
+    const info = await api.mcp();
+    expect(info).toMatchObject({ enabled: true, path: '/mcp', writes: true, tokenSource: 'file', url: `${t.base}/mcp` });
+    expect(mcpEndpointUrl(info, 'https://pi.tail1234.ts.net:8443/')).toBe('https://pi.tail1234.ts.net:8443/mcp');
+    expect(mcpEndpointUrl(info)).toBe(`${t.base}/mcp`);
+    expect(claudeCodeMcpCommand('https://pi.tail1234.ts.net:8443/mcp', 'TOKEN')).toBe(
+      'claude mcp add --transport http hakdoc https://pi.tail1234.ts.net:8443/mcp --header "Authorization: Bearer TOKEN"',
+    );
+
+    // An outside agent writes a note through the endpoint (a plain JSON-RPC call stands in for it here).
+    const call = (token: string) =>
+      fetch(`${t.base}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'write_note', arguments: { path: 'FromOutside.md', content: 'hello\n' } } }),
+      });
+    expect((await call(info.token)).status).toBe(200);
+    expect(await t.read('FromOutside.md')).toBe('hello\n');
+    const external = (await api.sessions()).filter((session) => session.kind === 'external');
+    expect(external).toHaveLength(1);
+    const state = await api.session(external[0]!.id);
+    expect(state.turns).toHaveLength(1);
+    expect(state.turns[0]).toMatchObject({ undoable: true });
+    expect(await api.undoTurn(state.turns[0]!.id)).toEqual({ restored: ['FromOutside.md'], conflicts: [] });
+    expect(await t.exists('FromOutside.md')).toBe(false);
+
+    const rotated = await api.rotateMcpToken();
+    expect(rotated.token).not.toBe(info.token);
+    expect((await call(info.token)).status).toBe(401);
+    expect((await api.createSession({ provider: 'anthropic' })).provider).toBe('anthropic');
+    expect(agentErrorCode(await api.createSession({ provider: 'openai' }).catch((error: unknown) => error))).toBe('EINVAL');
   });
 
   it('runs a quick action and can stop it', async () => {
