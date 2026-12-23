@@ -35,3 +35,12 @@ ssh "$SSH_HOST" "sudo tailscale serve --bg --https=${HTTPS_PORT} http://127.0.0.
 
 echo "→ health check"
 ssh "$SSH_HOST" "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:${PORT}/api/health && break; sleep 1; done; echo"
+
+cat <<'NOTE'
+
+→ installing the app (once per device, from the https address above)
+   iPhone / iPad   Safari → Share → Add to Home Screen
+   Mac             Safari → File → Add to Dock, or Chrome → address bar → Install
+   An app that is already open says "A new version of HakDoc is ready" shortly after this deploy;
+   it switches over when you press Reload there. First-run checks: design/manual-checklist.md
+NOTE

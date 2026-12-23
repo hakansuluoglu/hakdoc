@@ -19,6 +19,7 @@ import { t } from './strings';
 import { SyncPanel } from './sync-panel';
 import { mountSyncIndicators, SyncStatus } from './sync-status';
 import { installThemeColor } from './theme-color';
+import { checkForUpdate } from './service-worker';
 import { installUpdatePrompt, saveOpenEditors } from './update';
 
 const prepared = new WeakSet<Window>();
@@ -81,6 +82,17 @@ export function installShell(app: AppInternal, options: ShellOptions = {}): Shel
   // --- Platform glue ---
   const goBack = (): boolean => goBackInApp(app);
   disposers.push(installHistoryBack(win, goBack), installSoftKeyboard(app, win), installThemeColor(app, win.document), installUpdatePrompt(app));
+
+  // The event stream reconnecting usually means the server was restarted: after a deployment that
+  // is the moment a new version exists, so look for it now instead of at the next periodic check.
+  const events = app.events as unknown as { on?: (type: 'open', listener: (info: { reconnected: boolean }) => void) => () => void } | undefined;
+  if (typeof events?.on === 'function') {
+    disposers.push(
+      events.on('open', (info) => {
+        if (info?.reconnected) void checkForUpdate();
+      }),
+    );
+  }
 
   // The ground for an iPhone's white status-bar text on the light theme (shell.css decides when it shows).
   const scrim = win.document.body.createDiv({ cls: 'hakdoc-statusbar-scrim', attr: { 'aria-hidden': 'true' } });
