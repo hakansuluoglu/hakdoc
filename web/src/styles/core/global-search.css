@@ -16,14 +16,28 @@
   opacity: 1;
 }
 
-/* On a touch screen a field under 16px makes iOS zoom the page on focus. */
+/*
+ * On a touch screen a field under 16px makes iOS zoom the page on focus. The query stops short of
+ * the match-case switch: an icon's width with a pointer, a finger-wide target on a touch screen.
+ */
 .search-row .global-search-input-container input[type='search'] {
+  padding-inline-end: calc(var(--hd-search-clear-space) + max(var(--icon-size) + var(--size-4-4), var(--touch-size-m) * var(--hd-touch) + var(--size-2-3)));
   font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-small));
+}
+
+/* When the count and the sort order do not fit side by side, the sort order takes a line of its own. */
+.workspace-leaf-content[data-type='search'] .search-results-info {
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 
 /* The sort order is a native select, and iOS zooms for one under 16px exactly as for a field. */
 .workspace-leaf-content[data-type='search'] .search-results-info select.dropdown {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-inline-start: auto;
   font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-smaller));
+  field-sizing: content;
 }
 
 /* The clear button is a small glyph; its target reaches out to a full finger's width. */
@@ -33,11 +47,22 @@
   inset: calc(-10px * var(--hd-touch));
 }
 
-/* The match-case switch sits inside the field, left of the clear button. */
+/*
+ * The match-case switch sits inside the field, left of the clear button. On a touch screen its lit
+ * state stays clear of the field's border; its target still reaches a finger's height.
+ */
 .global-search-input-container .input-right-decorator {
   inset-block: 0;
+  min-height: calc(var(--touch-size-s) * var(--hd-touch));
   margin-block: auto;
   height: fit-content;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: calc((var(--touch-size-s) - var(--touch-size-m)) / 2 * var(--hd-touch));
+    inset-inline: 0;
+  }
 }
 
 .workspace-leaf-content[data-type='search'] .search-params .setting-item {
@@ -170,7 +195,14 @@ body.is-phone .workspace-leaf-content[data-type='search'] :is(.search-result-con
   }
 }
 
+/* A file found by its name, path or tags alone has no lines to fold: no arrow pointing at nothing. */
+.workspace-leaf-content[data-type='search'] .tree-item:not(:has(.search-result-file-match)) > .search-result-file-title > .collapse-icon {
+  visibility: hidden;
+}
+
+/* A one-line match is as tall as a finger on a touch screen, its line in the middle. */
 .search-result-file-match {
+  align-content: center;
   min-height: calc(var(--touch-size-m) * var(--hd-touch));
   unicode-bidi: plaintext;
 
@@ -181,6 +213,43 @@ body.is-phone .workspace-leaf-content[data-type='search'] :is(.search-result-con
 
   &:active {
     background-color: var(--background-modifier-hover);
+  }
+}
+
+/* A highlight broken over two lines keeps its rounded ends on both. */
+:is(.workspace-leaf-content[data-type='search'], .internal-query) .search-result-file-matched-text {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/*
+ * Without a pointer the "show more context" buttons are always there, so they get a gutter at the end
+ * of the match instead of sitting on its text: the upper half reaches up, the lower half down.
+ */
+@media (hover: none) {
+  :is(.workspace-leaf-content[data-type='search'], .internal-query) .search-result-file-match:has(> .search-result-hover-button) {
+    padding-inline-end: var(--size-4-9);
+  }
+
+  :is(.workspace-leaf-content[data-type='search'], .internal-query) .search-result-file-match > .search-result-hover-button {
+    inset-inline-end: 0;
+    width: var(--size-4-8);
+    height: auto;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+
+    &.mod-top {
+      inset-block: 0 50%;
+      align-items: flex-start;
+      padding-block-start: var(--size-2-3);
+    }
+
+    &.mod-bottom {
+      inset-block: 50% 0;
+      align-items: flex-end;
+      padding-block-end: var(--size-2-3);
+    }
   }
 }
 
