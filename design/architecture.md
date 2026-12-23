@@ -223,3 +223,31 @@ interchangeable and plugins that look them up by id find them.
 - New dependencies only when they carry real weight; add them to
   `package.json` and say so in the hand-off.
 - Raw reverse-engineering evidence stays in `.research/` (git-ignored).
+
+## Decisions after the foundation stage
+
+Settled when the base layer, the shared Markdown parser and the typed seams ([seams.md](seams.md)) were merged.
+Where one of these contradicts an earlier sentence in this file or in seams.md, this section wins.
+
+1. **Boot entry.** `web/src/main.ts` calls `installHostGlobals(window)` (`obsidian/base/globals/host.ts`)
+   before anything else, then `boot()` from `web/src/boot.ts`. The plugin host owns `boot.ts`,
+   `obsidian/plugin/app.ts` and `web/src/compose.ts`.
+2. **`isIosApp` / `isAndroidApp` stay `false` on every device.** Plugins use them to reach native
+   bridges that do not exist in a browser. The `is-ios` / `is-android` body classes follow the real
+   device, so themes still adapt.
+3. **Metadata `resolved` follows the observed order.** `metadataCache.initialize()` resolves after
+   the first full pass: every note has an entry (from the persisted cache or freshly parsed), links
+   are resolved, `resolved` has fired once and `initialized` is `true`, all before the layout loads.
+   A warm start reads the persisted cache and is fast; a cold start parses in batches and reports
+   progress on the splash. This replaces Decision 5 of seams.md.
+4. **Sanitiser tests run under jsdom.** DOMPurify is inert under happy-dom (it returns its input).
+   A test that reaches `sanitizeHtml`, `sanitizeHTMLToDom`, `MarkdownRenderer` or MathJax starts with
+   `// @vitest-environment jsdom`.
+5. **Styles.** All app CSS lives in `web/src/styles/` and is imported once from `main.ts`
+   (`styles/index.css`). Component code never injects style text, except CodeMirror's own theme
+   extension and the small `node-inserted.css` of the globals.
+6. **`moment`** is imported only from `@obsidian` or `@obsidian/base/moment`.
+7. **Server-side helpers for the client** (all under `/api`, documented in server-api.md): `GET
+   /api/health` reports `appId` and `vaultName`; `/api/secrets` backs `app.secretStorage`. The
+   plugin script is fetched as text and evaluated in the page; plugin and theme installation goes
+   through `POST /api/request` like any other download.

@@ -17,6 +17,16 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2022',
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        // The icon drawings are large and rarely change: keep them out of the entry chunk so they
+        // are cached separately. `getIcon` stays synchronous because the chunk is a static import.
+        manualChunks(id) {
+          if (id.endsWith('/icons/lucide-data.ts')) return 'lucide-icons';
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port: 14297,
