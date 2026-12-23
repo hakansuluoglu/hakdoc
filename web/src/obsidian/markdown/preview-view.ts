@@ -150,6 +150,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private lastWidth: number;
   /** The line-break option the current sections were serialised with. */
   private lineBreaks: boolean;
+  /** `text` was set (or must be parsed again) and `sections` does not reflect it yet. */
+  private stale: boolean;
   private refreshUnresolved: O.Debouncer<[], void>;
 
   constructor(owner: I.MarkdownPreviewOwner) {
@@ -177,6 +179,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     this.pendingFolds = null;
     this.lastWidth = 0;
     this.lineBreaks = true;
+    this.stale = false;
     this.layout = hasLayoutEngine();
     // Animation frames where there is something to paint; a plain timer in a DOM without layout.
     this.scheduler =
@@ -278,7 +281,10 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   set(data: string, clear: boolean): void {
     if (clear) this.clear();
     this.text = String(data ?? '');
-    this.parse();
+    // Parsing waits for the next frame in which the view can be seen: text set while the reading
+    // view is hidden (every keystroke of the editor next to it) then costs nothing, and several
+    // `set` calls in a row are parsed once.
+    this.stale = true;
     this.queueRender();
   }
 
@@ -286,6 +292,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     for (const section of this.sections) this.dropSection(section);
     this.sections = [];
     this.text = '';
+    this.stale = false;
     this.frontmatter = null;
     this.pending = [];
     this.pendingFolds = null;
@@ -306,9 +313,10 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
    */
   rerender(full?: boolean): void {
     if (full) {
+      // No longer equal to any HTML the parser produces, so nothing is reused.
       for (const section of this.sections) section.html = `${section.html}\u0000stale`;
     }
-    this.parse();
+    this.stale = true;
     this.queueRender();
   }
 
@@ -364,6 +372,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   }
 
   getFoldInfo(): I.FoldInfo | null {
+    this.ensureParsed();
     const folds: Array<{ from: number; to: number }> = [];
     this.sections.forEach((section, index) => {
       if (section.collapsed) {
@@ -389,6 +398,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
 
   applyFoldInfo(info: I.FoldInfo): void {
     if (!info || !Array.isArray(info.folds)) return;
+    this.ensureParsed();
     this.pendingFolds = { folds: info.folds.map((fold) => ({ from: fold.from, to: fold.to })), lines: info.lines };
     for (const section of this.sections) this.applyPendingFolds(section);
     this.updateFoldVisibility();
@@ -408,7 +418,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     }
     // The line-break option changes the HTML of paragraphs: parse again, rebuild what differs.
     if (this.text !== '' && lineBreaksOption(this.app) !== this.lineBreaks) {
-      this.parse();
+      this.stale = true;
       this.queueRender();
     }
   }
@@ -425,7 +435,13 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     return { html: '', type: 'edge', level: 0, start: zero, end: zero, el, rendered: true, height: 0, measured: false, collapsed: false, hidden: false };
   }
 
+  /** Brings `sections` up to date with `text` now, for callers that cannot wait for the next frame. */
+  private ensureParsed(): void {
+    if (this.stale) this.parse();
+  }
+
   private parse(): void {
+    this.stale = false;
     this.lineBreaks = lineBreaksOption(this.app);
     const parsed = parseNote(this.text, { lineBreaks: this.lineBreaks, dataLine: true });
     this.frontmatter = parsed.frontmatter;
@@ -534,9 +550,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
 
   /** Resolves when every section is rendered and every processor promise and embed has settled. */
   whenRendered(): Promise<void> {
-    if (!this._loaded || (this.renderHandle === null && this.sections.every((section) => section.rendered) && this.pending.length === 0)) {
-      return Promise.resolve();
-    }
+    const idle = !this.stale && this.renderHandle === null && this.pending.length === 0 && this.sections.every((section) => section.rendered);
+    if (!this._loaded || idle) return Promise.resolve();
     return new Promise((resolve) => this.renderWaiters.push(resolve));
   }
 
@@ -570,6 +585,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private renderStep(): void {
     if (!this.isVisible()) return;
     const started = performance.now();
+    this.ensureParsed();
     let done = 0;
     let remaining = false;
     for (const section of this.renderOrder()) {
@@ -643,7 +659,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     void settleAll(pending).then(() => {
       // A newer `set` started another pass; that one finishes for everybody.
       if (pending !== this.pending || !this._loaded) return;
-      if (this.renderHandle !== null || this.sections.some((section) => !section.rendered)) return;
+      if (this.stale || this.renderHandle !== null || this.sections.some((section) => !section.rendered)) return;
       this.pending = [];
       this.removeOrphanChildren();
       this.flushWaiters();
@@ -662,6 +678,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       },
       getSectionInfo: (el: HTMLElement): O.MarkdownSectionInformation | null => this.getSectionInfo(el),
       replace: (text: string): void => {
+        this.ensureParsed();
         const current = this.sectionByEl.get(section.el);
         if (!current) return;
         this.changeText(this.text.slice(0, current.start.offset) + String(text) + this.text.slice(current.end.offset));
@@ -677,6 +694,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       depth: trail?.depth ?? 0,
       ancestors: trail?.ancestors ?? [],
       replaceCode: (el, dataLine, _source, replacement) => {
+        this.ensureParsed();
         const current = this.sectionOf(el);
         if (!current || dataLine === null) return;
         const changed = replaceCodeBlock(this.text, current.start.line + dataLine, current.end.line, replacement);
@@ -688,6 +706,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
 
   /** `ctx.getSectionInfo`: the whole note text and the section's first and last line, inclusive. */
   getSectionInfo(el: HTMLElement): O.MarkdownSectionInformation | null {
+    this.ensureParsed();
     const section = this.sectionOf(el);
     if (!section) return null;
     return { text: this.text, lineStart: section.start.line, lineEnd: section.end.line };
@@ -698,6 +717,11 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     if (text === this.text) return;
     this.owner.onPreviewDataChange?.(text);
     this.set(text, false);
+  }
+
+  /** Whether an event target is this view's own content, not that of a reading view nested in an embed. */
+  private isOwnTarget(target: Element): boolean {
+    return target.closest('.markdown-preview-view') === this.previewEl;
   }
 
   /**
@@ -817,7 +841,9 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
 
   private onClick(event: MouseEvent): void {
     const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
+    if (!target || !this.isOwnTarget(target)) return;
+    // Line numbers below must be those of the text as it is now.
+    this.ensureParsed();
 
     const indicator = target.closest('.collapse-indicator');
     if (indicator && this.sizerEl.contains(indicator) && indicator.matches('.heading-collapse-indicator, .list-collapse-indicator')) {
@@ -827,8 +853,6 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     }
 
     if (target instanceof HTMLInputElement && target.classList.contains('task-list-item-checkbox')) {
-      // Not for a task inside an embedded note: its lines are another file's.
-      if (target.closest('.internal-embed')) return;
       const section = this.sectionOf(target);
       if (!section || !target.hasAttribute('data-line')) return;
       event.preventDefault();
@@ -847,7 +871,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private onKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const target = event.target instanceof Element ? event.target : null;
-    if (!target || !target.matches('.heading-collapse-indicator, .list-collapse-indicator')) return;
+    if (!target || !this.isOwnTarget(target) || !target.matches('.heading-collapse-indicator, .list-collapse-indicator')) return;
     event.preventDefault();
     this.toggleFold(target);
   }

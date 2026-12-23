@@ -264,9 +264,18 @@ describe('sections', () => {
   it('does not render while hidden and picks up on show', async () => {
     const h = tracked(harness());
     h.view.hide();
+    let parsed = 0;
+    register(() => {
+      parsed++;
+    });
+    h.view.set('First version.', false);
     h.view.set('Hidden text.', false);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(h.wrappers()).toHaveLength(0);
+    // Not even parsed: the editor next door sets the text on every change.
+    expect(h.view.sections).toHaveLength(0);
+    expect(parsed).toBe(0);
+    expect(h.view.get()).toBe('Hidden text.');
     h.view.show();
     await h.view.whenRendered();
     expect(h.wrappers().map((el) => el.textContent)).toEqual(['Hidden text.']);
@@ -621,6 +630,46 @@ describe('embeds in a reading view', () => {
     expect(chain!.textContent).not.toContain('Level 6.');
     expect(chain!.querySelectorAll('.file-embed.mod-generic')).toHaveLength(1);
     expect(chain!.querySelector('.file-embed.mod-generic')!.textContent).toBe(' L6.md');
+  });
+
+  it('keeps the clicks of a reading view nested in an embed to that view', async () => {
+    const h = tracked(harness('Note.md', { 'Inner.md': '# Inner heading\n\nInner text.\n\n- [ ] inner task' }));
+    const registry = (h.fake.app as unknown as { embedRegistry: EmbedRegistry }).embedRegistry;
+    const inner: MarkdownPreviewView[] = [];
+    const innerChanges: string[] = [];
+    // What the editor's embed does outside display mode: a reading view of its own inside the host.
+    registry.registerExtension('md', (context, file) => {
+      const component = new Component() as Component & { containerEl: HTMLElement };
+      component.containerEl = context.containerEl;
+      component.onload = () => {
+        const nested = new MarkdownPreviewView({
+          app: context.app,
+          file,
+          contentEl: context.containerEl.createDiv({ cls: 'markdown-embed-content' }),
+          hoverPopover: null,
+          onPreviewDataChange: (data) => void innerChanges.push(data),
+        });
+        inner.push(nested);
+        nested.set(h.fake.files.get(file!.path) ?? '', true);
+        component.register(() => nested.unload());
+      };
+      return component as never;
+    });
+    await h.set('# Outer heading\n\n![[Inner]]\n\nOuter text.');
+    await inner[0]!.whenRendered();
+
+    const indicator = inner[0]!.sizerEl.querySelector('.heading-collapse-indicator') as HTMLElement;
+    indicator.click();
+    expect(inner[0]!.getFoldInfo()).toEqual({ folds: [{ from: 0, to: 4 }], lines: 5 });
+    // The outer view did not take the click for one of its own sections.
+    expect(h.view.getFoldInfo()).toBeNull();
+    expect(h.wrappers().map((el) => el.classList.contains('is-collapsed'))).toEqual([false, false, false]);
+
+    (inner[0]!.sizerEl.querySelector('.heading-collapse-indicator') as HTMLElement).click();
+    await inner[0]!.whenRendered();
+    (inner[0]!.sizerEl.querySelector('input.task-list-item-checkbox') as HTMLElement).click();
+    expect(innerChanges).toEqual(['# Inner heading\n\nInner text.\n\n- [x] inner task']);
+    expect(h.owner.changes).toEqual([]);
   });
 
   it('unloads an embed whose section went away', async () => {
