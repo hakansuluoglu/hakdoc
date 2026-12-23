@@ -32,8 +32,10 @@ export interface Splash {
 /** Pause between background checks of an unreachable server: quick at first, then every 15 s. */
 const RETRY_DELAYS_MS = [2000, 3000, 5000, 8000, 15_000];
 
+// One layer below the splash index.html paints (1000), which lies over this element and shows its
+// messages until start-up is done; above everything the app itself puts on screen.
 const BASE_STYLE =
-  'position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;' +
+  'position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;' +
   'padding:max(24px, env(safe-area-inset-top, 0px)) 24px max(24px, env(safe-area-inset-bottom, 0px));text-align:center;' +
   // Theme colours when the stylesheet is there, system colours when it is not.
   'background:var(--background-primary, Canvas);color:var(--text-normal, CanvasText);';
