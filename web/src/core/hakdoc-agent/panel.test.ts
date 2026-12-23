@@ -25,14 +25,14 @@ interface Mounted {
 
 const mounted: Mounted[] = [];
 
-function mount(setup: (api: FakeAgentApi, host: FakeHost) => void = () => {}, options: { sessionId?: string; showThinking?: boolean } = {}): Mounted {
+function mount(setup: (api: FakeAgentApi, host: FakeHost) => void = () => {}, options: { sessionId?: string | null; showThinking?: boolean } = {}): Mounted {
   const api = new FakeAgentApi();
   const host = new FakeHost();
   setup(api, host);
   const store = new AgentStore(api);
   const parent = document.body.createDiv();
   let saved: string | null | undefined;
-  const panel = new AgentPanel(parent, { store, host, sessionId: options.sessionId ?? null, onSessionChange: (id) => (saved = id), showThinking: () => options.showThinking ?? true });
+  const panel = new AgentPanel(parent, { store, host, sessionId: options.sessionId, onSessionChange: (id) => (saved = id), showThinking: () => options.showThinking ?? true });
   panel.load();
   const el = panel.el;
   const m: Mounted = {
@@ -205,6 +205,10 @@ describe('no model on the server', () => {
     await m.flush();
     expect(m.api.called('undoChange')).toEqual([['c_1', false]]);
     expect(m.$('.hakdoc-agent-change').classList.contains('mod-undone')).toBe(true);
+    // And there is a way back to the first screen.
+    m.button(t('bar.start')).click();
+    await m.flush();
+    expect(m.el.getAttribute('data-screen')).toBe('setup');
   });
 });
 
@@ -651,6 +655,32 @@ describe('connection', () => {
     expect(m.button(t('composer.send'))).toBeTruthy();
   });
 
+  it('opens on the chat the agent is working in rather than the one the saved layout names, and points to it from other chats', async () => {
+    const m = mount(
+      (api) => {
+        configured(api);
+        const old = api.addSession({ id: 's_old', title: 'Yesterday', updatedAt: 1000 });
+        api.finishTurn(old.id, api.startTurn(old.id, 'an old question'));
+        const running = api.addSession({ id: 's_run', title: 'Running on the Mac', running: true });
+        api.startTurn(running.id, 'a long task');
+      },
+      { sessionId: 's_old' },
+    );
+    await m.flush();
+    expect(m.text('.hakdoc-agent-bar-title')).toBe('Running on the Mac');
+    expect(m.text('.hakdoc-agent-user-text')).toBe('a long task');
+    // Looking at another chat on purpose is respected, with a pointer to where the work is.
+    m.panel.openSession('s_old');
+    await m.flush();
+    expect(m.text('.hakdoc-agent-bar-title')).toBe('Yesterday');
+    const banner = m.$('.hakdoc-agent-banner.mod-info');
+    expect(banner.querySelector('.hakdoc-agent-banner-text')!.textContent).toBe(t('banner.elsewhere', { title: 'Running on the Mac' }));
+    m.button(t('banner.pending.show'), banner).click();
+    await m.flush();
+    expect(m.text('.hakdoc-agent-bar-title')).toBe('Running on the Mac');
+    expect(m.$$('.hakdoc-agent-banner.mod-info')).toEqual([]);
+  });
+
   it('resumes from the last event it has when the same session is opened again', async () => {
     const m = mount(configured);
     await m.flush();
@@ -662,6 +692,21 @@ describe('connection', () => {
     // Still the one stream: the follower is shared and survives a quick switch.
     expect(m.api.openStreams(id)).toHaveLength(1);
     expect(m.$$('.hakdoc-agent-user-text')).toHaveLength(1);
+  });
+
+  it('opens a recent chat by itself, but keeps a new chat the owner had started', async () => {
+    const recent = (api: FakeAgentApi): void => {
+      configured(api);
+      const session = api.addSession({ id: 's_recent', title: 'Earlier today', updatedAt: Date.now() - 60_000 });
+      api.finishTurn(session.id, api.startTurn(session.id, 'an earlier question'));
+    };
+    const chosen = mount(recent);
+    await chosen.flush();
+    expect(chosen.text('.hakdoc-agent-bar-title')).toBe('Earlier today');
+    // The saved layout says "a new chat": moving the pane or reloading must not jump elsewhere.
+    const kept = mount(recent, { sessionId: null });
+    await kept.flush();
+    expect(kept.el.getAttribute('data-screen')).toBe('welcome');
   });
 
   it('goes back to the start when the chat was deleted elsewhere', async () => {

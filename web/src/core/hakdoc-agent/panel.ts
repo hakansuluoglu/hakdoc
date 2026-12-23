@@ -17,12 +17,17 @@ import { iconButton, shortTime, textButton } from './ui';
 export interface PanelOptions {
   store: AgentStore;
   host: AgentHost;
-  /** The session to show first (from the saved layout). */
-  sessionId?: string | null;
+  /**
+   * What to show first, from the saved layout: a session, `null` for a new chat the owner had
+   * started, or nothing, which lets the pane choose (a chat that is running, or a recent one).
+   */
+  sessionId?: string | null | undefined;
   /** The pane now shows another session; the view saves it with the layout. */
   onSessionChange?(id: string | null): void;
   /** Whether thinking summaries are shown (from the agent settings). */
   showThinking?(): boolean;
+  /** Where the pane sits, and how to move it between the sidebar and a main-area tab. */
+  placement?(): { inSidebar: boolean; move(): void };
 }
 
 type Screen = 'loading' | 'unreachable' | 'disabled' | 'storage' | 'setup' | 'welcome' | 'session' | 'list';
@@ -30,6 +35,7 @@ type Screen = 'loading' | 'unreachable' | 'disabled' | 'storage' | 'setup' | 'we
 /** A chat this recent is what the owner most likely wants to see when the pane opens. */
 const RECENT_MS = 12 * 60 * 60 * 1000;
 const RENDER_DELAY_MS = 60;
+const SESSIONS_POLL_MS = 30_000;
 
 const SEND_ERRORS: Record<string, StringKey> = {
   EAGENT_BUSY: 'composer.error.busy',
@@ -57,6 +63,9 @@ export class AgentPanel extends Component {
   private follower: SessionFollower | null = null;
   private listOpen = false;
   private autoPicked = false;
+  /** Whether the one look for a chat that is running elsewhere has happened. */
+  private runningChecked = false;
+  private pollTimer: number | null = null;
   private screenKey = '';
   private bannerSignature = '';
   private listSignature = '';
@@ -79,7 +88,9 @@ export class AgentPanel extends Component {
     this.store = options.store;
     this.host = options.host;
     this.sessionId = options.sessionId ?? null;
-    if (this.sessionId) this.autoPicked = true;
+    if (options.sessionId !== undefined) this.autoPicked = true;
+    // A new chat the owner started stays a new chat, also when the pane is moved or reloaded.
+    if (options.sessionId === null) this.runningChecked = true;
 
     this.el = parent.createDiv({ cls: 'hakdoc-agent', attr: { 'data-screen': 'loading' } });
     this.el.toggleClass('is-phone', this.host.isPhone);
@@ -111,12 +122,19 @@ export class AgentPanel extends Component {
     if (this.sessionId) this.attach(this.sessionId);
     void this.store.refreshStatus();
     void this.store.refreshSessions();
+    // Chats started on another device appear in the list without a reload. Only while the pane is
+    // actually on screen: a hidden tab or a closed sidebar asks nothing.
+    this.pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && this.el.isConnected && this.el.offsetParent !== null && this.store.online) void this.store.refreshSessions();
+    }, SESSIONS_POLL_MS);
     this.render();
   }
 
   onunload(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    if (this.pollTimer !== null) window.clearInterval(this.pollTimer);
+    this.pollTimer = null;
     if (this.renderTimer !== null) window.clearTimeout(this.renderTimer);
     this.renderTimer = null;
     this.follower?.release();
@@ -221,16 +239,40 @@ export class AgentPanel extends Component {
     return 'welcome';
   }
 
-  /** The first time the session list is known: show the chat the owner was most likely in. */
+  /** A chat other than the one on screen in which the agent is working right now. */
+  private otherRunningChat(): SessionSummary | null {
+    return this.store.chats.find((session) => session.running && session.id !== this.sessionId) ?? null;
+  }
+
+  /**
+   * The first time the session list is known: show the chat the owner most likely wants to see. A
+   * chat in which the agent is working right now (started on another device, perhaps waiting for an
+   * approval) comes before the one the saved layout names; otherwise a recent chat.
+   */
   private autoPick(): void {
-    if (this.autoPicked || this.sessionId || this.store.sessionsState !== 'ready' || !this.store.status) return;
+    if (this.autoPicked && this.runningChecked) return;
+    if (this.store.sessionsState !== 'ready' || !this.store.status) return;
+    const pick = (id: string): void => {
+      this.follower?.release();
+      this.sessionId = id;
+      this.attach(id);
+      this.options.onSessionChange?.(id);
+    };
+    if (!this.runningChecked) {
+      this.runningChecked = true;
+      const running = this.otherRunningChat();
+      const current = this.store.sessions.find((session) => session.id === this.sessionId);
+      if (running && this.store.configured && !current?.running && !this.listOpen && !this.sending) {
+        this.autoPicked = true;
+        pick(running.id);
+        return;
+      }
+    }
+    if (this.autoPicked) return;
     this.autoPicked = true;
-    if (!this.store.configured) return;
-    const recent = this.store.chats.find((session) => !session.archived && (session.running || Date.now() - session.updatedAt < RECENT_MS));
-    if (!recent) return;
-    this.sessionId = recent.id;
-    this.attach(recent.id);
-    this.options.onSessionChange?.(recent.id);
+    if (this.sessionId || !this.store.configured) return;
+    const recent = this.store.chats.find((session) => !session.archived && Date.now() - session.updatedAt < RECENT_MS);
+    if (recent) pick(recent.id);
   }
 
   private canSend(): boolean {
@@ -289,8 +331,16 @@ export class AgentPanel extends Component {
       setIcon(this.listButtonEl, inList ? 'lucide-arrow-left' : 'lucide-history');
     }
     this.listButtonEl.setAttribute('aria-pressed', String(inList));
-    // Nothing to start while the agent has no model: the set-up screen is the "new chat".
-    this.newButtonEl.toggleClass('hakdoc-agent-hidden', !this.store.configured);
+    // With a model the button starts a chat. Without one there is nothing to start, and the same
+    // place leads back to the first screen (from a record of outside changes, or the list).
+    const configured = this.store.configured;
+    const start = configured ? t('bar.new') : t('bar.start');
+    if (this.newButtonEl.getAttribute('aria-label') !== start) {
+      this.newButtonEl.setAttribute('aria-label', start);
+      this.newButtonEl.title = start;
+      setIcon(this.newButtonEl, configured ? 'lucide-square-pen' : 'lucide-house');
+    }
+    this.newButtonEl.toggleClass('hakdoc-agent-hidden', !configured && screen !== 'session' && screen !== 'list');
   }
 
   private renderBanners(screen: Screen): void {
@@ -300,7 +350,8 @@ export class AgentPanel extends Component {
     const reconnecting = !offline && !!follower && follower.streamState === 'waiting';
     const archived = !!follower?.detail?.archived && !follower.external;
     const external = follower?.external ? (follower.detail?.client ?? '') : null;
-    const signature = JSON.stringify([offline, reconnecting, pending.map((change) => change.id), archived, external]);
+    const elsewhere = screen === 'list' || follower?.running ? null : this.otherRunningChat();
+    const signature = JSON.stringify([offline, reconnecting, pending.map((change) => change.id), archived, external, elsewhere?.id, elsewhere?.title]);
     if (signature === this.bannerSignature) return;
     this.bannerSignature = signature;
     const el = this.bannersEl;
@@ -317,6 +368,10 @@ export class AgentPanel extends Component {
     if (archived) {
       const item = banner('mod-info', 'lucide-archive', t('banner.archived'));
       textButton(item, t('end.new-chat')).addEventListener('click', () => this.newChat());
+    }
+    if (elsewhere && this.store.configured) {
+      const item = banner('mod-info', 'lucide-loader', t('banner.elsewhere', { title: elsewhere.title || t('bar.untitled') }));
+      textButton(item, t('banner.pending.show')).addEventListener('click', () => this.openSession(elsewhere.id));
     }
     if (pending.length > 0) {
       const item = banner('mod-pending', 'lucide-hand', pending.length === 1 ? t('banner.pending.one') : t('banner.pending.many', { count: pending.length }), 'alert');
@@ -531,6 +586,9 @@ export class AgentPanel extends Component {
       const summary = this.store.sessions.find((session) => session.id === id);
       entries.push({ title: t('bar.delete'), icon: 'lucide-trash-2', warning: true, onClick: () => void this.deleteSession(summary ?? { id, title, running: follower.running }) });
     }
+    const placement = this.options.placement?.();
+    // On a phone a tab is the whole screen; the drawer is the sidebar.
+    if (placement) entries.push({ title: placement.inSidebar ? t('menu.open-tab') : t('menu.open-side'), icon: placement.inSidebar ? 'lucide-panel-top' : 'lucide-panel-right', onClick: () => placement.move() });
     entries.push({ title: t('bar.connect'), icon: 'lucide-plug', onClick: () => this.host.openSettings('agent', 'connect') });
     entries.push({ title: t('bar.settings'), icon: 'lucide-settings', onClick: () => this.host.openSettings('agent') });
     this.host.menu(anchor, entries);

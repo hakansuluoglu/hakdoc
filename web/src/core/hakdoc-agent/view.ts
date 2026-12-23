@@ -22,7 +22,8 @@ export interface AgentViewDeps {
 export class AgentView extends ItemView {
   panel: AgentPanel | null = null;
   private readonly deps: AgentViewDeps;
-  private sessionId: string | null = null;
+  /** `undefined` until the layout or the owner has said which chat to show. */
+  private sessionId: string | null | undefined = undefined;
 
   constructor(leaf: WorkspaceLeaf, deps: AgentViewDeps) {
     super(leaf);
@@ -44,17 +45,20 @@ export class AgentView extends ItemView {
     return AGENT_ICON;
   }
 
+  /** `session` is the chat on show; an empty string is a new chat the owner chose to start. */
   getState(): Record<string, unknown> {
-    return this.sessionId ? { session: this.sessionId } : {};
+    return this.sessionId === undefined ? {} : { session: this.sessionId ?? '' };
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
     const session = state && typeof state === 'object' ? (state as { session?: unknown }).session : undefined;
-    const id = typeof session === 'string' && session !== '' ? session : null;
-    if (id !== this.sessionId) {
-      this.sessionId = id;
-      // A layout restored on this device, or changed on another one, names the session to show.
-      if (this.panel && this.panel.currentSessionId !== id && id) this.panel.openSession(id);
+    if (typeof session === 'string') {
+      const id = session === '' ? null : session;
+      if (id !== this.sessionId) {
+        this.sessionId = id;
+        // A layout restored on this device, or changed on another one, names the session to show.
+        if (this.panel && this.panel.currentSessionId !== id) this.panel.openSession(id);
+      }
     }
     await super.setState(state, result);
   }
@@ -68,6 +72,10 @@ export class AgentView extends ItemView {
         host: this.deps.host,
         sessionId: this.sessionId,
         showThinking: this.deps.showThinking,
+        placement: () => {
+          const inSidebar = this.deps.isInSidebar(this.leaf);
+          return { inSidebar, move: () => this.deps.relocate(this.leaf, inSidebar ? 'tab' : 'sidebar') };
+        },
         onSessionChange: (id) => {
           this.sessionId = id;
           this.app.workspace.requestSaveLayout();

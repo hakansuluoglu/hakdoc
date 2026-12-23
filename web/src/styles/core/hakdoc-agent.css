@@ -13,6 +13,8 @@
   --hakdoc-agent-pad: var(--size-4-3);
   --hakdoc-agent-add: rgba(var(--color-green-rgb), 0.16);
   --hakdoc-agent-del: rgba(var(--color-red-rgb), 0.16);
+  /* A long path, a variable name or a URL must wrap instead of widening the pane. */
+  overflow-wrap: anywhere;
 }
 
 .hakdoc-agent-hidden {
@@ -52,10 +54,11 @@
 }
 
 /*
- * On a phone the floating header and the navigation pill lie over the view. The list scrolls under
- * the pill; the message box, when there is one, stays above it.
+ * On a phone the navigation pill lies over the view: the list scrolls under it and the message box,
+ * when there is one, stays above it. As a main-area tab the view's floating header covers the top
+ * as well (a drawer has its own header above the view).
  */
-.is-phone .hakdoc-agent {
+.is-phone .workspace-split.mod-root .hakdoc-agent {
   padding-top: var(--view-top-spacing);
 }
 
@@ -1261,7 +1264,8 @@ textarea.hakdoc-agent-input:active {
 }
 
 .hakdoc-agent-mode-option {
-  min-height: calc(var(--hakdoc-agent-hit) - 4px);
+  min-height: var(--hakdoc-agent-hit);
+  min-width: var(--hakdoc-agent-hit);
   height: auto;
   padding: 0 var(--size-4-3);
   border: 0;
@@ -1302,7 +1306,7 @@ textarea.hakdoc-agent-input:active {
 
 select.hakdoc-agent-provider {
   max-width: 14rem;
-  min-height: calc(var(--hakdoc-agent-hit) - 4px);
+  min-height: var(--hakdoc-agent-hit);
   font-size: var(--font-ui-small);
 }
 

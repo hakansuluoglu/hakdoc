@@ -24,13 +24,14 @@ const STRINGS = {
   'menu.summarize': 'Agent: summarise',
   'menu.rewrite': 'Agent: rewrite…',
   'menu.ask-note': 'Ask the agent about this note',
-  'menu.open-tab': 'Open as a tab',
+  'menu.open-tab': 'Open as a tab (full screen on a phone)',
   'menu.open-side': 'Move to the sidebar',
 
   // Toolbar
   'bar.sessions': 'Chats',
   'bar.back': 'Back to the conversation',
   'bar.new': 'New chat',
+  'bar.start': 'Back to the start',
   'bar.more': 'More',
   'bar.settings': 'Agent settings',
   'bar.rename': 'Rename this chat…',
@@ -62,6 +63,7 @@ const STRINGS = {
   'banner.pending.one': 'A change is waiting for your approval.',
   'banner.pending.many': '{count} changes are waiting for your approval.',
   'banner.pending.show': 'Show',
+  'banner.elsewhere': 'The agent is working in another chat: {title}',
   'banner.archived': 'This chat was made with an older version of the tools. You can read it, and continue in a new chat.',
   'banner.gone': 'This chat no longer exists. It may have been deleted on another device.',
   'banner.external': 'A record of what {client} changed in your notes. You can undo any change here.',
