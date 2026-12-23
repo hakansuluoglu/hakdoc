@@ -294,13 +294,10 @@ export abstract class EditableFileView extends FileView implements Pick<O.Editab
 export abstract class TextFileView extends EditableFileView implements Pick<O.TextFileView, keyof O.TextFileView> {
   data: string;
   requestSave: () => void;
-  /** What the file is known to contain; a save is skipped when the view data equals it. */
-  lastSavedData: string | null;
 
   constructor(leaf: O.WorkspaceLeaf) {
     super(leaf);
     this.data = '';
-    this.lastSavedData = null;
     // Trailing debounce: every call pushes the save two seconds out.
     this.requestSave = debounce(() => void this.save().catch((error) => console.error(error)), 2000, true);
   }
@@ -319,7 +316,7 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
   async onUnloadFile(file: O.TFile): Promise<void> {
     await saveTextFile(this, file);
     this.clear();
-    this.lastSavedData = null;
+    savedText.delete(this);
   }
 
   async onLoadFile(file: O.TFile): Promise<void> {
@@ -327,7 +324,7 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
     // The view may have moved on to another file while the read was in flight.
     if (this.file !== file) return;
     this.data = data;
-    this.lastSavedData = data;
+    savedText.set(this, data);
     this.setViewData(data, true);
   }
 
@@ -341,12 +338,17 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
   abstract clear(): void;
 }
 
+// What each view's file is known to contain: a save is skipped when the view data equals it, and a
+// `modify` event that brings the same text is the view's own write coming back. Kept outside the
+// instance so that no subclass field (editor/'s `lastSavedData`, a plugin's) can collide with it.
+const savedText = new WeakMap<TextFileView, string>();
+
 async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
   (view.requestSave as Partial<O.Debouncer<[], void>>).cancel?.();
   const data = view.getViewData();
-  if (typeof data !== 'string' || data === view.lastSavedData) return;
+  if (typeof data !== 'string' || data === savedText.get(view)) return;
   view.data = data;
-  view.lastSavedData = data;
+  savedText.set(view, data);
   await view.app.vault.modify(file, data);
 }
 
@@ -358,8 +360,8 @@ async function reloadIfChanged(view: TextFileView, file: O.TFile): Promise<void>
   } catch {
     return;
   }
-  if (view.file !== file || data === view.lastSavedData) return;
+  if (view.file !== file || data === savedText.get(view)) return;
   view.data = data;
-  view.lastSavedData = data;
+  savedText.set(view, data);
   view.setViewData(data, false);
 }

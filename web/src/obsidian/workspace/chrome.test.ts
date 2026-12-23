@@ -538,3 +538,40 @@ describe('link menus', () => {
     expect(fake.workspace.getActiveFile()?.path).toBe('Welcome.md');
   });
 });
+
+describe('PdfView', () => {
+  it('loads PDF.js on first use and lays out one page element per page', async () => {
+    const loaders = await import('../base/loaders');
+    const getPage = vi.fn(async (n: number) => ({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+      render: () => ({ promise: Promise.resolve() }),
+      n,
+    }));
+    const destroy = vi.fn();
+    const load = vi.spyOn(loaders, 'loadPdfJs').mockResolvedValue({ getDocument: () => ({ promise: Promise.resolve({ numPages: 5, getPage, destroy }) }) });
+    const observer = globalThis.IntersectionObserver;
+    // Without an observer the first pages are drawn eagerly, which is the path a test can follow.
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = undefined;
+    try {
+      const fake = await boot();
+      const leaf = fake.workspace.activeLeaf as WorkspaceLeaf;
+      expect(load).not.toHaveBeenCalled();
+      await leaf.openFile(fake.addFile('Attachments/paper.pdf', '%PDF'));
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(leaf.view.getViewType()).toBe('pdf');
+      const pages = [...leaf.view.containerEl.querySelectorAll<HTMLElement>('.view-content > .pdf-container > .pdf-viewer > .page')];
+      expect(pages.map((el) => el.dataset.pageNumber)).toEqual(['1', '2', '3', '4', '5']);
+      expect(pages.map((el) => el.querySelectorAll('canvas').length)).toEqual([1, 1, 1, 0, 0]);
+      expect(leaf.view.containerEl.querySelector('.pdf-loading')).toBeNull();
+      // Extra state keys of the reference are carried along.
+      await leaf.setViewState({ type: 'pdf', state: { file: 'Attachments/paper.pdf', page: 3 } });
+      expect(leaf.getViewState().state).toEqual({ page: 3, file: 'Attachments/paper.pdf' });
+      leaf.detach();
+      await sleep(0);
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = observer;
+      load.mockRestore();
+    }
+  });
+});
