@@ -112,7 +112,7 @@ export class AgentPanel extends Component {
       this.el,
       this.host,
       {
-        send: (text, context) => void this.send(text, context),
+        send: (text, context) => void this.send(text, context, undefined, true),
         stop: () => this.stop(),
         setWriteMode: (mode) => this.setWriteMode(mode),
         setProvider: (provider) => {
@@ -464,7 +464,9 @@ export class AgentPanel extends Component {
             reject: (change) => void this.reject(change),
             undoChange: (change, force) => void this.undoChange(change, force),
             undoTurn: (turn, force) => void this.undoTurn(turn, force),
-            retry: (turn) => void this.send(turn.userText, this.retryContext(turn), turn.command),
+            // The logged text of a preset request is already expanded; sent with the command again,
+            // the server would put the preset in front a second time.
+            retry: (turn) => void this.send(turn.userText, this.retryContext(turn), turn.userText === '' ? turn.command : undefined),
             resume: () => void this.send('', this.composer.context(), 'resume'),
             newChat: () => this.newChat(),
           });
@@ -636,7 +638,8 @@ export class AgentPanel extends Component {
     return context;
   }
 
-  private async send(text: string, context: TurnContext, command?: string): Promise<void> {
+  /** `fromComposer`: the text is the message box's, which is cleared once the server has it. */
+  private async send(text: string, context: TurnContext, command?: string, fromComposer: boolean = false): Promise<void> {
     if (this.sending || !this.canSend()) return;
     this.sending = true;
     this.sendError = null;
@@ -653,7 +656,7 @@ export class AgentPanel extends Component {
         this.options.onSessionChange?.(follower.id);
       }
       await this.store.api.sendTurn(follower.id, { text, ...(command ? { command } : {}), context });
-      if (!command) this.composer.sent();
+      if (fromComposer) this.composer.sent();
     } catch (error) {
       const failure = toFailure(error);
       const key = failure.code ? SEND_ERRORS[failure.code] : undefined;
