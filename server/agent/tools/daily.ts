@@ -25,10 +25,13 @@ function asFolder(value: unknown): string {
   }
 }
 
-/** The moment the user's clock shows right now, in the offset their client reported. */
+/**
+ * The user's clock for this turn, with the UTC offset their client reported. The server's own clock
+ * is not used: it runs in UTC in the container, and near midnight that is another day.
+ */
 function userNow(ctx: ToolContext): moment.Moment {
   const reported = moment.parseZone(ctx.localTime, moment.ISO_8601, true);
-  return reported.isValid() ? moment().utcOffset(reported.utcOffset()) : moment();
+  return reported.isValid() ? reported : moment();
 }
 
 /**
