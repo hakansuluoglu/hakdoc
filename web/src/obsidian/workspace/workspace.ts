@@ -830,6 +830,9 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
   private focusLeaf(leaf: WorkspaceLeaf): void {
     const el = leaf.view?.containerEl;
     if (!el || el.contains(el.ownerDocument.activeElement)) return;
+    // A dialog on top keeps the keyboard: a note that finishes opening behind the quick switcher
+    // or the command palette must not pull what is being typed there into itself.
+    if (el.ownerDocument.activeElement?.closest('.modal-container')) return;
     // The view is asked first, with the ephemeral-state key made for it (ED §3.5): an editor puts the
     // caret where it belongs. The element itself is the fallback, so the keyboard lands in the pane.
     try {

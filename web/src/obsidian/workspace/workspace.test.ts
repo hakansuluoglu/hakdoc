@@ -214,6 +214,32 @@ describe('getLeaf and friends', () => {
 });
 
 describe('active leaf', () => {
+  it('leaves the focus with a dialog that is open on top', async () => {
+    const fake = await boot();
+    const { workspace } = fake;
+    const first = workspace.activeLeaf as WorkspaceLeaf;
+    const other = workspace.getLeaf(true);
+    // The view is asked to take the focus whenever its leaf is focused.
+    const asked: string[] = [];
+    for (const [name, leaf] of [['first', first], ['other', other]] as const) {
+      leaf.view.setEphemeralState = (state: unknown): void => {
+        if ((state as { focus?: boolean } | null)?.focus) asked.push(name);
+      };
+    }
+    const dialogEl = document.body.createDiv('modal-container');
+    const inputEl = dialogEl.createEl('input', { type: 'text' });
+    inputEl.focus();
+    // A note that finishes opening behind the dialog becomes active, but typing stays in the dialog.
+    workspace.setActiveLeaf(other, { focus: true });
+    expect(workspace.activeLeaf).toBe(other);
+    expect(document.activeElement).toBe(inputEl);
+    expect(asked).toEqual([]);
+    dialogEl.remove();
+    workspace.setActiveLeaf(first, { focus: true });
+    expect(asked).toEqual(['first']);
+  });
+
+
   it('reports one change per task, with the leaf that ended up active', async () => {
     const fake = await boot();
     const { workspace } = fake;

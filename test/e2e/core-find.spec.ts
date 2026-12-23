@@ -65,6 +65,18 @@ test.describe('quick switcher', () => {
     await page.keyboard.press('Enter');
     await expect(prompt).toHaveCount(0);
     await expect.poll(() => activePath(page)).toBe('Reference/Günlük Notlar.md');
+
+    // A note that is still opening behind the prompt does not take the typing away from it.
+    await page.evaluate(() => {
+      const app = (window as any).app;
+      void app.workspace.openLinkText('Welcome', '', false);
+      app.commands.executeCommandById('switcher:open');
+    });
+    await expect.poll(() => activePath(page)).toBe('Welcome.md');
+    await page.waitForTimeout(300);
+    await expect(prompt.locator('input.prompt-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(prompt).toHaveCount(0);
     expect(problems).toEqual([]);
   });
 
@@ -287,9 +299,10 @@ test.describe('search keeps up', () => {
       await page.evaluate(() => (window as any).app.workspace.leftSplit.collapse());
     }
     const block = page.locator('.workspace-leaf.mod-active .markdown-reading-view .internal-query');
-    await expect(block.locator('.search-result-file-title')).toHaveCount(1);
-    await expect(block.locator('.search-result-file-title .tree-item-inner')).toHaveText(`Live ${word}`);
-    await expect(block.locator('.search-result-file-match .search-result-file-matched-text')).toHaveText(word);
+    // The note written while the drawer was closed (phone) is in the block as well: it follows the vault too.
+    await expect(block.locator('.search-result-file-title')).toHaveCount((await isPhone(page)) ? 2 : 1);
+    await expect(block.locator('.search-result-file-title .tree-item-inner').last()).toHaveText(`Live ${word}`);
+    await expect(block.locator('.search-result-file-match .search-result-file-matched-text').last()).toHaveText(word);
     await shot(page, testInfo, 'query-block.png');
     expect(problems).toEqual([]);
   });
@@ -313,6 +326,8 @@ test.describe('find in the reading view', () => {
     await page.keyboard.type('note');
     const count = bar.locator('.document-search-count');
     await expect(count).toHaveText(/^1 of \d+$/);
+    // Enter straight after the last letter searches for it; once that search is in, Enter steps on.
+    await page.waitForTimeout(250);
     await page.keyboard.press('Enter');
     await expect(count).toHaveText(/^2 of \d+$/);
     const painted = await page.evaluate(() => {
