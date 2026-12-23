@@ -137,7 +137,6 @@ hr.workspace-leaf-resize-handle { position: absolute; margin: 0; border: 0; padd
 .mobile-navbar-action { display: flex; flex: 1; align-items: stretch; justify-content: center; position: relative; }
 .mobile-navbar-action > .clickable-icon { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 44px; background: none; border: 0; }
 body.is-phone .mobile-navbar { display: flex; }
-body.is-phone .workspace-tabs:not(.mod-visible) { display: none; }
 body.is-phone .workspace-tab-header-container { height: 0; overflow: hidden; }
 .mobile-tab-switcher { position: fixed; inset: 0; z-index: 30; background: #ddd; display: flex; flex-direction: column; }
 .mobile-tab-switcher-scroll { flex: 1; overflow: auto; }
@@ -275,6 +274,8 @@ test.describe('tablet profile (wide window)', () => {
     await page.locator('.workspace-tab-header[aria-label="Alpha"]').click();
     expect(await page.evaluate(() => HakDocWs.workspace.activeLeaf.getDisplayText())).toBe('Alpha');
     await expect(page.locator('.workspace-leaf.mod-active textarea')).toHaveValue('alpha text');
+    // Activating a tab hands the keyboard to its view (the `focus` ephemeral-state key).
+    await expect(page.locator('.workspace-leaf.mod-active textarea')).toBeFocused();
     await page.locator('.workspace-tab-header[aria-label="Beta"]').focus();
     await page.keyboard.press('Enter');
     expect(await page.evaluate(() => HakDocWs.workspace.activeLeaf.getDisplayText())).toBe('Beta');
@@ -494,7 +495,16 @@ test.describe('phone profile (narrow touch screen)', () => {
             { id: 'aaaaaaaaaaaaaaa3', type: 'leaf', state: { type: 'note', state: { file: 'Beta.md' }, title: 'Beta' } },
           ],
         },
-        { id: 'aaaaaaaaaaaaaaa4', type: 'tabs', children: [{ id: 'aaaaaaaaaaaaaaa5', type: 'leaf', state: { type: 'note', state: { file: 'Gamma.md' }, title: 'Gamma' } }] },
+        {
+          // A split inside the split, as a wide screen leaves it behind in the shared layout file.
+          id: 'aaaaaaaaaaaaaaa6',
+          type: 'split',
+          direction: 'horizontal',
+          children: [
+            { id: 'aaaaaaaaaaaaaaa4', type: 'tabs', children: [{ id: 'aaaaaaaaaaaaaaa5', type: 'leaf', state: { type: 'note', state: { file: 'Gamma.md' }, title: 'Gamma' } }] },
+            { id: 'aaaaaaaaaaaaaaa7', type: 'tabs', children: [{ id: 'aaaaaaaaaaaaaaa8', type: 'leaf', state: { type: 'note', state: { file: 'Welcome.md' }, title: 'Welcome' } }] },
+          ],
+        },
       ],
     },
     left: { id: 'bbbbbbbbbbbbbbb0', type: 'mobile-drawer', children: [{ id: 'bbbbbbbbbbbbbbb1', type: 'leaf', state: { type: 'pane', state: {}, title: 'Pane' } }], currentTab: 0, pinned: true },
@@ -515,7 +525,8 @@ test.describe('phone profile (narrow touch screen)', () => {
     expect((await box(page, '.workspace-tabs.mod-visible')).width).toBe(width);
     expect((await box(page, '.workspace-tabs.mod-visible .workspace-tab-header-container')).height).toBe(0);
     await expect(page.locator('.mobile-navbar')).toBeVisible();
-    await expect(page.locator('.mobile-navbar-tabs-number')).toHaveText('3');
+    await expect(page.locator('.mobile-navbar-tabs-number')).toHaveText('4');
+    expect((await box(page, '.workspace-tabs.mod-visible')).height).toBeGreaterThan(600);
     // Views that are not on screen were not built.
     expect(await page.evaluate(() => ['aaaaaaaaaaaaaaa3', 'bbbbbbbbbbbbbbb1'].map((id) => HakDocWs.workspace.getLeafById(id).isDeferred))).toEqual([true, true]);
     for (const selector of ['.mobile-navbar-action-back > .clickable-icon', '.mobile-navbar-action-menu > .clickable-icon']) {
@@ -622,25 +633,30 @@ test.describe('phone profile (narrow touch screen)', () => {
   test('the navigation bar opens a new tab and the tab switcher', async ({ page }) => {
     const errors = await open(page, LAYOUT);
     await page.locator('.mobile-navbar-action-new-tab > .clickable-icon').tap();
-    await expect(page.locator('.mobile-navbar-tabs-number')).toHaveText('4');
+    await expect(page.locator('.mobile-navbar-tabs-number')).toHaveText('5');
     await expect(page.locator('.workspace-leaf:visible .empty-state-title')).toBeVisible();
 
     await page.locator('.mobile-navbar-action-tabs > .clickable-icon').tap();
     await expect(page.locator('body > .mobile-tab-switcher')).toBeVisible();
-    await expect(page.locator('.mobile-tab')).toHaveCount(4);
+    await expect(page.locator('.mobile-tab')).toHaveCount(5);
     await expect(page.locator('.mobile-tab.is-active .mobile-tab-title')).toHaveText('New tab');
     // A tab of the group that is not on screen: picking it brings its group forward.
     await page.locator('.mobile-tab', { hasText: 'Gamma' }).tap();
     await expect(page.locator('.mobile-tab-switcher')).toHaveCount(0);
     await expect(page.locator('.workspace-tabs:visible')).toHaveCount(1);
     await expect(page.locator('.workspace-leaf:visible textarea')).toHaveValue('gamma text');
+    const size = page.viewportSize() as { width: number; height: number };
+    const visible = await box(page, '.workspace-tabs.mod-visible');
+    // The group inside the nested split fills the screen; its hidden sibling takes no room.
+    expect(visible.width).toBe(size.width);
+    expect(visible.height).toBeGreaterThan(size.height - 120);
 
     await page.locator('.mobile-navbar-action-tabs > .clickable-icon').tap();
     await page.locator('.mobile-tab', { hasText: 'Beta' }).locator('.close-button').tap();
-    await expect(page.locator('.mobile-tab')).toHaveCount(3);
+    await expect(page.locator('.mobile-tab')).toHaveCount(4);
     await page.locator('.mobile-tab-switcher-menu-button', { hasText: 'Done' }).tap();
     await expect(page.locator('.mobile-tab-switcher')).toHaveCount(0);
-    await expect(page.locator('.mobile-navbar-tabs-number')).toHaveText('3');
+    await expect(page.locator('.mobile-navbar-tabs-number')).toHaveText('4');
     expect(errors).toEqual([]);
   });
 

@@ -68,13 +68,16 @@ export abstract class View extends Component implements Pick<O.View, keyof O.Vie
 
   /** Not in the typings. Mounts the view in its leaf, loads the component, then awaits `onOpen`. */
   async open(parentEl: HTMLElement): Promise<void> {
+    closedViews.delete(this);
     parentEl.appendChild(this.containerEl);
     this.load();
     await this.onOpen();
   }
 
-  /** Not in the typings. Awaits `onClose`, unloads the component and removes the element. */
+  /** Not in the typings. Awaits `onClose`, unloads the component and removes the element. Runs once per `open`. */
   async close(): Promise<void> {
+    if (closedViews.has(this)) return;
+    closedViews.add(this);
     try {
       await this.onClose();
     } finally {
@@ -83,6 +86,10 @@ export abstract class View extends Component implements Pick<O.View, keyof O.Vie
     }
   }
 }
+
+// A second `close()` (a leaf detached twice, a view closed while its leaf is replaced) must not run
+// the close hooks again: a text view would save its already cleared content.
+const closedViews = new WeakSet<View>();
 
 /** The leaf as host code sees it. */
 function leafOf(view: View): WorkspaceLeaf {
@@ -181,8 +188,11 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
     );
     this.registerEvent(
       vault.on('delete', (file) => {
+        if (file !== this.file) return;
+        // Nothing may be written back into a file that is gone, unsaved text included.
+        forgetSavedText(this);
         // The tab of a deleted file closes; the root always keeps one tab, an empty one if need be.
-        if (file === this.file) this.leaf.detach();
+        this.leaf.detach();
       }),
     );
   }
@@ -223,6 +233,7 @@ export abstract class FileView extends ItemView implements Pick<O.FileView, keyo
     }
     this.file = file;
     await this.onLoadFile(file);
+    markTextLoaded(this);
     leafOf(this).updateHeader?.();
   }
 
@@ -330,7 +341,11 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
 
   async save(clear?: boolean): Promise<void> {
     if (this.file) await saveTextFile(this, this.file);
-    if (clear) this.clear();
+    if (clear) {
+      this.clear();
+      // The cleared view is the new baseline: the empty editor is not a change to write.
+      if (savedText.has(this)) savedText.set(this, this.getViewData());
+    }
   }
 
   abstract getViewData(): string;
@@ -338,29 +353,55 @@ export abstract class TextFileView extends EditableFileView implements Pick<O.Te
   abstract clear(): void;
 }
 
-// What each view's file is known to contain: a save is skipped when the view data equals it, and a
-// `modify` event that brings the same text is the view's own write coming back. Kept outside the
-// instance so that no subclass field (editor/'s `lastSavedData`, a plugin's) can collide with it.
-const savedText = new WeakMap<TextFileView, string>();
+// What each loaded view's file is known to contain. A save is skipped when the view data equals it,
+// and a `modify` event that brings the same text is the view's own write coming back. No entry means
+// no file is loaded, and then nothing is ever written; `null` means loaded with unknown content (a
+// subclass that replaced `onLoadFile`). Kept outside the instance so that no subclass field
+// (editor/'s `lastSavedData`, a plugin's) can collide with it.
+const savedText = new WeakMap<TextFileView, string | null>();
+
+/** After `onLoadFile`: a text view whose own loader set no baseline still counts as loaded. */
+function markTextLoaded(view: FileView): void {
+  if (view instanceof TextFileView && !savedText.has(view)) savedText.set(view, null);
+}
+
+/** The view's file is gone: whatever the view holds must not be saved any more. */
+function forgetSavedText(view: FileView): void {
+  if (view instanceof TextFileView) {
+    (view.requestSave as Partial<O.Debouncer<[], void>>).cancel?.();
+    savedText.delete(view);
+  }
+}
 
 async function saveTextFile(view: TextFileView, file: O.TFile): Promise<void> {
   (view.requestSave as Partial<O.Debouncer<[], void>>).cancel?.();
+  if (!savedText.has(view)) return;
   const data = view.getViewData();
   if (typeof data !== 'string' || data === savedText.get(view)) return;
   view.data = data;
   savedText.set(view, data);
+  ownWrite.set(view, data);
   await view.app.vault.modify(file, data);
 }
 
-// Another client, the agent or a plugin changed the file: show the new text unless it is our own save.
+// The text a view wrote last: the `modify` event of that write must not be taken for an outside change,
+// even when the view was cleared in the meantime (`save(true)`).
+const ownWrite = new WeakMap<TextFileView, string>();
+
+// Another client, the agent or a plugin changed the file: show the new text. Not when it is the
+// view's own save coming back, and not over text the user has not saved yet (that text wins and is
+// written by the next save).
 async function reloadIfChanged(view: TextFileView, file: O.TFile): Promise<void> {
+  if (!savedText.has(view)) return;
   let data: string;
   try {
     data = await view.app.vault.read(file);
   } catch {
     return;
   }
-  if (view.file !== file || data === savedText.get(view)) return;
+  const baseline = savedText.get(view);
+  if (view.file !== file || !savedText.has(view) || data === baseline || data === ownWrite.get(view)) return;
+  if (baseline !== null && view.getViewData() !== baseline) return;
   view.data = data;
   savedText.set(view, data);
   view.setViewData(data, false);

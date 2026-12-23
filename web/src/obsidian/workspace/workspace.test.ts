@@ -507,6 +507,31 @@ describe('drawers and profiles', () => {
     expect(view.text).toBe('unsaved');
   });
 
+  it('takes everything but the visible tab group out of the layout on the phone, nested splits included', async () => {
+    const fake = await boot();
+    const { workspace } = fake;
+    const a = workspace.activeLeaf as WorkspaceLeaf;
+    const b = workspace.getLeaf('split');
+    workspace.setActiveLeaf(b);
+    const c = workspace.getLeaf('split', 'horizontal');
+    const inner = b.parent.parent as WorkspaceSplit;
+    workspace.setActiveLeaf(a);
+    const shown = (): string[] => [a, b, c].map((leaf) => leaf.parent.containerEl.style.display);
+
+    setProfile(fake, 'phone');
+    expect(shown()).toEqual(['', 'none', 'none']);
+    // The split that holds only hidden groups must not keep half of the screen.
+    expect(inner.containerEl.style.display).toBe('none');
+    workspace.setActiveLeaf(c);
+    expect(shown()).toEqual(['none', 'none', '']);
+    expect(inner.containerEl.style.display).toBe('');
+    expect(workspace.rootSplit.containerEl.style.display).toBe('');
+
+    setProfile(fake, 'tablet');
+    expect(shown()).toEqual(['', '', '']);
+    expect(inner.containerEl.style.display).toBe('');
+  });
+
   it('pins and unpins from the header button and remembers a width', async () => {
     const fake = await boot();
     const { workspace } = fake;

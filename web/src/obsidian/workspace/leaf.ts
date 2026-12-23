@@ -104,6 +104,8 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
   deferredLoad: Promise<void> | null;
   /** Counts `setViewState` calls so an older one can tell it was overtaken. */
   viewStateSeq: number;
+  /** Set by the first `detach()`; a closed leaf stays closed. */
+  detached: boolean;
 
   constructor(app: O.App, id?: string) {
     super(asInternal(app).workspace as unknown as Workspace, id);
@@ -117,6 +119,7 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
     this.rebuildNext = false;
     this.deferredLoad = null;
     this.viewStateSeq = 0;
+    this.detached = false;
     this.history = new LeafHistory(this);
     this.containerEl.addClass('workspace-leaf');
 
@@ -451,7 +454,10 @@ export class WorkspaceLeaf extends WorkspaceItem implements O.WorkspaceLeaf, I.W
     const workspace = this.workspace;
     const parent = this.parent;
     const view = this.view as unknown as View;
-    if (!parent && !view) return;
+    if (this.detached) return;
+    this.detached = true;
+    // Whatever `setViewState` is still on its way must not put a view into a closed leaf.
+    this.viewStateSeq += 1;
     workspace?.onLeafDetaching(this);
     if (parent) parent.removeChild(this);
     this.tabHeaderEl.detach();

@@ -830,6 +830,14 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
   private focusLeaf(leaf: WorkspaceLeaf): void {
     const el = leaf.view?.containerEl;
     if (!el || el.contains(el.ownerDocument.activeElement)) return;
+    // The view is asked first, with the ephemeral-state key made for it (ED §3.5): an editor puts the
+    // caret where it belongs. The element itself is the fallback, so the keyboard lands in the pane.
+    try {
+      leaf.view.setEphemeralState({ focus: true });
+    } catch (error) {
+      console.error(error);
+    }
+    if (el.contains(el.ownerDocument.activeElement)) return;
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
     try {
       el.focus({ preventScroll: true });
@@ -1125,27 +1133,34 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     const shown = this.activeTabGroup ?? (this.getMostRecentLeaf()?.parent as WorkspaceTabs | undefined) ?? this.firstTabGroup();
     let topLeft: WorkspaceTabs | null = null;
     let topRight: WorkspaceTabs | null = null;
-    const walk = (item: WorkspaceItem, top: boolean, left: boolean, right: boolean): void => {
+    // Returns whether anything under `item` is on screen. On the phone that is one tab group; the
+    // others, and splits that hold none of it, are taken out of the layout inline, like inactive tabs.
+    const walk = (item: WorkspaceItem, top: boolean, left: boolean, right: boolean): boolean => {
       if (item instanceof WorkspaceTabs) {
         // The phone shows one group, full screen: it is the top-left and the top-right one at once.
         const only = phone && item === shown;
+        const visible = phone ? only : true;
         const isTop = phone ? only : top;
         const isLeft = phone ? only : top && left;
         const isRight = phone ? only : top && right;
         item.containerEl.toggleClass('mod-top', isTop);
         item.containerEl.toggleClass('mod-top-left-space', isLeft);
         item.containerEl.toggleClass('mod-top-right-space', isRight);
-        item.containerEl.toggleClass('mod-visible', phone ? only : true);
+        item.containerEl.toggleClass('mod-visible', visible);
+        item.containerEl.style.display = visible ? '' : 'none';
         if (isLeft) topLeft = item;
         if (isRight) topRight = item;
-        return;
+        return visible;
       }
       const split = item as WorkspaceSplit;
       const last = split.children.length - 1;
+      let any = false;
       split.children.forEach((child, i) => {
-        if (split.direction === 'vertical') walk(child, top, left && i === 0, right && i === last);
-        else walk(child, top && i === 0, left, right);
+        const visible = split.direction === 'vertical' ? walk(child, top, left && i === 0, right && i === last) : walk(child, top && i === 0, left, right);
+        any = any || visible;
       });
+      if (split !== root) split.containerEl.style.display = any ? '' : 'none';
+      return any;
     };
     walk(root, true, true, true);
     const leftHost = topLeft as WorkspaceTabs | null;

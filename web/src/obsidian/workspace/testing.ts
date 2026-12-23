@@ -147,7 +147,8 @@ class FakeVault extends Events {
   add(path: string): O.TFile {
     const slash = path.lastIndexOf('/');
     const parent = this.folder(slash === -1 ? '/' : path.slice(0, slash));
-    const file = new TFile();
+    // Not `new TFile()`: vault/'s real constructor may take arguments this stand-in does not know.
+    const file = Object.create(TFile.prototype) as TFile;
     const name = path.slice(slash + 1);
     const dot = name.lastIndexOf('.');
     Object.assign(file, {
@@ -185,7 +186,7 @@ class FakeVault extends Events {
 }
 
 function makeFolder(vault: FakeVault, path: string, parent: TFolder | null): TFolder {
-  const folder = new TFolder();
+  const folder = Object.create(TFolder.prototype) as TFolder;
   Object.assign(folder, { vault, path, name: path === '/' ? '' : path.slice(path.lastIndexOf('/') + 1), parent, children: [] });
   if (parent) parent.children.push(folder);
   return folder;
@@ -350,7 +351,10 @@ export class NoteView extends TextFileView {
   }
 
   setEphemeralState(state: unknown): void {
-    this.eState = (state as Record<string, unknown>) ?? {};
+    // `focus` is an instruction, not a position (ED §3.5); the rest is what the view remembers.
+    const { focus, ...rest } = (state ?? {}) as Record<string, unknown>;
+    if (focus) this.inputEl.focus();
+    if (Object.keys(rest).length > 0 || !focus) this.eState = rest;
   }
 }
 

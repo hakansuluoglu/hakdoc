@@ -489,6 +489,59 @@ describe('TextFileView', () => {
     expect(fake.disk.get('Notes/Other.md')).toBe('closing');
   });
 
+  it('never writes a cleared view back: detach twice, save(true) then close', async () => {
+    const fake = await boot();
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView;
+    view.text = 'typed';
+    leaf.detach();
+    leaf.detach();
+    await sleep(0);
+    await view.close();
+    await view.save();
+    expect(fake.disk.get('Welcome.md')).toBe('typed');
+    expect(fake.writes.filter((path) => path === 'Welcome.md')).toHaveLength(1);
+
+    const other = fake.workspace.getLeaf(true);
+    await other.openFile(fake.file('Notes/Other.md'));
+    const otherView = other.view as unknown as NoteView;
+    otherView.text = 'kept';
+    await otherView.save(true);
+    expect(otherView.text).toBe('');
+    other.detach();
+    await sleep(0);
+    expect(fake.disk.get('Notes/Other.md')).toBe('kept');
+  });
+
+  it('keeps unsaved text when the file changes outside, and writes it with the next save', async () => {
+    const fake = await boot();
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView;
+    view.text = 'my unsaved words';
+    await fake.app.vault.modify(fake.file('Welcome.md'), 'someone else');
+    await sleep(0);
+    expect(view.text).toBe('my unsaved words');
+    await view.save();
+    expect(fake.disk.get('Welcome.md')).toBe('my unsaved words');
+  });
+
+  it('does not save into a file that was deleted under unsaved text', async () => {
+    const fake = await boot();
+    const leaf = fake.workspace.getLeaf(false);
+    await leaf.openFile(fake.file('Welcome.md'));
+    const view = leaf.view as unknown as NoteView;
+    view.text = 'never to be written';
+    view.requestSave();
+    fake.writes.length = 0;
+    (fake.app.vault as unknown as { remove(file: O.TFile): void }).remove(fake.file('Welcome.md'));
+    await sleep(0);
+    expect(leaf.parent).toBeNull();
+    expect(fake.writes).toEqual([]);
+    expect(fake.disk.has('Welcome.md')).toBe(false);
+  });
+
   it('shows text changed from outside without clearing the view', async () => {
     const fake = await boot();
     const leaf = fake.workspace.getLeaf(false);
