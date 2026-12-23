@@ -191,8 +191,13 @@ function attachSuggest(app: O.App | undefined, inputEl: HTMLElement, candidates:
       renderSuggestion(value: string, el: HTMLElement): void {
         el.setText(value);
       }
+
+      selectSuggestion(value: string): void {
+        onPick(value);
+        this.close();
+      }
     }
-    new ValueSuggest(app, inputEl as HTMLDivElement).onSelect((value) => onPick(value));
+    new ValueSuggest(app, inputEl as HTMLDivElement);
   } catch {
     // No suggestions on a host without the suggest popup; typing works all the same.
   }

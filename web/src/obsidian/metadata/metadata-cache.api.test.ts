@@ -165,3 +165,13 @@ describe('vault-wide views', () => {
     expect(cache.getCache('toString')).toEqual({});
   });
 });
+
+describe('seam types', () => {
+  it('the classes fit the constructor types App is given', async () => {
+    const { MetadataTypeManager } = await import('./metadata-type-manager');
+    const cacheCtor: import('../internal').MetadataCacheConstructor = MetadataCache;
+    const typesCtor: import('../internal').MetadataTypeManagerConstructor = MetadataTypeManager;
+    expect(cacheCtor).toBe(MetadataCache);
+    expect(typesCtor).toBe(MetadataTypeManager);
+  });
+});
