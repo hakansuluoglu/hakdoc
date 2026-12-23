@@ -127,17 +127,52 @@ Additional error codes:
 
 | Call | Request | Response |
 |---|---|---|
-| `GET /status` | — | `{ enabled, keyConfigured, storage: 'ok' \| 'unavailable', provider, model, effort, writeMode, models, limits: { maxOutputTokensPerTurn, maxIterations }, setup? }`; `setup` (`{ envVar, file, apply }`) only while no key is configured |
+| `GET /status` | — | `{ enabled, keyConfigured, storage: 'ok' \| 'unavailable', provider, model, providers, effort, writeMode, models, limits: { maxOutputTokensPerTurn, maxIterations }, setup? }`. `keyConfigured` is true when at least one provider is configured. `providers` lists both (`{ id, label, configured, model, baseUrl? }`, never a key). `setup` (`{ envVar, file, apply, options }`) is present only while none is configured; `options` describes each way to get an agent: the Claude API, a local or other OpenAI-compatible model, and connecting an own agent over MCP |
 | `POST /status/verify` | — | `{ ok: true }` or `{ ok: false, reason: 'invalid_api_key' \| 'permission_denied' \| 'model_not_found' \| 'network' }`; one model lookup, no tokens spent |
 | `GET /settings` | — | the settings object (agent.md section 6.3) as stored |
 | `PUT /settings` | partial settings | merged, validated, saved, returned. Unknown fields are kept. There is no key field, and one is refused |
+
+### Providers
+
+The agent can talk to two kinds of model provider. Both are configured in the server environment
+only; the API reports which are configured and lets the owner choose between configured ones.
+
+| Provider | Configured by | Model |
+|---|---|---|
+| `anthropic` (Claude API) | `ANTHROPIC_API_KEY` | `settings.model`, one of `settings.models`; `HAKDOC_AGENT_MODEL` overrides |
+| `openai` (OpenAI-compatible: OpenAI, OpenRouter, Groq, or a local server such as Ollama or LM Studio) | `OPENAI_BASE_URL` and/or `OPENAI_API_KEY` (a local server needs no key) | `settings.openaiModel`, any model name; default `HAKDOC_OPENAI_MODEL` |
+
+Which one new chats use: `settings.provider` when that provider is configured, otherwise
+`HAKDOC_AGENT_PROVIDER`, otherwise whichever is configured (Claude first). A chat keeps the provider
+it was created with; `PATCH` cannot change it.
+
+**Where a provider is reached is never taken from a request.** `OPENAI_BASE_URL` is read from the
+environment (it may be a private address: the owner sets it); `PUT /settings` refuses anything that
+looks like an address, and an address written into the settings file by hand is never read.
+Otherwise any page that can reach the API could have the server send note text, and the key, to a
+host of its choosing.
+
+The OpenAI-compatible path uses the Chat Completions format with streaming and tool calls
+(`server/agent/openai-backend.ts`). The session history is stored in one form for both providers and
+translated per request. What only the Claude API has is absent there: stored reasoning, prompt
+caching, the advisory task budget. Tolerated differences between servers: tool-call arguments in
+fragments or whole, calls without an index or id, `finish_reason: "stop"` for a tool call, a stream
+without usage (an estimate keeps the turn budget working) or without the end marker, and a server
+that rejects optional request fields (`stream_options`, the token limit): the request is retried
+without them, one step at a time, and the working form is remembered. A server that sends nothing
+for ten minutes ends the turn with `error / timeout`; that is not retried.
+
+Local models: point `OPENAI_BASE_URL` at the server (`http://<host>:11434/v1` for Ollama) and name
+the model in `HAKDOC_OPENAI_MODEL`. The Chat Completions format cannot set the context size, so
+give the model a large one on its own side (Ollama: `OLLAMA_CONTEXT_LENGTH=64000` or more); small
+local models often do not use tools reliably.
 
 ### Sessions
 
 | Call | Request | Response |
 |---|---|---|
-| `GET /sessions` | — | `{ sessions: Array<{ id, title, createdAt, updatedAt, model, running, archived }> }`, newest first |
-| `POST /sessions` | `{ model?, effort?, writeMode? }` | `{ session }` (as above plus `effort`, `writeMode`, `lastSeq`). The system prompt and the tool list are frozen here |
+| `GET /sessions` | — | `{ sessions: Array<{ id, title, createdAt, updatedAt, model, running, archived, provider?, kind?, client? }> }`, newest first. `kind: 'external'` marks the record of an outside agent's writes over MCP (see below), `client` its name |
+| `POST /sessions` | `{ provider?, model?, effort?, writeMode? }` | `{ session }` (as above plus `effort`, `writeMode`, `lastSeq`). The system prompt and the tool list are frozen here, and so is the provider |
 | `GET /sessions/:id` | — | `{ session, turns, pendingChanges }`; no message text (clients replay events) |
 | `PATCH /sessions/:id` | `{ title?, model?, effort?, writeMode? }` | `{ session }`; `EAGENT_BUSY` while a turn runs |
 | `DELETE /sessions/:id` | — | `{ ok: true }`; removes the record, logs, change records and snapshots; `EAGENT_BUSY` while a turn runs |
@@ -225,6 +260,97 @@ and the bytes each write replaced). After a restart a turn that was running is c
 - Path rule 5 goes further than the text: a symlink inside the vault that leads into a dot-folder
   or an excluded folder is refused too, for arguments and for results.
 - Server-side refusal fallback is not requested (section 5.5 keeps it out of v1).
+- A second provider exists (see Providers above); `settings.provider` is `null` by default and a
+  session records its provider. A request that timed out ends the turn with detail `timeout` and is
+  not retried, on both providers.
+- The MCP endpoint of section 12 exists, with these differences from that sketch: it is on by
+  default with a minted token (not disabled until a token is set), writable by default
+  (`HAKDOC_MCP_WRITES=off` for read-only, instead of `HAKDOC_MCP_WRITE=1` to allow writes), and
+  each write is its own turn of an external session.
+
+## MCP endpoint — `/mcp`
+
+For the owner's own agents: an MCP client that runs elsewhere on the tailnet (Claude Code on a
+laptop, any other agent) connects here and works on the notes with the same nine tools, validators
+and path rules as the built-in agent (`server/mcp/`, tests in `server/test/mcp.test.ts`). It needs
+no model key on this server and works with the built-in agent turned off: the model is the
+client's.
+
+- **Transport.** MCP over Streamable HTTP at `POST /mcp`, served by the official TypeScript SDK
+  (`@modelcontextprotocol/server` 2.x). Stateless: every request is answered by a fresh server
+  instance, so a restart or the reverse proxy cannot strand a session. Both protocol generations
+  are served: the 2026-07-28 revision and, for clients that still open with `initialize`, the
+  2025 ones (also without sessions; their `GET` and `DELETE` answer 405).
+- **Outside `/api`.** MCP clients cannot send the API's client header. The endpoint has its own
+  guards, in this order: off switch (404), host name check (the same DNS-rebinding guard as the
+  API), refusal of any request a browser marks as coming from another site (`Origin` of another
+  host, `Origin: null`, `Sec-Fetch-Site: cross-site`; 403), bearer token, rate limit and
+  concurrency cap (429 with `Retry-After`), body size (413 over 4 MiB).
+- **Token.** `Authorization: Bearer <token>`. The token is `HAKDOC_MCP_TOKEN` when that is set (at
+  least 16 characters), otherwise 32 random bytes minted on first use and kept in
+  `<data dir>/mcp-token` (mode 0600). Compared in constant time. Missing: `401` with
+  `WWW-Authenticate: Bearer realm="hakdoc-mcp"`; wrong: the same with `error="invalid_token"`.
+  There is no OAuth server behind it, so the challenge names no resource metadata and
+  `/.well-known/oauth-*` answers 404. A token in the URL is not accepted.
+- **Tools.** `list_files`, `read_note`, `search_vault`, `get_note_info`, `write_note`, `edit_note`,
+  `append_to_note`, `append_to_daily_note`, `move_path`: the built-in agent's input schemas and
+  executors, with descriptions written for a model that has none of the built-in agent's prompt
+  (what the vault is, vault-relative paths, the link syntax, what each tool cannot do), and server
+  `instructions` saying the same. One difference: `append_to_daily_note` requires `date`, because
+  this path has no user clock (the container runs in UTC). Results are JSON text, capped at 80 000
+  characters, and say when they were cut. A failure is a tool result with `isError`, written for
+  the calling model.
+- **Writes.** There is nobody to approve a change here, so every write is handled like an auto-mode
+  write: recorded as a change with its diff, snapshotted, applied through the vault layer with
+  origin `mcp:<turnId>` (open clients update live). Each write is one turn of an **external
+  session** (one per client name and day, title `<client> · <date>`), which `GET /api/agent/sessions`
+  lists with `kind: 'external'`; its event stream, `GET /changes/:id`, `POST /turns/:turnId/undo`
+  and `POST /changes/:id/undo` work as for any session, so the pane can show "changed by an outside
+  agent" with diff and undo. Reads leave no record. An external session cannot be continued
+  (`POST …/turns` is `EINVAL`) and only its title can be patched. Concurrent writes are serialised;
+  undo takes the same lock.
+- **Stale base.** `edit_note` replaces exact text or fails. Replacing a whole note that changed
+  since the same client last read it is refused. "The same client" is the name the client gives
+  (the 2026 protocol sends it with every request; a 2025 client is known by its `User-Agent`), kept
+  in memory per name: it is a label for bookkeeping, not a security boundary.
+- **Read-only mode.** `HAKDOC_MCP_WRITES=off`: the write tools are not listed at all.
+- **Limits.** 300 requests in a burst and 10 per second after that, 60 writes in a burst and one
+  per second after that, 32 requests at a time, 4 MiB per request. Undo data for outside agents is
+  bounded: at most 500 undoable writes and 256 MiB of change records and snapshots, 200 writes per
+  external session and 30 external sessions. At a cap the oldest records go (first undo data, then
+  whole external sessions from the list); the notes themselves are never touched. Without usable
+  storage for undo data, writes are refused and reads still work.
+
+**Who can use it.** Anyone who has the token and can reach the server. The token is shown by
+`GET /api/agent/mcp`, which every device on the tailnet can call, exactly as it can call the file
+API: the token is not a boundary inside the tailnet. It is what lets the owner hand access to one
+program, and rotating it is how that access is taken away.
+
+### Connection details — `/api/agent/mcp`
+
+| Call | Request | Response |
+|---|---|---|
+| `GET /api/agent/mcp` | — | `{ enabled, url, path: '/mcp', token, writes, tokenSource: 'env' \| 'file' }`, `Cache-Control: no-store`. `url` is built from the request's forwarded protocol and host; a reverse proxy may leave the port out, so a page should prefer its own `location.origin + path` |
+| `POST /api/agent/mcp/token` | — | the same object with a new token; the old one stops working at once. `EINVAL` when the token is set by `HAKDOC_MCP_TOKEN` |
+
+### Connecting a client
+
+Claude Code, with the address and token from the agent settings:
+
+```
+claude mcp add --transport http hakdoc https://<your-host>:8443/mcp --header "Authorization: Bearer <token>"
+```
+
+This is the form Claude Code's documentation gives for a remote HTTP server with an authorization
+header. It has not been run against this server: the tests drive the endpoint with the MCP SDK's
+own client, in both protocol generations.
+
+Claude Desktop (and claude.ai) connect to remote MCP servers from Anthropic's cloud, not from the
+owner's machine, and need a public HTTPS address; a server that is reachable only on a tailnet
+cannot be added there as a remote connector. Claude Desktop's local servers
+(`claude_desktop_config.json`) run on the owner's machine and can reach the tailnet, but they are
+programs started over stdio, so that route needs a small stdio-to-HTTP bridge, which HakDoc does
+not ship.
 
 ## Configuration (environment)
 
@@ -238,6 +364,14 @@ and the bytes each write replaced). After a restart a turn that was running is c
 | `HAKDOC_VAULT_NAME` | folder name | name the client shows for the vault |
 | `HAKDOC_DATA_DIR` | `~/.local/share/hakdoc` (`/data` in the container) | server-side state that must not be in the vault: agent sessions and snapshots, stored secrets, the vault id |
 | `ANTHROPIC_API_KEY` | unset | API key of the built-in agent; unset means the agent is "not configured". Never sent to a client |
+| `HAKDOC_AGENT_PROVIDER` | unset | `anthropic` or `openai`: the provider new chats use when the owner has not chosen one in settings |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` when only a key is set | base URL of an OpenAI-compatible provider (for a local Ollama: `http://<host>:11434/v1`). Setting it, or `OPENAI_API_KEY`, configures the second provider. Read from the environment only |
+| `OPENAI_API_KEY` | unset | key for that provider; a local server needs none. Never sent to a client |
+| `HAKDOC_OPENAI_MODEL` | unset | the model to use with that provider when settings name none |
+| `HAKDOC_MCP` | on | `off` removes the MCP endpoint |
+| `HAKDOC_MCP_WRITES` | on | `off` makes the MCP endpoint read-only |
+| `HAKDOC_MCP_TOKEN` | unset | fixed bearer token for the MCP endpoint (at least 16 characters); unset means one is minted and kept in the data directory |
+| `TZ` | the container's (UTC) | the server's time zone; decides the day an external session is filed under |
 | `ANTHROPIC_BASE_URL` | the Claude API | where the agent reaches the API, for an owner who routes it through a gateway |
 | `HAKDOC_AGENT_MODEL` | unset | overrides `model` from the agent settings |
 | `HAKDOC_AGENT_ENABLED` | on | `0` turns the agent off, whatever the settings say |

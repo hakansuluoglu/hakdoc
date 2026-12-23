@@ -27,9 +27,12 @@ sketch) is in `.research/agent/` and is not part of the repository.
 5. Confine tools to visible vault paths: no dot-folders (`.obsidian`, `.trash`,
    `.git`), no symlink escapes, text files only, size caps. No shell, no network,
    no delete tool in v1.
-6. Read the API key only from `ANTHROPIC_API_KEY` in the server environment. It is
-   never written to the vault, to settings, to logs, or to any HTTP response.
-   With no key the panel shows setup instructions instead of a composer.
+6. Read provider keys only from the server environment (`ANTHROPIC_API_KEY`;
+   `OPENAI_API_KEY` and `OPENAI_BASE_URL` for the second, OpenAI-compatible
+   provider). A key is never written to the vault, to settings, to logs, or to
+   any HTTP response, and a provider's address is never taken from a request.
+   With no provider configured the panel shows the setup options instead of a
+   composer.
 7. Enforce a hard per-turn budget on the server (summed output tokens plus an
    iteration cap); the model-side `task_budget` is only advisory.
 8. Ship the client half as an internal plugin (`hakdoc-agent`) written against
@@ -51,6 +54,7 @@ sketch) is in `.research/agent/` and is not part of the repository.
 | F5 | Agent plugins store provider keys through `app.secretStorage`, whose `getSecret` is synchronous. Those keys necessarily live in the browser. (verified: typings; both acceptance plugins use it) | "The key never reaches the browser" holds for the built-in agent's key only. Plugin keys are a separate, weaker trust class (§3.4). |
 | F6 | The server has no metadata index; `MetadataCache` lives in the page. (verified: `design/architecture.md`, `server/`) | The agent needs its own small server-side index for outline, links and backlinks (§7.4). |
 | F7 | Transcripts and file snapshots need storage outside the vault; the compose file mounts only `./vault`. (verified: `deploy/docker-compose.yml`) | New `HAKDOC_DATA_DIR` plus one volume line (§6.1). |
+| F8 | The owner wants a choice of provider, including a model that runs locally, and wants their own agents (Claude Code and the like, which run on a subscription) to reach the vault without any API key on the server. | A second `ModelBackend` for the OpenAI Chat Completions format (§3.1) and the MCP endpoint (§12) are both built. |
 
 ## 1. Landscape
 
@@ -214,6 +218,7 @@ Recommendation: `@anthropic-ai/sdk` with a hand-written loop, behind a narrow
 |---|---|---|
 | **`@anthropic-ai/sdk` 1.25.0, manual streaming loop** | **Chosen** | Human approval in the middle of a turn is the documented case for the manual loop rather than the SDK's tool runner. The loop depends on Claude-specific behaviour that must be passed through byte-for-byte: thinking blocks replayed unchanged, the stop-reason set (`refusal`, `model_context_window_exceeded`, `schema_enforcement_failed`, `pause_turn`), `thinking.display`, `output_config.effort` and `task_budget`, `eager_input_streaming`, `cache_control`. One dependency, 23 MB unpacked, pure JS. (verified: docs, npm; the sketch in §5.3 type-checks against 1.25.0) |
 | Vercel AI SDK (`ai` 7.1.18 + `@ai-sdk/anthropic` 4.0.127), as in v1 | Not for the agent core | It normalises messages into its own format, so exact replay of thinking blocks and day-one access to new request fields depend on the provider package keeping pace. (inferred; not tested) The v1 code is a single `streamText` call with no tools, written against an older major, and defaults to a Claude Sonnet 4 snapshot that is now retired. (verified: `.research/v1-ai/`, models page) It remains the sensible way to add non-Claude providers later, as a second `ModelBackend` with reduced fidelity. |
+| **OpenAI-compatible backend, own code over HTTP** (`server/agent/openai-backend.ts`) | **Built, as the second `ModelBackend`** | One wire format (Chat Completions with streaming and tool calls) reaches OpenAI, OpenRouter, Groq and local servers (Ollama, LM Studio), so it covers "another provider" and "a local model" with no dependency. Reduced fidelity by nature: no stored reasoning, no prompt caching, no task budget; the loop does not rely on any of them. The session history stays in one stored form and is translated per request, and a chat keeps the provider it started with. Providers are configured in the server environment only (never a base URL from a request). Details and the tolerated server differences: [server-api.md](server-api.md), "Providers". (verified: request and response shapes against the published OpenAPI description of the API and Ollama's compatibility page; behaviour against a local stand-in only, no real provider was called) |
 | Claude Agent SDK (`@anthropic-ai/claude-agent-sdk` 0.3.356) | Not in v1 | It is Claude Code as a library: it runs a bundled native binary (the `linux-arm64` package is 350 MB unpacked) as a subprocess, ships file and shell tools that act on real paths, and loads Claude Code settings. HakDoc needs vault-semantic tools, its own diff and approval UI and its own event stream, so nearly everything would be custom tools anyway. Its permission callback and file checkpointing are real advantages; revisit if a "power mode" with shell access is ever wanted. API-key auth only for third-party products. (verified: Agent SDK docs, npm) |
 | Claude Managed Agents | No | Anthropic hosts the loop and keeps session history until deleted; the vault and its tools are on the Pi, and the vault holds a diary. (verified: docs describe hosting and retention; fit judgement is ours) |
 
@@ -560,7 +565,7 @@ is not part of the stored history).
 | `max_tokens` | "The reply was cut off." | Continue |
 | `refusal` | "The model declined this request." plus `detail` when present | Retry with another model (re-sends the same user text as a new turn after switching the session model) |
 | `context_full` | "This conversation is full." | Continue in a new chat |
-| `error` with `detail` `invalid_api_key`, `permission_denied`, `rate_limited`, `stream_failed`, `api_<status>`, `server_restarted` | specific message; for `invalid_api_key` the setup instructions | Retry |
+| `error` with `detail` `invalid_api_key`, `permission_denied`, `rate_limited`, `stream_failed`, `timeout`, `api_<status>`, `server_restarted` | specific message; for `invalid_api_key` the setup instructions; for `timeout` "the model did not answer in time" (a slow local model: not retried automatically) | Retry |
 
 Server-side refusal fallback exists (`fallbacks: "default"` with beta
 `server-side-fallback-2026-07-01` on Opus 5.6 and Sonnet 5.6; not on Haiku 5.5)
@@ -628,8 +633,9 @@ only safe way to change `tools` for a conversation that holds thinking blocks.
 {
   "version": 1,
   "enabled": true,
-  "provider": "anthropic",
+  "provider": null,
   "model": "claude-opus-5-6",
+  "openaiModel": null,
   "quickModel": null,
   "effort": "medium",
   "writeMode": "ask",
@@ -654,8 +660,11 @@ only safe way to change `tools` for a conversation that holds thinking blocks.
 }
 ```
 
-- `provider`: only `"anthropic"` in v1; the field exists so a second backend
-  can be added without a format change.
+- `provider`: `"anthropic"`, `"openai"` or `null`. `null` (the default) follows the server
+  (`HAKDOC_AGENT_PROVIDER`, or whichever provider is configured). Only a provider that the server
+  environment configures can be used; its address and key are never settings.
+- `model`: the Claude model (one of `models`). `openaiModel`: the model name for the
+  OpenAI-compatible provider, `null` meaning the server's `HAKDOC_OPENAI_MODEL`.
 - `quickModel`: model for the inline quick actions (§9.6); `null` means `model`.
 - `effort`: `low | medium | high | xhigh | max`.
 - `excludedFolders`: vault-relative folders the agent may neither read nor
@@ -664,9 +673,10 @@ only safe way to change `tools` for a conversation that holds thinking blocks.
   overrides, applied on top of the file: `HAKDOC_AGENT_MODEL`,
   `HAKDOC_AGENT_ENABLED=0`.
 
-The settings UI tab ("Agent") shows: provider (read-only "Claude API"), key
-status ("Configured on the server" or "Not configured" with the instructions
-from §9.1), model picker, effort, write mode, show thinking, custom
+The settings UI tab ("Agent") shows: provider (a choice among the providers
+`GET /status` reports as configured; read-only when there is one), key
+status ("Configured on the server" or "Not configured" with the options
+from §9.1), the MCP connection details (§12), model picker, effort, write mode, show thinking, custom
 instructions, excluded folders, limits, and a "Test connection" button.
 
 ## 7. Tools
@@ -1335,26 +1345,46 @@ so they can be tuned without a client release.
 | Large inputs | Read cap 1 MiB per file and 60 000 chars per call; write cap 1 MiB; tool result cap 80 000 chars; turn text cap 20 000 chars. |
 | Private notes leaving the device | Unavoidable for any note the agent reads: it is sent to the Claude API. `excludedFolders` lets the user fence off folders. Say this plainly in the settings tab. |
 
-## 12. Later: the same tools over MCP
+## 12. The same tools over MCP
+
+Built. Reference: [server-api.md](server-api.md), "MCP endpoint"; code in
+`server/mcp/`, tests in `server/test/mcp.test.ts`.
 
 Goal: let Claude Code and other agents on the tailnet use the vault through
-HakDoc instead of through a desktop plugin.
+HakDoc instead of through a desktop plugin. For the owner this is the route
+that needs no API key: those agents bring their own model and subscription.
 
 - Endpoint `POST /mcp` on the same server (Streamable HTTP), outside `/api` so
-  the browser guard does not apply; guarded instead by a bearer token
-  `HAKDOC_MCP_TOKEN` from the server `.env` (endpoint disabled when unset) and
-  by Host-header validation. Mount it before the static-file fallback, which
-  otherwise answers every non-`/api` GET with the app shell.
-- Tools: the same registry, names, schemas, path rules and size caps as §7.
-- Default: **read-only** (the four read tools). Writes only with
-  `HAKDOC_MCP_WRITE=1`; MCP has no approval channel here, so writes behave as
-  auto mode: applied immediately, snapshotted, and listed in the panel as an
-  "External agent" session so the user can undo them.
-- Packages: `@modelcontextprotocol/server` 2.6.0 with
-  `@modelcontextprotocol/express` 2.0.3 (the v2 line; v1 is
-  `@modelcontextprotocol/sdk` 1.32.3). (verified: npm versions, repo README)
-  The HTTP transport API of v2 was **not** verified here; read the package
-  docs before coding.
+  the browser guard's client header is not required; guarded instead by the
+  host-name check, a refusal of cross-site browser requests, and a bearer token.
+  Mounted before the static-file fallback, which otherwise answers every
+  non-`/api` GET with the app shell.
+- Stateless: the SDK builds a fresh server per request, and serves the 2025
+  protocol generation the same way, so nothing is lost on a restart.
+- Token: `HAKDOC_MCP_TOKEN` when set, otherwise minted once and kept in the data
+  directory; shown to the owner by `GET /api/agent/mcp` and replaceable with
+  `POST /api/agent/mcp/token`. On by default; `HAKDOC_MCP=off` removes the
+  endpoint. (The earlier sketch had it disabled until a token was set; a
+  minted token makes "on" safe and saves the owner a step.)
+- Tools: the same registry, names, schemas, validators, path rules and size
+  caps as §7, with descriptions written for a model that has none of the
+  built-in agent's prompt. These texts are separate from `AGENT_TOOLS`, so
+  changing them does not touch `TOOLS_VERSION`.
+- Writes are allowed by default (`HAKDOC_MCP_WRITES=off` makes the endpoint
+  read-only). MCP has no approval channel here, so a write behaves as in auto
+  mode: applied at once, snapshotted, and recorded as a turn of an "external"
+  session that the panel lists, so the user can see the diff and undo it. Rate
+  and size limits bound what a looping client can leave behind.
+- Packages: `@modelcontextprotocol/server` 2.6 and `@modelcontextprotocol/node`
+  2.1 (the v2 line; `createMcpHandler` plus `toNodeHandler`), and
+  `@modelcontextprotocol/client` as a development dependency for the tests.
+  (verified: the SDK's serving, authorization and legacy-client guides and the
+  2026-07-28 transport specification were read before coding; behaviour is
+  tested with the SDK's own client in both protocol generations. No other MCP
+  client has been run against it.)
+- Claude Desktop cannot use it as a remote connector: those connect from
+  Anthropic's cloud and need a public address. (verified: Claude support
+  article on custom connectors, 2026-12-23)
 
 ## 13. Server module layout and dependencies
 
@@ -1363,6 +1393,8 @@ server/agent/
   index.ts          createAgentRouter({ config, vault, watcher }) → express.Router
   config.ts         settings load/save/validate, env overrides, key presence
   backend.ts        ModelBackend interface + Anthropic implementation (client creation)
+  openai-backend.ts second ModelBackend: OpenAI Chat Completions format over plain HTTP
+  external.ts       the vault for outside agents (MCP): tool calls without a loop, writes as external sessions
   loop.ts           runTurn (§5.3)
   prompt.ts         system prompt, context block, command presets
   sessions.ts       SessionStore: records, event log, seq allocation, SSE fan-out, restart recovery
@@ -1373,11 +1405,16 @@ server/agent/
     registry.ts     AGENT_TOOLS, TOOLS_VERSION, input validators, executor table
     paths.ts        resolveAgentPath (§7.1)
     read.ts  search.ts  info.ts  write.ts  daily.ts  move.ts
-  mcp.ts            (later)
+server/mcp/
+  index.ts          createMcp: the /mcp handler (guards, token, limits) and /api/agent/mcp
+  token.ts          the bearer token: from the environment or minted and stored
+  tools.ts          descriptions and instructions for outside models
 ```
 
 New runtime dependencies: `@anthropic-ai/sdk` ^1.25.0, `zod` ^4 (input
-validators; also the SDK's peer dependency), `diff` ^9. (verified: current
+validators; also the SDK's peer dependency), `diff` ^9,
+`@modelcontextprotocol/server` ^2.6 and `@modelcontextprotocol/node` ^2.1 (§12).
+The OpenAI-compatible backend adds none. (verified: current
 versions on npm, 2026-12-23) A date-format library is needed for daily-note
 names; share whatever the client bundles as `moment`.
 
