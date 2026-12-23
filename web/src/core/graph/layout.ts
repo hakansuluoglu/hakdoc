@@ -35,6 +35,8 @@ export class Simulation {
   private pinned = -1;
   private pinX = 0;
   private pinY = 0;
+  /** Force evaluations of the last step (a body or a whole cell against a node); tests read it. */
+  interactions = 0;
   alpha = 1;
   /** What `alpha` settles at: above zero while a node is dragged, so the layout keeps moving. */
   alphaTarget = 0;
@@ -136,6 +138,7 @@ export class Simulation {
     }
 
     // Repulsion between every pair, far groups taken as one body.
+    this.interactions = 0;
     if (repelStrength > 0) {
       this.buildTree();
       const strength = -repelStrength * 12 * alpha;
@@ -277,6 +280,7 @@ export class Simulation {
     let fx = 0;
     let fy = 0;
     let top = 0;
+    let count = 0;
     let stack = this.stack;
     stack[top++] = 0;
     while (top > 0) {
@@ -301,6 +305,7 @@ export class Simulation {
           const f = strength / d2;
           fx += dx * f;
           fy += dy * f;
+          count += 1;
         }
         continue;
       }
@@ -313,6 +318,7 @@ export class Simulation {
         const f = (strength * m) / d2;
         fx += dx * f;
         fy += dy * f;
+        count += 1;
         continue;
       }
       if (top + 4 > stack.length) {
@@ -327,5 +333,6 @@ export class Simulation {
     }
     this.vx[i]! += fx;
     this.vy[i]! += fy;
+    this.interactions += count;
   }
 }
