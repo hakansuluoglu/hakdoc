@@ -129,8 +129,11 @@ export interface SearchRequest {
   sortOrder: SortOrder;
 }
 
+/** One collator for every comparison: `localeCompare` with options builds one per call, which shows at 5,000 files. */
+const NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 function comparator(order: SortOrder): (a: TFile, b: TFile) => number {
-  const byName = (a: TFile, b: TFile): number => a.basename.localeCompare(b.basename, undefined, { numeric: true, sensitivity: 'base' }) || a.path.localeCompare(b.path);
+  const byName = (a: TFile, b: TFile): number => NAMES.compare(a.basename, b.basename) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   switch (order) {
     case 'alphabeticalReverse':
       return (a, b) => byName(b, a);

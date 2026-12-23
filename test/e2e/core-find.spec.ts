@@ -93,6 +93,41 @@ test.describe('quick switcher', () => {
     await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
     expect(problems).toEqual([]);
   });
+
+  test('offers aliases and unresolved links, and opens in a new tab with the modifier', async ({ page }, testInfo) => {
+    const problems = await boot(page);
+    await openNote(page, 'Markdown Tour');
+    const prompt = page.locator('.prompt.mod-quick-switcher');
+    const open = (): Promise<void> => page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+
+    await open();
+    await page.keyboard.type('start here');
+    const alias = prompt.locator('.suggestion-item').first();
+    await expect(alias.locator('.suggestion-title')).toHaveText('Start here');
+    await expect(alias.locator('.suggestion-note')).toHaveText('Welcome');
+    await expect(alias.locator('.suggestion-flair[aria-label="Alias"]')).toBeVisible();
+    await shot(page, testInfo, 'switcher-alias.png');
+
+    const tabs = (): Promise<number> => page.evaluate(() => {
+      let count = 0;
+      const app = (window as any).app;
+      app.workspace.iterateRootLeaves(() => count++);
+      return count;
+    });
+    const before = await tabs();
+    if (await isPhone(page)) await alias.tap();
+    else await page.keyboard.press(`${await modKey(page)}+Enter`);
+    await expect.poll(() => activePath(page)).toBe('Welcome.md');
+    if (!(await isPhone(page))) expect(await tabs()).toBe(before + 1);
+
+    await open();
+    await page.keyboard.type('unwritten');
+    const unresolved = prompt.locator('.suggestion-item.mod-unresolved');
+    await expect(unresolved.locator('.suggestion-title')).toHaveText('Unwritten Note');
+    await page.keyboard.press('Escape');
+    await expect(prompt).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
 });
 
 test.describe('command palette', () => {
@@ -122,6 +157,54 @@ test.describe('command palette', () => {
     await shot(page, testInfo, 'palette-dark.png');
     await page.keyboard.press('Escape');
     await expect(prompt).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test('runs editor commands on the editor it was opened from, and puts pinned commands first', async ({ page }, testInfo) => {
+    const problems = await boot(page);
+    await page.evaluate(async (path) => {
+      const app = (window as any).app;
+      await app.vault.create(path, 'word\n');
+      await app.workspace.openLinkText(path, '', false, { state: { mode: 'source' } });
+    }, `Palette target ${testInfo.project.name}.md`);
+    const editor = page.locator('.workspace-leaf.mod-active .cm-content');
+    await expect(editor).toBeVisible();
+    await page.evaluate(() => {
+      const view = (window as any).app.workspace.activeEditor;
+      view.editor.focus();
+      view.editor.setSelection({ line: 0, ch: 0 }, { line: 0, ch: 4 });
+    });
+    const palette = page.locator('.prompt.mod-command-palette');
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('command-palette:open'));
+    await page.keyboard.type('toggle bold');
+    await expect(palette.locator('.suggestion-item').first()).toContainText('Toggle bold');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => (window as any).app.workspace.activeEditor?.editor?.getValue())).toContain('**word**');
+
+    const instance = 'command-palette';
+    await page.evaluate((id) => (window as any).app.internalPlugins.getPluginById(id).instance.setPinned(['app:open-settings']), instance);
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('command-palette:open'));
+    const first = palette.locator('.suggestion-item').first();
+    await expect(first).toContainText('Open settings');
+    await expect(first.locator('.suggestion-flair[aria-label="Pinned"]')).toBeVisible();
+    await shot(page, testInfo, 'palette-pinned.png');
+    const listed = await page.evaluate((id) => (window as any).app.internalPlugins.getPluginById(id).instance.getCommands().map((command: any) => command.id), instance);
+    expect(listed[0]).toBe('app:open-settings');
+    expect(listed).not.toContain('command-palette:open');
+    await page.keyboard.press('Escape');
+
+    // The options page shows the pinned command and can let it go.
+    await page.evaluate(() => {
+      const app = (window as any).app;
+      app.setting.open();
+      app.setting.openTabById('command-palette');
+    });
+    const tab = page.locator('.vertical-tab-content');
+    await expect(tab.locator('.command-palette-pinned-item')).toContainText('Open settings');
+    await shot(page, testInfo, 'palette-settings.png');
+    await tab.locator('.command-palette-pinned-item [aria-label="Unpin"]').click();
+    await expect(tab.locator('.command-palette-pinned-item')).toHaveCount(0);
+    expect(await page.evaluate((id) => (window as any).app.internalPlugins.getPluginById(id).instance.pinned, instance)).toEqual([]);
     expect(problems).toEqual([]);
   });
 });
@@ -221,6 +304,77 @@ test.describe('find in the reading view', () => {
     await shot(page, testInfo, 'find-reading-last.png');
     await page.keyboard.press('Escape');
     await expect(bar).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('touch', () => {
+  test('every control of the three features is a full-size target on the phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'phone profile only');
+    const problems = await boot(page);
+    await openNote(page, 'Welcome');
+    /** Width and height of what a finger can hit: the element or the larger target it carries. */
+    const sizes = (selectors: string[]): Promise<Record<string, [number, number, number]>> =>
+      page.evaluate((list) => {
+        const out: Record<string, [number, number, number]> = {};
+        for (const selector of list) {
+          const el = document.querySelector(selector);
+          if (!el) continue;
+          const own = el.getBoundingClientRect();
+          const after = getComputedStyle(el, '::after');
+          const grow = after.content !== 'none' && after.position === 'absolute' ? -Math.min(parseFloat(after.left) || 0, 0) * 2 : 0;
+          const growY = after.content !== 'none' && after.position === 'absolute' ? -Math.min(parseFloat(after.top) || 0, 0) * 2 : 0;
+          out[selector] = [Math.round(own.width + grow), Math.round(own.height + growY), parseFloat(getComputedStyle(el).fontSize)];
+        }
+        return out;
+      }, selectors);
+    const expectTargets = async (selectors: string[]): Promise<void> => {
+      const measured = await sizes(selectors);
+      for (const selector of selectors) {
+        const size = measured[selector];
+        expect(size, `${selector} is on the page`).toBeTruthy();
+        expect(size![0], `${selector} width`).toBeGreaterThanOrEqual(44);
+        expect(size![1], `${selector} height`).toBeGreaterThanOrEqual(44);
+      }
+    };
+    const expectReadableFields = async (selectors: string[]): Promise<void> => {
+      const measured = await sizes(selectors);
+      // Below 16px iOS zooms the page when the field takes the focus.
+      for (const selector of selectors) expect(measured[selector]?.[2], `${selector} font size`).toBeGreaterThanOrEqual(16);
+    };
+
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+    await page.keyboard.type('a');
+    await expectTargets(['.prompt .suggestion-item', '.prompt .prompt-cancel-button', '.prompt .search-input-clear-button']);
+    await expectReadableFields(['.prompt input.prompt-input']);
+    await page.locator('.prompt .prompt-cancel-button').tap();
+    await expect(page.locator('.prompt')).toHaveCount(0);
+
+    await page.evaluate(() => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch('the'));
+    const pane = '.workspace-leaf-content[data-type="search"]';
+    await expect(page.locator(`${pane} .search-result-file-match`).first()).toBeVisible();
+    await expectTargets([
+      `${pane} .search-input-clear-button`,
+      `${pane} .input-right-decorator`,
+      `${pane} .search-row > .clickable-icon`,
+      `${pane} .search-results-result-count`,
+      `${pane} select.dropdown`,
+      `${pane} .search-result-file-title`,
+      `${pane} .collapse-icon`,
+      `${pane} .search-result-file-match`,
+    ]);
+    await expectReadableFields([`${pane} input[type="search"]`]);
+    await page.evaluate(() => (window as any).app.internalPlugins.getPluginById('global-search').instance.openGlobalSearch(''));
+    await expect(page.locator(`${pane} .search-suggest-item`).first()).toBeVisible();
+    await expectTargets([`${pane} .search-suggest-item`]);
+    await shot(page, testInfo, 'search-options-phone.png');
+
+    await page.evaluate(() => (window as any).app.workspace.openLinkText('Markdown Tour', '', false, { state: { mode: 'preview' } }));
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('editor:open-search'));
+    await page.keyboard.type('a');
+    await expect(page.locator('.document-search-count')).toHaveText(/of/);
+    await expectTargets(['.document-search-button', '.document-search-close-button', '.document-search-container .search-input-clear-button']);
+    await expectReadableFields(['.document-search-container input']);
     expect(problems).toEqual([]);
   });
 });

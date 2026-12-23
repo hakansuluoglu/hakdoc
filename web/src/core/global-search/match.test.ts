@@ -242,3 +242,32 @@ describe('prejudge', () => {
     }
   });
 });
+
+describe('a 5,000-note vault', () => {
+  it('is judged from the first pass in a fraction of a second', () => {
+    const files: SearchFile[] = Array.from({ length: 5000 }, (_, index) => ({
+      path: `Folder ${index % 40}/Sub ${index % 7}/Meeting notes ${index}.md`,
+      name: `Meeting notes ${index}.md`,
+      searchable: true,
+      cache: index % 3 === 0 ? CACHE : null,
+    }));
+    const { node } = parseQuery('budget (review OR plan) -draft tag:#cooking');
+    const has: ContentOracle = (needle) => needle !== 'draft';
+    const started = performance.now();
+    let kept = 0;
+    for (const file of files) if (prejudge(node!, file, has, false) !== 'no') kept++;
+    const elapsed = performance.now() - started;
+    expect(kept).toBe(Math.ceil(5000 / 3));
+    expect(elapsed).toBeLessThan(250);
+  });
+
+  it('matches the text of a screenful of notes in a few milliseconds', () => {
+    const text = Array.from({ length: 200 }, (_, index) => `Line ${index} of the meeting about the budget review and the plan.`).join('\n');
+    const { node } = parseQuery('budget (review OR plan) -draft');
+    const started = performance.now();
+    let hits = 0;
+    for (let index = 0; index < 40; index++) hits += matchFile(node!, { ...FILE, cache: null }, text, false)?.content.length ?? 0;
+    expect(hits).toBe(40 * 600);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+});
