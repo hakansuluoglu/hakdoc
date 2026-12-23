@@ -61,8 +61,12 @@ export class OutlineView extends ItemView {
   /** Folded headings, by {@link headingKeys}. */
   private collapsed = new Set<string>();
   private activeIndex = -1;
-  /** Until then the highlighted heading is the one that was clicked, whatever the scroll position says. */
-  private holdActiveUntil = 0;
+  /**
+   * The heading that was picked stays highlighted until the reader scrolls away from where the
+   * jump ended: at the end of a note the heading cannot reach the top edge, and the scroll
+   * position alone would point at the heading before it.
+   */
+  private picked: { index: number; scroll: number | null; settleUntil: number } | null = null;
   private scrollFrame: number | null = null;
   private generation = 0;
   private dragIndex = -1;
@@ -171,6 +175,7 @@ export class OutlineView extends ItemView {
     if (generation !== this.generation) return;
     this.signature = null;
     this.activeIndex = -1;
+    this.picked = null;
     this.setHeadings(headingsOfText(text));
     this.updateActive();
   }
@@ -182,6 +187,7 @@ export class OutlineView extends ItemView {
     // Typing below a heading moves lines and nothing else: the rows stay exactly as they are.
     if (signature === this.signature) return;
     this.signature = signature;
+    this.picked = null;
     this.render(false);
     this.updateActive();
   }
@@ -310,7 +316,6 @@ export class OutlineView extends ItemView {
   }
 
   private updateActive(): void {
-    if (Date.now() < this.holdActiveUntil) return;
     const file = this.follower.file;
     const view = file ? findMarkdownView(this.app, file) : null;
     let index = -1;
@@ -321,6 +326,16 @@ export class OutlineView extends ItemView {
         scroll = mode.getScroll?.() ?? 0;
       } catch {
         scroll = 0;
+      }
+      const picked = this.picked;
+      if (picked) {
+        if (picked.scroll === null || Date.now() < picked.settleUntil) {
+          // Still the jump itself.
+          picked.scroll = scroll;
+          return;
+        }
+        if (Math.abs(scroll - picked.scroll) < 0.75) return;
+        this.picked = null;
       }
       // A heading a hair below the top edge still counts as the one being read.
       index = currentHeadingIndex(this.headings, Math.floor(scroll + 0.05));
@@ -393,7 +408,7 @@ export class OutlineView extends ItemView {
       await leaf.openFile(file);
     }
     const view = leaf.view;
-    this.holdActiveUntil = Date.now() + 700;
+    this.picked = { index, scroll: null, settleUntil: Date.now() + 500 };
     this.setActive(index, false);
     if (view instanceof MarkdownView) {
       // Cursor and flash first, then the heading goes to the top edge like a jump to an anchor.
@@ -493,8 +508,8 @@ export class OutlineView extends ItemView {
   }
 
   private clearDropMark(): void {
-    for (const el of Array.from(this.treeEl.querySelectorAll('.is-being-dragged-over, .mod-drop-before, .mod-drop-after'))) {
-      el.removeClasses(['is-being-dragged-over', 'mod-drop-before', 'mod-drop-after']);
+    for (const el of Array.from(this.treeEl.querySelectorAll('.mod-drop-before, .mod-drop-after'))) {
+      el.removeClasses(['mod-drop-before', 'mod-drop-after']);
     }
   }
 
@@ -504,7 +519,7 @@ export class OutlineView extends ItemView {
     if (!target) return;
     evt.preventDefault();
     if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'move';
-    target.row.addClasses(['is-being-dragged-over', target.where === 'before' ? 'mod-drop-before' : 'mod-drop-after']);
+    target.row.addClass(target.where === 'before' ? 'mod-drop-before' : 'mod-drop-after');
   }
 
   private onDrop(evt: DragEvent): void {

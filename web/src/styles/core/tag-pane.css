@@ -1,0 +1,5 @@
+/* Tags: under its parent a nested tag shows its own name only; a flat list shows the whole path. */
+
+.tag-container .tree-item-children .tag-pane-tag-parent {
+  display: none;
+}

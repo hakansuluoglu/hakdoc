@@ -13,8 +13,8 @@ const DEFAULT_SLOP = 10;
 
 /**
  * Calls `handler` with the closest ancestor matching `selector` (inside `root`) once a single
- * finger has rested on it. The click and the context menu that would follow the press are
- * swallowed. Mouse and pen are left alone: they have a right button. Returns the cleanup.
+ * finger has rested on it. The mouse events, the click and the context menu that would follow the
+ * press are swallowed. Mouse and pen are left alone: they have a right button. Returns the cleanup.
  */
 export function onLongPress(
   root: HTMLElement | Document,
@@ -24,8 +24,11 @@ export function onLongPress(
 ): () => void {
   const delay = options.delay ?? DEFAULT_DELAY;
   const slop = options.slop ?? DEFAULT_SLOP;
+  const doc = root instanceof Document ? root : root.ownerDocument;
   let timer: number | null = null;
   let start: { x: number; y: number } | null = null;
+  /** The handler ran and the finger is still down. */
+  let fired = false;
   let swallowUntil = 0;
 
   const cancel = (): void => {
@@ -36,6 +39,7 @@ export function onLongPress(
 
   const onStart = (evt: TouchEvent): void => {
     cancel();
+    fired = false;
     if (evt.touches.length !== 1 || !(evt.target instanceof Element)) return;
     const target = evt.target.closest<HTMLElement>(selector);
     if (!target || !root.contains(target)) return;
@@ -46,7 +50,7 @@ export function onLongPress(
       timer = null;
       start = null;
       if (!target.isConnected) return;
-      swallowUntil = Date.now() + 1000;
+      fired = true;
       handler(target, point, evt);
     }, delay);
   };
@@ -55,9 +59,22 @@ export function onLongPress(
     const touch = evt.touches[0];
     if (!touch || Math.abs(touch.clientX - start.x) > slop || Math.abs(touch.clientY - start.y) > slop) cancel();
   };
-  // Lifting the finger after the handler ran still produces a click (and, on Android, a context menu).
+  const onEnd = (evt: TouchEvent): void => {
+    cancel();
+    if (!fired) return;
+    fired = false;
+    // Lifting the finger would be followed by mouse events and a click on whatever is under it
+    // by now (the menu or sheet the press opened, which would close again). Cancelling the touch
+    // end keeps the browser from producing them; the timed guard below covers browsers that do anyway.
+    if (evt.cancelable) evt.preventDefault();
+    swallowUntil = Date.now() + 400;
+  };
+  const onCancel = (): void => {
+    cancel();
+    fired = false;
+  };
   const swallow = (evt: Event): void => {
-    if (Date.now() > swallowUntil) return;
+    if (!fired && Date.now() > swallowUntil) return;
     if (evt.type === 'click') swallowUntil = 0;
     evt.preventDefault();
     evt.stopPropagation();
@@ -66,17 +83,16 @@ export function onLongPress(
   const target = root as HTMLElement;
   target.addEventListener('touchstart', onStart, { passive: true });
   target.addEventListener('touchmove', onMove, { passive: true });
-  target.addEventListener('touchend', cancel);
-  target.addEventListener('touchcancel', cancel);
-  target.addEventListener('click', swallow, true);
-  target.addEventListener('contextmenu', swallow, true);
+  target.addEventListener('touchend', onEnd, { passive: false });
+  target.addEventListener('touchcancel', onCancel);
+  const guarded = ['mousedown', 'mouseup', 'click', 'contextmenu'] as const;
+  for (const type of guarded) doc.addEventListener(type, swallow, true);
   return () => {
     cancel();
     target.removeEventListener('touchstart', onStart);
     target.removeEventListener('touchmove', onMove);
-    target.removeEventListener('touchend', cancel);
-    target.removeEventListener('touchcancel', cancel);
-    target.removeEventListener('click', swallow, true);
-    target.removeEventListener('contextmenu', swallow, true);
+    target.removeEventListener('touchend', onEnd);
+    target.removeEventListener('touchcancel', onCancel);
+    for (const type of guarded) doc.removeEventListener(type, swallow, true);
   };
 }
