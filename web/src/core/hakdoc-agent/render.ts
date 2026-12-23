@@ -4,17 +4,36 @@
 // could have the model write text for any of them. Which text a processor would take is decided by
 // the parser, so rewriting the source never matches it reliably; instead an answer goes through the
 // same parser and sanitiser and then only through the app's own processors, never the registry.
+import { parseLinktext } from '@obsidian';
 import type { App, Component } from 'obsidian';
 import { createStandaloneContext, setRenderHooks } from '@obsidian/markdown/context';
-import { loadEmbeds } from '@obsidian/markdown/embeds';
+import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, loadEmbeds, VIDEO_EXTENSIONS } from '@obsidian/markdown/embeds';
 import { lineBreaksOption, parseNote, sanitizeSection, settleAll } from '@obsidian/markdown/pipeline';
 import { builtinPostProcessors } from '@obsidian/markdown/post-processors';
 import { isSafeMath } from './safe-math';
 
+const MEDIA_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS]);
+
+/**
+ * An embedded note would be rendered whole, as a note: its remote images and plugin blocks
+ * included, none of it checked like the answer. So only pictures, sounds and videos of the vault
+ * stay embeds; any other embed becomes a link to what it names.
+ */
+function linkNonMediaEmbeds(app: App, el: HTMLElement): void {
+  for (const span of Array.from(el.querySelectorAll<HTMLElement>('.internal-embed:not(.is-loaded)'))) {
+    const src = span.getAttribute('src') ?? '';
+    const file = app.metadataCache.getFirstLinkpathDest(parseLinktext(src).path, '');
+    if (file && MEDIA_EXTENSIONS.has(file.extension.toLowerCase())) continue;
+    const text = span.textContent?.trim() || span.getAttribute('alt') || src;
+    span.replaceWith(createEl('a', { cls: 'internal-link', text, attr: { href: src, 'data-href': src } }));
+  }
+}
+
 /**
  * Renders `markdown` (an answer, after `safeMarkdown`) into `el`, like `MarkdownRenderer.render`
  * but with the built-in post-processors only, without drawing diagrams (the diagram library puts
- * HTML labels, images from anywhere included, on the page) and typesetting only plain maths.
+ * HTML labels, images from anywhere included, on the page), typesetting only plain maths, and
+ * embedding only media files of the vault.
  */
 export function renderAnswer(app: App, markdown: string, el: HTMLElement, component: Component): Promise<void> {
   try {
@@ -31,6 +50,7 @@ export function renderAnswer(app: App, markdown: string, el: HTMLElement, compon
       const source = math.textContent ?? '';
       if (!isSafeMath(source)) math.replaceWith(math.classList.contains('math-block') ? `$$${source}$$` : `$${source}$`);
     }
+    linkNonMediaEmbeds(app, el);
 
     const ctx = createStandaloneContext({ el, sourcePath: '', frontmatter, component });
     setRenderHooks(ctx, { app, component, isView: false, depth: 0, ancestors: [] });
@@ -50,7 +70,8 @@ export function renderAnswer(app: App, markdown: string, el: HTMLElement, compon
         depth: 0,
         ancestors: [],
         displayMode: true,
-        render: (text, target, _sourcePath, owner) => renderAnswer(app, text, target, owner),
+        // Only media embeds are left, and none of them renders Markdown.
+        render: () => Promise.resolve(),
       }),
     );
     return settleAll(ctx.promises);
