@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 // Quick switcher, command palette and search, driven the way a user would on the built app.
 
@@ -11,6 +11,12 @@ async function boot(page: Page): Promise<string[]> {
   await page.goto('/');
   await page.waitForFunction(() => (window as any).app?.workspace?.layoutReady === true, undefined, { timeout: 20_000 });
   return problems;
+}
+
+/** A screenshot for the eye, taken after the opening animations have ended. */
+async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: testInfo.outputPath(name) });
 }
 
 /** The modifier the app calls `Mod` on the platform the page believes it runs on. */
@@ -38,7 +44,7 @@ test.describe('quick switcher', () => {
     await openNote(page, 'Welcome');
     await openNote(page, 'Markdown Tour');
 
-    if (await isPhone(page)) await page.locator('.mobile-navbar-action-quick-switcher').click();
+    if (await isPhone(page)) await page.locator('.mobile-navbar-action-quick-switcher').tap();
     else await page.keyboard.press(`${await modKey(page)}+o`);
 
     const prompt = page.locator('.prompt.mod-quick-switcher');
@@ -49,12 +55,12 @@ test.describe('quick switcher', () => {
     await expect(titles.nth(0)).toHaveText('Markdown Tour');
     await expect(titles.nth(1)).toHaveText('Welcome');
     await expect(prompt.locator('.suggestion-item.is-selected')).toHaveCount(1);
-    await page.screenshot({ path: testInfo.outputPath('switcher-empty.png') });
+    await shot(page, testInfo, 'switcher-empty.png');
 
     await page.keyboard.type('gunluk');
     await expect(titles.first()).toHaveText('Günlük Notlar');
     await expect(prompt.locator('.suggestion-item').first().locator('.suggestion-highlight').first()).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('switcher-query.png') });
+    await shot(page, testInfo, 'switcher-query.png');
 
     await page.keyboard.press('Enter');
     await expect(prompt).toHaveCount(0);
@@ -73,7 +79,7 @@ test.describe('quick switcher', () => {
     const create = prompt.locator('.suggestion-item.mod-create');
     await expect(create).toBeVisible();
     await expect(create.locator('.suggestion-title')).toHaveText(name);
-    await page.screenshot({ path: testInfo.outputPath('switcher-create.png') });
+    await shot(page, testInfo, 'switcher-create.png');
     await create.click();
     await expect(prompt).toHaveCount(0);
     await expect.poll(() => activePath(page)).toBe(`${name}.md`);
@@ -82,7 +88,7 @@ test.describe('quick switcher', () => {
     await page.keyboard.type('markdown tour#lists');
     const heading = prompt.locator('.suggestion-item').first();
     await expect(heading.locator('.suggestion-title')).toContainText('Lists and tasks');
-    await page.screenshot({ path: testInfo.outputPath('switcher-heading.png') });
+    await shot(page, testInfo, 'switcher-heading.png');
     await page.keyboard.press('Enter');
     await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
     expect(problems).toEqual([]);
@@ -101,11 +107,11 @@ test.describe('command palette', () => {
     await expect(prompt).toBeVisible();
     await expect(prompt.locator('input.prompt-input')).toBeFocused();
     expect(await prompt.locator('.suggestion-item').count()).toBeGreaterThan(20);
-    await page.screenshot({ path: testInfo.outputPath('palette-empty.png') });
+    await shot(page, testInfo, 'palette-empty.png');
 
     await page.keyboard.type('toggle light');
     await expect(prompt.locator('.suggestion-item').first()).toContainText(/light/i);
-    await page.screenshot({ path: testInfo.outputPath('palette-query.png') });
+    await shot(page, testInfo, 'palette-query.png');
     await page.keyboard.press('Enter');
     await expect(prompt).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.body.classList.contains('theme-dark'))).toBe(!before);
@@ -113,7 +119,7 @@ test.describe('command palette', () => {
     // The command just run is first the next time.
     await page.evaluate(() => (window as any).app.commands.executeCommandById('command-palette:open'));
     await expect(prompt.locator('.suggestion-item').first()).toContainText(/light/i);
-    await page.screenshot({ path: testInfo.outputPath('palette-dark.png') });
+    await shot(page, testInfo, 'palette-dark.png');
     await page.keyboard.press('Escape');
     await expect(prompt).toHaveCount(0);
     expect(problems).toEqual([]);
@@ -133,23 +139,23 @@ test.describe('search', () => {
     const pane = page.locator('.workspace-leaf-content[data-type="search"]');
     await expect(pane.locator('.search-result-file-title').first()).toBeVisible();
     await expect(pane.locator('.search-result-file-matched-text').first()).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('search-results.png') });
+    await shot(page, testInfo, 'search-results.png');
 
     await openSearch(page, 'tag:#reference');
     await expect(pane.locator('.search-result-file-title')).toHaveCount(1);
     await expect(pane.locator('.search-result-file-title .tree-item-inner')).toHaveText('Markdown Tour');
-    await page.screenshot({ path: testInfo.outputPath('search-tag.png') });
+    await shot(page, testInfo, 'search-tag.png');
 
     await openSearch(page, 'line:(struck highlighted)');
     await expect(pane.locator('.search-result-file-match').first()).toContainText('highlighted');
     await pane.locator('.search-result-file-match').first().click();
     await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
     await page.waitForTimeout(400);
-    await page.screenshot({ path: testInfo.outputPath('search-opened.png') });
+    await shot(page, testInfo, 'search-opened.png');
 
     await openSearch(page, '');
     await expect(pane.locator('.search-suggest-item').first()).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('search-empty.png') });
+    await shot(page, testInfo, 'search-empty.png');
     expect(problems).toEqual([]);
   });
 });
