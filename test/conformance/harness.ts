@@ -448,6 +448,24 @@ export class Scenario {
     );
   }
 
+  /**
+   * Presses a plugin's ribbon button. On the tablet and desktop layout the ribbon is a strip on the
+   * left edge; on a phone its actions are in the menu of the bottom bar.
+   */
+  async ribbon(title: string): Promise<void> {
+    const { page } = this;
+    if (this.isPhone) {
+      await page.locator('.mobile-navbar-action-menu .clickable-icon').tap();
+      const item = page.locator('.menu .menu-item', { hasText: title });
+      await expect(item).toBeVisible();
+      await item.tap();
+    } else {
+      const button = page.locator(`.side-dock-ribbon-action[aria-label="${title}"]`);
+      await expect(button).toBeVisible();
+      await button.click();
+    }
+  }
+
   /** Runs a command the way the command palette does. */
   async command(id: string): Promise<boolean> {
     return this.page.evaluate((commandId) => (window as any).app.commands.executeCommandById(commandId), id);

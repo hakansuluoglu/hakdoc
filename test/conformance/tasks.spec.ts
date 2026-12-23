@@ -73,7 +73,26 @@ test('Tasks lists tasks across notes and completes them', async ({ open }) => {
     await expect(modal).toBeVisible();
     const description = modal.locator('#description');
     await expect(description).toHaveValue('Oil the gate hinge');
+    // The dialog's open animation must be over before it is measured and photographed.
+    await page.waitForTimeout(400);
     await s.shot('edit task modal');
+    const layout = await modal.evaluate((el) => {
+      const rect = (selector: string): DOMRect => el.querySelector(selector)!.getBoundingClientRect();
+      const fields = Array.from(el.querySelectorAll('form.tasks-modal > section:not(.tasks-modal-button-section)'), (section) => section.getBoundingClientRect());
+      const apply = rect('.tasks-modal-button-section button');
+      return {
+        buttonsTop: rect('.tasks-modal-button-section').top,
+        lastFieldBottom: Math.max(...fields.map((field) => field.bottom)),
+        contentFits: el.querySelector('.modal-content')!.scrollHeight <= el.querySelector('.modal-content')!.clientHeight + 1,
+        applyHeight: apply.height,
+        applyBottom: apply.bottom,
+        viewport: window.innerHeight,
+      };
+    });
+    // With a real keyboard there is no on-screen one to make room for: the buttons close the form.
+    if (!s.isPhone && layout.contentFits) expect(layout.buttonsTop).toBeGreaterThanOrEqual(layout.lastFieldBottom - 1);
+    expect(layout.applyBottom).toBeLessThanOrEqual(layout.viewport);
+    if (s.isPhone) expect(layout.applyHeight).toBeGreaterThanOrEqual(44);
     await description.fill('Oil the gate hinge and the latch');
     await modal.locator('#due').fill('2027-01-15');
     await modal.locator('button[type=submit], button.mod-cta').first().click();
