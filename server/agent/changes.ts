@@ -521,7 +521,7 @@ export class ChangeStore {
             result.conflicts.push({ path: file.path, reason: 'missing' });
             continue;
           }
-          manifest.entries.push({
+          const entry: ManifestEntry = {
             kind: 'move',
             path: file.path,
             existed: true,
@@ -529,11 +529,17 @@ export class ChangeStore {
             afterPath: from,
             afterHash: file.baseHash,
             ...(stored.folders[i] ? { folder: true } : {}),
-          });
+          };
+          manifest.entries.push(entry);
           await this.saveManifest(manifest);
           this.watcher.expect(file.path, origin);
           this.watcher.expect(from, origin);
-          await this.vault.rename(file.path, from);
+          try {
+            await this.vault.rename(file.path, from);
+          } catch (error) {
+            manifest.entries = manifest.entries.filter((candidate) => candidate !== entry);
+            throw error;
+          }
           this.index.pathMoved(file.path, from);
           result.restored.push(from);
           continue;

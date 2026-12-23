@@ -8,7 +8,8 @@
 #   ~/hakdoc/app/                 source, synced from this checkout
 #   ~/hakdoc/vault/               the vault (never overwritten by a deploy)
 #   ~/hakdoc/data/                server-side state (agent sessions, stored secrets)
-#   ~/hakdoc/.env                 optional secrets (API keys), never synced
+#   ~/hakdoc/.env                 optional settings and secrets, never synced. The built-in agent
+#                                 needs ANTHROPIC_API_KEY here; deploy/env.example lists every variable.
 #   ~/hakdoc/docker-compose.yml
 set -euo pipefail
 

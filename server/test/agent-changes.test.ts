@@ -404,6 +404,51 @@ describe('undo', () => {
     ]);
   });
 
+  it('reverts a move with its link rewrites as one change', async () => {
+    await t.write('Notes/Source.md', 'see [[Target]]\n');
+    await t.write('Notes/Target.md', '# Target\n\nself link [[Source]]\n');
+    const sessionId = await t.session({ writeMode: 'auto' });
+    const { turnId, events } = await autoTurn(sessionId, [{ name: 'move_path', input: { from: 'Notes/Target.md', to: 'Notes/Goal.md' } }]);
+    const changeId = ofType(events, 'change.proposed')[0]!.change.id;
+    expect(await t.read('Notes/Source.md')).toBe('see [[Goal]]\n');
+
+    const result = await (await t.agent('POST', `/changes/${changeId}/undo`, {})).json();
+    expect(result.conflicts).toEqual([]);
+    expect([...result.restored].sort()).toEqual(['Notes/Source.md', 'Notes/Target.md']);
+    expect(await t.read('Notes/Source.md')).toBe('see [[Target]]\n');
+    expect(await t.read('Notes/Target.md')).toBe('# Target\n\nself link [[Source]]\n');
+    expect(await t.exists('Notes/Goal.md')).toBe(false);
+    // Everything is back, so the turn has nothing left that an undo would have to change.
+    const whole = await (await t.agent('POST', `/turns/${turnId}/undo`, {})).json();
+    expect(whole.conflicts).toEqual([]);
+    expect(await t.read('Notes/Source.md')).toBe('see [[Target]]\n');
+    expect(await t.exists('Notes/Target.md')).toBe(true);
+    expect(await t.exists('Notes/Goal.md')).toBe(false);
+  });
+
+  it('keeps snapshots and change records for recent turns only', async () => {
+    const sessionId = await t.session({ writeMode: 'auto' });
+    const old = await autoTurn(sessionId, [{ name: 'write_note', input: { path: 'Old.md', content: 'old' } }]);
+    const agentDir = path.join(t.dataDir, 'agent');
+    expect(await fs.readdir(path.join(agentDir, 'snapshots'))).toEqual([old.turnId]);
+
+    // Make that turn 40 days old with 50 newer turns after it.
+    const session = await t.hakdoc.agent.service.store.load(sessionId);
+    const first = session.meta.turns[0]!;
+    first.startedAt -= 40 * 24 * 60 * 60 * 1000;
+    first.finishedAt = first.startedAt + 1000;
+    for (let i = 0; i < 50; i++) {
+      session.meta.turns.push({ id: `t_filler${String(i).padStart(6, '0')}`, startedAt: Date.now(), finishedAt: Date.now(), reason: 'end_turn', firstSeq: 0, lastSeq: 0, changeIds: [], outputTokens: 0 });
+    }
+    const recent = await autoTurn(sessionId, [{ name: 'write_note', input: { path: 'Recent.md', content: 'recent' } }]);
+    // The old turn's snapshot and change record are gone; the recent one's stay.
+    expect(await fs.readdir(path.join(agentDir, 'snapshots'))).toEqual([recent.turnId]);
+    expect(await fs.readdir(path.join(agentDir, 'changes'))).toHaveLength(1);
+    const detail = await (await t.agent('GET', `/sessions/${sessionId}`)).json();
+    expect(detail.turns[0]).toMatchObject({ id: old.turnId, pruned: true, undoable: false });
+    expect(await t.read('Old.md')).toBe('old');
+  });
+
   it('survives a restart: a turn applied before it can still be undone after', async () => {
     const sessionId = await t.session({ writeMode: 'auto' });
     const { turnId } = await autoTurn(sessionId, [

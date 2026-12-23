@@ -382,11 +382,9 @@ export class AgentService {
   cancelTurn(sessionId: string, turnId: string): void {
     const meta = this.store.meta(sessionId);
     if (!meta.turns.some((turn) => turn.id === turnId)) throw new AgentError('ENOENT', 'no such turn');
-    if (meta.activeTurn !== turnId) return; // Already finished: cancelling is idempotent.
-    const sessions = this.store.runningSessions().filter((session) => session.meta.id === sessionId);
-    for (const session of sessions) {
-      if (session.running?.turnId === turnId) session.running.abort.abort();
-    }
+    // A turn that already finished is left alone: cancelling is idempotent.
+    const session = this.store.runningSessions().find((candidate) => candidate.meta.id === sessionId);
+    if (session?.running?.turnId === turnId) session.running.abort.abort();
   }
 
   private async executeTurn(session: LiveSession, turn: TurnRecord, backend: ModelBackend, settings: AgentSettings, localTime: string): Promise<void> {

@@ -153,6 +153,9 @@ export class AnthropicBackend implements ModelBackend {
       // The key from the server environment is the only credential: never an auth token or a
       // signed-in profile that happens to exist on the machine.
       authToken: null,
+      // The SDK can log requests and responses (note text, in other words) when asked to through
+      // its environment variable. Nothing of a conversation belongs in the server log.
+      logLevel: 'off',
       ...(options.fetch ? { fetch: options.fetch } : {}),
       ...(options.baseURL ? { baseURL: options.baseURL } : {}),
       ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }),
