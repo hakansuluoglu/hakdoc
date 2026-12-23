@@ -350,7 +350,11 @@
   }
 
   .metadata-property-key {
-    flex-basis: auto;
+    flex: 0 0 auto;
     width: 100%;
+  }
+
+  .metadata-property-value {
+    flex: 0 0 auto;
   }
 }
