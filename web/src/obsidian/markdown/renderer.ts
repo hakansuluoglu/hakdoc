@@ -44,7 +44,7 @@ function renderInto(
     }
 
     const ctx = createStandaloneContext({ el, sourcePath: path, frontmatter, component: component ?? null });
-    const trail = findEmbedTrail(el);
+    const trail = findEmbedTrail(el, component);
     const depth = trail?.depth ?? 0;
     const ancestors = trail?.ancestors ?? [];
     setRenderHooks(ctx, { app, component: component ?? null, isView: false, depth, ancestors });

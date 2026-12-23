@@ -184,9 +184,10 @@ describe('markup inserted after sanitising', () => {
 
   it('strips script, handlers and script URLs from a diagram', () => {
     const fragment = sanitizeDiagram(
-      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><style>.node{fill:red}</style><script>alert(2)</script>' +
+      '<svg id="d1" xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><style>#d1 .node{fill:red} body{display:none}</style><script>alert(2)</script>' +
         '<a href="javascript:alert(3)"><text>label</text></a>' +
         '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img src="x" onerror="alert(4)"><span>html label</span></div></foreignObject></svg>',
+      'd1',
     );
     const host = document.body.createDiv();
     host.appendChild(fragment);
@@ -196,6 +197,8 @@ describe('markup inserted after sanitising', () => {
     const report = audit(host);
     expect(report.handlers).toEqual([]);
     expect(report.scriptUrls).toEqual([]);
+    // A stylesheet that could not be checked rule by rule is not kept at all.
+    for (const style of Array.from(host.querySelectorAll('style'))) expect(style.textContent).not.toContain('body');
   });
 });
 

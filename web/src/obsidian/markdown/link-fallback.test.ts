@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Its own file: the fallback lives on `document.body` for the life of the page, so it must not share
 // a document with tests that install it for other apps.
 import { describe, expect, it } from 'vitest';
@@ -15,7 +16,6 @@ describe('document-wide link fallback', () => {
     registerBuiltins(fake.app as unknown as I.AppInternal);
 
     const pane = document.body.createDiv({ cls: 'plugin-pane' });
-    // happy-dom keeps the sanitiser inert, which does not matter for what is tested here.
     await MarkdownRenderer.render(fake.app, '[[Target#Heading]] and #tag', pane, 'Elsewhere.md', new Component());
     const link = pane.querySelector('a.internal-link') as HTMLElement;
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });

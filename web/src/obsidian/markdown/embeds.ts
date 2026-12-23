@@ -33,17 +33,51 @@ export interface EmbedTrail {
 }
 
 // The embedded note is rendered by whoever owns the `md` creator, through the public
-// `MarkdownRenderer.render`, which has no parameter for nesting. The trail is therefore kept on
-// the host element, and a render finds it by walking up from its target element.
-const trails = new WeakMap<Element, EmbedTrail>();
+// `MarkdownRenderer.render` or a reading view of its own, neither of which has a parameter for
+// nesting. So the trail is remembered for the host element and for the component the creator
+// returned, and a render finds it from its target element (walking up) or, when that element is
+// not under the host yet, from the component or owner it was given.
+const trails = new WeakMap<object, EmbedTrail>();
 
-/** The trail of the nearest embed host at or above `el`, or `null` outside any embed. */
-export function findEmbedTrail(el: Element | null): EmbedTrail | null {
+/**
+ * The trail of the nearest embed host at or above `el`; failing that, the trail recorded for one
+ * of `owners` (the component passed to `render`, the owner of a reading view). `null` outside any
+ * embed.
+ */
+export function findEmbedTrail(el: Element | null, ...owners: Array<object | null | undefined>): EmbedTrail | null {
   for (let node: Element | null = el; node; node = node.parentElement) {
     const trail = trails.get(node);
     if (trail) return trail;
   }
+  for (const owner of owners) {
+    const trail = owner ? trails.get(owner) : undefined;
+    if (trail) return trail;
+  }
   return null;
+}
+
+/**
+ * Last line of defence against a chain of embeds whose nesting cannot be traced at all (a creator
+ * that renders into a detached element with a component of its own): no note is being loaded as an
+ * embed more than this many times at once. Far above anything a real note does.
+ */
+const MAX_CONCURRENT_LOADS_PER_NOTE = 64;
+const activeLoads = new WeakMap<object, Map<string, number>>();
+
+function beginNoteLoad(app: object, path: string): (() => void) | null {
+  let counts = activeLoads.get(app);
+  if (!counts) activeLoads.set(app, (counts = new Map()));
+  const current = counts.get(path) ?? 0;
+  if (current >= MAX_CONCURRENT_LOADS_PER_NOTE) return null;
+  counts.set(path, current + 1);
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    const now = (counts.get(path) ?? 1) - 1;
+    if (now <= 0) counts.delete(path);
+    else counts.set(path, now);
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -153,7 +187,13 @@ function loadEmbed(span: HTMLElement, env: EmbedEnvironment): Promise<unknown> |
     return;
   }
 
-  trails.set(span, { depth: env.depth + 1, ancestors: [...env.ancestors, env.sourcePath] });
+  const endLoad = isNote ? beginNoteLoad(env.app, file.path) : () => {};
+  if (!endLoad) {
+    showFileCard(span, file, env);
+    return;
+  }
+  const trail: EmbedTrail = { depth: env.depth + 1, ancestors: [...env.ancestors, env.sourcePath] };
+  trails.set(span, trail);
   let embed: I.EmbedComponent;
   try {
     embed = creator(
@@ -163,17 +203,31 @@ function loadEmbed(span: HTMLElement, env: EmbedEnvironment): Promise<unknown> |
     );
   } catch (error) {
     console.error(error);
+    endLoad();
     span.empty();
     showFileCard(span, file, env);
     return;
   }
+  trails.set(embed, trail);
+  // The host of a note embed in rendered Markdown is always this inline span; whatever the creator
+  // builds inside it, themes select on these two classes (markdown.md §4.6).
+  if (isNote) span.addClass('markdown-embed', 'inline-embed');
   // Loaded here rather than through `addChild`: the parent may never be loaded (plugins pass a
   // fresh component to `MarkdownRenderer.render`), and the result of `load()` is what to wait for.
-  const loading = embed.load() as unknown;
+  let loading: unknown;
+  try {
+    loading = embed.load() as unknown;
+  } catch (error) {
+    console.error(error);
+  }
   env.component.addChild(embed);
   if (loading && typeof (loading as Promise<unknown>).then === 'function') {
-    return (loading as Promise<unknown>).catch((error: unknown) => console.error(error));
+    return (loading as Promise<unknown>).then(endLoad, (error: unknown) => {
+      endLoad();
+      console.error(error);
+    });
   }
+  endLoad();
 }
 
 /** Loads every embed placeholder under `root` that is not loaded yet; returns what to wait for. */

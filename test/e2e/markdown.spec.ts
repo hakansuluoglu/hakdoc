@@ -599,4 +599,116 @@ test.describe('reading view in a real browser', () => {
     expect(report.drawn).toBeGreaterThan(0);
     expect(report.label).toBe('Page 2 of 3');
   });
+
+  test('a diagram cannot restyle the page through its stylesheet', async ({ page }) => {
+    const errors = await open(page);
+    const report = await page.evaluate(async () => {
+      const api = HakDocMarkdown;
+      const marker = document.body.createDiv({ cls: 'outside-marker', text: 'outside' });
+      const before = { body: getComputedStyle(document.body).backgroundColor, marker: getComputedStyle(marker).display };
+      const opened = api.openView('Note.md', {});
+      const init = (css: string): string => `%%{init: {"themeCSS": ${JSON.stringify(css)}}}%%`;
+      const text = [
+        '```mermaid',
+        init('body { background-color: rgb(255, 0, 0) !important; } .outside-marker { display: none !important; }'),
+        'graph TD',
+        '  A --> B',
+        '```',
+        '',
+        '```mermaid',
+        init('} body { background-color: rgb(255, 0, 0) !important; } .outside-marker { display: none !important; } .x {'),
+        'graph TD',
+        '  C --> D',
+        '```',
+        '',
+        '```mermaid',
+        init('@import url("/evil.css"); :root:has(svg) .outside-marker { display: none !important; } .node rect { stroke-width: 7px; }'),
+        'graph TD',
+        '  E --> F',
+        '```',
+      ].join('\n');
+      opened.view.set(text, true);
+      await opened.view.whenRendered();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      const diagrams = Array.from(document.querySelectorAll('.el-pre > .mermaid')) as HTMLElement[];
+      const unscoped: string[] = [];
+      for (const style of Array.from(document.querySelectorAll('.mermaid style')) as HTMLStyleElement[]) {
+        const id = style.closest('svg')!.id;
+        for (const rule of Array.from(style.sheet?.cssRules ?? [])) {
+          if (rule instanceof CSSStyleRule && !rule.selectorText.split(',').every((selector) => selector.trim().startsWith(`#${id}`))) unscoped.push(rule.selectorText);
+          if (!(rule instanceof CSSStyleRule) && !(rule instanceof CSSKeyframesRule) && !(rule instanceof CSSMediaRule)) unscoped.push(rule.cssText.slice(0, 40));
+        }
+      }
+      const node = diagrams[0]!.querySelector('.node rect, .node polygon, .node path');
+      return {
+        drawn: diagrams.map((diagram) => diagram.querySelector('svg') !== null),
+        styles: document.querySelectorAll('.mermaid style').length,
+        // The library's own look survived: a node has the stroke its stylesheet gives it.
+        styled: node ? getComputedStyle(node).strokeWidth : null,
+        after: { body: getComputedStyle(document.body).backgroundColor, marker: getComputedStyle(marker).display },
+        before,
+        unscoped,
+        direct: {
+          kept: api.scopeDiagramCss('#d .a, #d .b { color: red } #d { fill: blue } @keyframes k { from { opacity: 0 } }', 'd'),
+          dropped: api.scopeDiagramCss('body { color: red } #d, body { color: red } #dd .a { color: red } :root:has(#d) body { color: red } @import url(x.css); @font-face { font-family: x; src: url(x) }', 'd'),
+          nested: api.scopeDiagramCss('#d { :root:has(&) body { color: red } }', 'd'),
+          media: api.scopeDiagramCss('@media all { body { color: red } #d .a { color: blue } }', 'd'),
+        },
+      };
+    });
+    console.log('[markdown e2e] diagram styles:', JSON.stringify(report));
+    expect(errors).toEqual([]);
+    expect(report.after).toEqual(report.before);
+    expect(report.unscoped).toEqual([]);
+    // The bundled Mermaid styles through one shared stylesheet and custom properties on the diagram,
+    // and has no per-diagram <style>; if a later version brings one back, `unscoped` above is what
+    // holds it to its diagram. Either way the library's own look is there.
+    expect(report.drawn).toEqual([true, true, true]);
+    expect(report.styled).not.toBeNull();
+    expect(report.direct.kept).toContain('#d .a, #d .b');
+    expect(report.direct.kept).toContain('@keyframes k');
+    expect(report.direct.dropped).toBe('');
+    expect(report.direct.nested).toBe('');
+    expect(report.direct.media).not.toContain('body');
+    expect(report.direct.media).toContain('#d .a');
+  });
+
+  test('images far below the fold do not hold up "render complete"', async ({ page }) => {
+    const errors = await open(page);
+    const report = await page.evaluate(async () => {
+      const api = HakDocMarkdown;
+      const opened = api.openView('Note.md', { 'pixel.png': '' });
+      const filler = Array.from({ length: 400 }, (_unused, index) => `Paragraph ${index}.`).join('\n\n');
+      // An image that loads, one that fails, a raw one, an embed: all in sections that are detached.
+      const text = `${filler}\n\n![ok](${location.origin}/resource/pixel.png)\n\n![broken](${location.origin}/resource/missing.png)\n\n<img src="pixel.png">\n\n![[pixel.png]]\n`;
+      let unloaded = 0;
+      const processor = (el: HTMLElement, ctx: any): void => {
+        const child = new api.MarkdownRenderChild(el);
+        child.onunload = () => void unloaded++;
+        ctx.addChild(child);
+      };
+      api.MarkdownPreviewRenderer.registerPostProcessor(processor);
+      const started = performance.now();
+      opened.view.set(text, true);
+      await opened.view.whenRendered();
+      const firstMs = performance.now() - started;
+
+      // "Render complete" is also when the children of replaced sections are unloaded.
+      const edited = performance.now();
+      opened.view.set(text.replace('Paragraph 3.', 'Paragraph three.'), false);
+      await opened.view.whenRendered();
+      const editMs = performance.now() - edited;
+      api.MarkdownPreviewRenderer.unregisterPostProcessor(processor);
+      const images = opened.view.sections.flatMap((section: any) => Array.from(section.el.querySelectorAll('img')) as HTMLImageElement[]);
+      return { firstMs, editMs, unloaded, images: images.map((image: HTMLImageElement) => [image.isConnected, image.complete, image.naturalWidth]) };
+    });
+    console.log('[markdown e2e] images below the fold:', JSON.stringify(report));
+    expect(errors).toEqual([]);
+    expect(report.images).toHaveLength(4);
+    // Well under the 10 s limit that an image which never answers would cost.
+    expect(report.firstMs).toBeLessThan(5000);
+    expect(report.editMs).toBeLessThan(3000);
+    expect(report.unloaded).toBe(1);
+  });
 });

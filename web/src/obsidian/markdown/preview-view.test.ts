@@ -672,6 +672,56 @@ describe('embeds in a reading view', () => {
     expect(h.owner.changes).toEqual([]);
   });
 
+  it('stops a cycle when the registered creator renders into a detached element and attaches it later', async () => {
+    const h = tracked(harness('Note.md', { 'A.md': 'In A.\n\n![[B]]', 'B.md': 'In B.\n\n![[A]]' }));
+    const registry = (h.fake.app as unknown as { embedRegistry: EmbedRegistry }).embedRegistry;
+    const { MarkdownRenderer } = await import('./renderer');
+    let created = 0;
+    // The nesting cannot be read off the DOM here: the target is not under the host while rendering.
+    registry.registerExtension('md', (context, file) => {
+      created++;
+      const component = new Component() as Component & { containerEl: HTMLElement };
+      component.containerEl = context.containerEl;
+      component.onload = (async () => {
+        const detached = createDiv({ cls: 'markdown-preview-view markdown-rendered' });
+        await MarkdownRenderer.render(context.app, h.fake.files.get(file!.path) ?? '', detached, file!.path, component);
+        context.containerEl.appendChild(detached);
+      }) as never;
+      return component as never;
+    });
+    await h.set('![[A]]');
+    // A, then B inside it, then a card where A would come round again.
+    expect(created).toBe(2);
+    const text = h.view.sizerEl.textContent ?? '';
+    expect(text).toContain('In A.');
+    expect(text).toContain('In B.');
+    expect(h.view.sizerEl.querySelectorAll('.file-embed.mod-generic')).toHaveLength(1);
+    expect(h.view.sizerEl.querySelector('.internal-embed')!.classList.contains('markdown-embed')).toBe(true);
+  });
+
+  it('bounds a chain whose nesting cannot be traced at all', async () => {
+    const h = tracked(harness('Note.md', { 'A.md': 'In A.\n\n![[B#Part]]', 'B.md': '# Part\n\n![[A#Top]]' }));
+    const registry = (h.fake.app as unknown as { embedRegistry: EmbedRegistry }).embedRegistry;
+    const { MarkdownRenderer } = await import('./renderer');
+    let created = 0;
+    // Worst case: a detached target and a component the loader has never seen, embedding by
+    // subpath so that no note is recognised as embedding itself.
+    registry.registerExtension('md', (context, file) => {
+      created++;
+      const component = new Component();
+      component.onload = (async () => {
+        const detached = createDiv();
+        await MarkdownRenderer.render(context.app, h.fake.files.get(file!.path) ?? '', detached, file!.path, new Component());
+        context.containerEl.appendChild(detached);
+      }) as never;
+      return component as never;
+    });
+    await h.set('![[A#Top]]');
+    expect(created).toBeGreaterThan(5);
+    expect(created).toBeLessThanOrEqual(128);
+    expect(h.view.sizerEl.querySelectorAll('.file-embed.mod-generic').length).toBeGreaterThan(0);
+  });
+
   it('unloads an embed whose section went away', async () => {
     const h = tracked(harness());
     const registry = (h.fake.app as unknown as { embedRegistry: EmbedRegistry }).embedRegistry;

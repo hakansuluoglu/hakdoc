@@ -5,6 +5,7 @@ import { Component } from '../../web/src/obsidian/base/component';
 import { loadMathJax, loadPrismLanguage } from '../../web/src/obsidian/base/loaders';
 import { parseMarkdown } from '../../shared/markdown/parse.ts';
 import { registerBuiltins } from '../../web/src/obsidian/markdown/builtins';
+import { scopeDiagramCss } from '../../web/src/obsidian/markdown/post-processors';
 import { MarkdownPreviewView } from '../../web/src/obsidian/markdown/preview-view';
 import { MarkdownRenderChild } from '../../web/src/obsidian/markdown/render-child';
 import { MarkdownPreviewRenderer, MarkdownRenderer } from '../../web/src/obsidian/markdown/renderer';
@@ -85,6 +86,7 @@ const api = {
   openView,
   parseMarkdown,
   registerBuiltins,
+  scopeDiagramCss,
 };
 
 (window as unknown as { HakDocMarkdown: typeof api }).HakDocMarkdown = api;

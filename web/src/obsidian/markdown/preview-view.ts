@@ -623,7 +623,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       runPostProcessors(el, ctx);
 
       // Embeds load after every processor has seen the section (markdown.md §4.6).
-      const trail = findEmbedTrail(this.containerEl);
+      const trail = findEmbedTrail(this.containerEl, this.owner);
       const app = this.app;
       ctx.promises.push(
         ...loadEmbeds(el, {
@@ -686,7 +686,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       containerEl: this.sizerEl,
       el: section.el,
     };
-    const trail = findEmbedTrail(this.containerEl);
+    const trail = findEmbedTrail(this.containerEl, this.owner);
     setRenderHooks(ctx, {
       app: this.app,
       component: this,

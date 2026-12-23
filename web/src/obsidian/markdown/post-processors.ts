@@ -49,26 +49,96 @@ function footnoteIds(el: HTMLElement, ctx: Context): void {
 
 let mermaidCounter = 0;
 
+/** Splits a selector list at its top-level commas (not those inside `:is(…)` and the like). */
+function splitSelectors(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < list.length; index++) {
+    const char = list[index];
+    if (char === '(' || char === '[') depth++;
+    else if (char === ')' || char === ']') depth--;
+    else if (char === ',' && depth === 0) {
+      out.push(list.slice(start, index));
+      start = index + 1;
+    }
+  }
+  out.push(list.slice(start));
+  return out.map((selector) => selector.trim());
+}
+
+/**
+ * The part of a diagram's stylesheet that can only ever style that diagram: rules whose every
+ * selector starts at the diagram's own id, and keyframes. `null` when the text cannot be checked.
+ *
+ * A `<style>` element applies to the whole document wherever it sits, and a diagram's text can set
+ * the library's theme CSS, so the stylesheet is note-controlled text like any other.
+ */
+export function scopeDiagramCss(css: string, id: string): string | null {
+  if (typeof CSSStyleSheet !== 'function') return null;
+  let sheet: CSSStyleSheet;
+  try {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+  } catch {
+    return null;
+  }
+  const scope = `#${typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id}`;
+  const scoped = (selector: string): boolean => {
+    if (!selector.startsWith(scope)) return false;
+    const next = selector.charAt(scope.length);
+    // The id itself, not a longer id that merely begins with it.
+    return next === '' || !/[\w-\\]/.test(next);
+  };
+  const keep = (rules: CSSRuleList): string => {
+    let out = '';
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) {
+        // A nested rule can refer back to its parent from anywhere in a selector (`:root:has(&)`).
+        const nested = (rule as CSSStyleRule & { cssRules?: CSSRuleList }).cssRules;
+        if (nested && nested.length > 0) continue;
+        if (splitSelectors(rule.selectorText).every(scoped)) out += `${rule.cssText}\n`;
+      } else if (rule instanceof CSSKeyframesRule) {
+        out += `${rule.cssText}\n`;
+      } else if (rule instanceof CSSMediaRule) {
+        const inner = keep(rule.cssRules);
+        if (inner) out += `@media ${rule.conditionText} {\n${inner}}\n`;
+      }
+      // `@import`, `@font-face`, `@namespace` and anything else: dropped.
+    }
+    return out;
+  };
+  return keep(sheet.cssRules);
+}
+
 /**
  * Mermaid sanitises its own output in strict mode; it goes through our sanitiser once more so that
  * the result does not depend on that. Same allowances as the library's: its labels are HTML inside
- * `foreignObject`, and the diagram's own `<style>` carries its look.
+ * `foreignObject`, and the diagram's own `<style>` carries its look, cut down to the rules that are
+ * scoped to the diagram (`id` is the id the diagram was rendered under).
  */
-export function sanitizeDiagram(svg: string): DocumentFragment {
-  const fragment = getSanitizer().sanitize(svg, {
+export function sanitizeDiagram(svg: string, id: string): DocumentFragment {
+  const sanitised = getSanitizer().sanitize(svg, {
     ADD_TAGS: ['foreignObject'],
     ADD_ATTR: ['dominant-baseline'],
     HTML_INTEGRATION_POINTS: { foreignobject: true },
     RETURN_DOM_FRAGMENT: true,
   }) as unknown as DocumentFragment | null;
-  return fragment ? document.adoptNode(fragment) : document.createDocumentFragment();
+  const fragment = sanitised ? document.adoptNode(sanitised) : document.createDocumentFragment();
+  for (const style of Array.from(fragment.querySelectorAll('style'))) {
+    const css = scopeDiagramCss(style.textContent ?? '', id);
+    if (css === null) style.remove();
+    else style.textContent = css;
+  }
+  return fragment;
 }
 
 async function drawMermaid(host: HTMLElement, source: string): Promise<void> {
   try {
     const mermaid = await loadMermaid();
-    const result = await mermaid.render(`mermaid-${Date.now().toString(36)}-${mermaidCounter++}`, source);
-    host.replaceChildren(sanitizeDiagram(String(result?.svg ?? '')));
+    const id = `mermaid-${Date.now().toString(36)}-${mermaidCounter++}`;
+    const result = await mermaid.render(id, source);
+    host.replaceChildren(sanitizeDiagram(String(result?.svg ?? ''), id));
   } catch (error) {
     // Show what was written, so a typo in a diagram is fixable from the reading view.
     host.empty();
