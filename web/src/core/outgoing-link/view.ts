@@ -9,7 +9,7 @@ import { excludedRanges, findMentions, findMentionsInText, type Mention } from '
 import { ResultTree, openNoteFromPane, type ResultEntry, type ResultMatch } from '../backlink/kit/result-tree';
 import { compareNames } from '../backlink/kit/sort';
 import { asButton, enableTreeKeyboard, refreshTreeTabStop } from '../backlink/kit/tree';
-import { collectOutgoing, outgoingSignature, type OutgoingLink } from './model';
+import { collectOutgoing, firstWord, lineNumbers, outgoingSignature, wordsOf, type OutgoingLink } from './model';
 import { STRINGS } from './strings';
 
 export const OUTGOING_VIEW_TYPE = 'outgoing-link';
@@ -23,6 +23,17 @@ interface OutgoingState {
 /** Names shorter than this are not looked for: a note called "A" would match every sentence. */
 const MIN_NAME_LENGTH = 3;
 const NAMES_PER_PASS = 400;
+
+interface NameEntry {
+  /** As written, trimmed. */
+  name: string;
+  /** Lower-cased. */
+  key: string;
+  /** Lower-cased first word, `null` for a name that starts with another character. */
+  first: string | null;
+  /** The notes that have this name or alias, in vault order. */
+  owners: O.TFile[];
+}
 
 export class OutgoingLinkView extends ItemView {
   hoverPopover: O.HoverPopover | null = null;
@@ -44,6 +55,12 @@ export class OutgoingLinkView extends ItemView {
   /** Text that arrived while the pane was hidden; read when it is shown again. */
   private unseenText: string | null = null;
   private unlinkedSignature: string | null = null;
+  /** `text` and its metadata, parsed once for each text. */
+  private parsed: { text: string; meta: ReturnType<typeof extractMetadata> } | null = null;
+  /** The names and aliases of every note, built again only after one of them changed. */
+  private nameTable: NameEntry[] | null = null;
+  /** The aliases of each note as the name table has them, to tell a save that changes them. */
+  private tableAliases = new Map<string, string>();
 
   constructor(leaf: O.WorkspaceLeaf) {
     super(leaf);
@@ -125,6 +142,18 @@ export class OutgoingLinkView extends ItemView {
     const reresolve = (): void => this.renderLinks(false);
     this.registerEvent(metadataCache.on('resolved', reresolve));
     this.registerEvent(vault.on('rename', reresolve));
+    const forgetNames = (): void => {
+      this.nameTable = null;
+    };
+    this.registerEvent(
+      metadataCache.on('changed', (file) => {
+        if (this.nameTable && this.tableAliases.get(file.path) !== this.aliasesOf(file).join('\n')) forgetNames();
+      }),
+    );
+    this.registerEvent(metadataCache.on('deleted', forgetNames));
+    this.registerEvent(vault.on('create', forgetNames));
+    this.registerEvent(vault.on('delete', forgetNames));
+    this.registerEvent(vault.on('rename', forgetNames));
     this.follower.start();
   }
 
@@ -211,7 +240,7 @@ export class OutgoingLinkView extends ItemView {
     const file = this.follower.file;
     const isNote = !!file && file.extension === 'md';
     if (isNote) {
-      const meta = extractMetadata(this.text);
+      const meta = this.metadata();
       const refs = [...(meta.links ?? []), ...(meta.embeds ?? []), ...(meta.frontmatterLinks ?? [])];
       this.links = collectOutgoing(refs, (linkpath) => this.app.metadataCache.getFirstLinkpathDest(getLinkpath(linkpath), file.path)?.path ?? null);
     } else {
@@ -236,6 +265,11 @@ export class OutgoingLinkView extends ItemView {
         if (row.dataset.key === focusedKey) row.focus({ preventScroll: true });
       }
     }
+  }
+
+  private metadata(): ReturnType<typeof extractMetadata> {
+    if (this.parsed === null || this.parsed.text !== this.text) this.parsed = { text: this.text, meta: extractMetadata(this.text) };
+    return this.parsed.meta;
   }
 
   private focusedKey(): string | null {
@@ -322,21 +356,20 @@ export class OutgoingLinkView extends ItemView {
     }
     const text = this.text;
     const lower = text.toLocaleLowerCase();
-    const { metadataCache, vault } = this.app;
-    // Name → the note it stands for; a name shared by two notes goes to the first.
+    const words = wordsOf(text);
+    // Name → the note it stands for; a name shared by two notes goes to the first other one.
     const owners = new Map<string, O.TFile>();
     const names: string[] = [];
-    for (const other of vault.getMarkdownFiles()) {
-      if (other === file) continue;
-      const aliases = parseFrontMatterAliases(metadataCache.getFileCache(other)?.frontmatter ?? null) ?? [];
-      for (const name of [other.basename, ...aliases]) {
-        const key = name.trim().toLocaleLowerCase();
-        if (key.length < MIN_NAME_LENGTH || owners.has(key) || !lower.includes(key)) continue;
-        owners.set(key, other);
-        names.push(name.trim());
-      }
+    for (const entry of this.names()) {
+      // A name that starts with a word can only be mentioned where that word is; the look through
+      // the whole text is left for the few names that pass.
+      if (entry.first !== null && !words.has(entry.first)) continue;
+      const owner = entry.owners.find((other) => other !== file);
+      if (!owner || !lower.includes(entry.key)) continue;
+      owners.set(entry.key, owner);
+      names.push(entry.name);
     }
-    const exclude = excludedRanges(extractMetadata(text));
+    const exclude = excludedRanges(this.metadata());
     const found = new Map<O.TFile, Mention[]>();
     for (let start = 0; start < names.length; start += NAMES_PER_PASS) {
       for (const mention of findMentions(text, names.slice(start, start + NAMES_PER_PASS), exclude)) {
@@ -354,8 +387,8 @@ export class OutgoingLinkView extends ItemView {
     let total = 0;
     for (const mentions of found.values()) total += mentions.length;
     // Typing elsewhere in the note changes nothing a row shows: leave the list alone then.
-    const lineOf = (offset: number): number => text.slice(0, offset).split('\n').length;
-    const signature = targets.map((target) => `${target.path}\u0001${(found.get(target) ?? []).map((mention) => `${mention.text}@${lineOf(mention.from)}`).join(',')}`).join('\u0002');
+    const lines = lineNumbers(text, Array.from(found.values()).flatMap((mentions) => mentions.map((mention) => mention.from)));
+    const signature = targets.map((target) => `${target.path}\u0001${(found.get(target) ?? []).map((mention) => `${mention.text}@${lines.get(mention.from)}`).join(',')}`).join('\u0002');
     if (signature === this.unlinkedSignature && !this.unlinked.isEmpty) return;
     this.unlinkedSignature = signature;
     this.unlinkedCountEl.setText(String(total));
@@ -367,6 +400,31 @@ export class OutgoingLinkView extends ItemView {
       }),
     );
     this.paneEl.scrollTop = paneScroll;
+  }
+
+  /** The names and aliases of every note, from the table while no note or alias changed. */
+  private names(): NameEntry[] {
+    if (this.nameTable) return this.nameTable;
+    const byKey = new Map<string, NameEntry>();
+    this.tableAliases.clear();
+    for (const other of this.app.vault.getMarkdownFiles()) {
+      const aliases = this.aliasesOf(other);
+      this.tableAliases.set(other.path, aliases.join('\n'));
+      for (const raw of [other.basename, ...aliases]) {
+        const name = raw.trim();
+        const key = name.toLocaleLowerCase();
+        if (key.length < MIN_NAME_LENGTH) continue;
+        const entry = byKey.get(key);
+        if (!entry) byKey.set(key, { name, key, first: firstWord(name), owners: [other] });
+        else if (entry.owners[entry.owners.length - 1] !== other) entry.owners.push(other);
+      }
+    }
+    this.nameTable = Array.from(byKey.values());
+    return this.nameTable;
+  }
+
+  private aliasesOf(file: O.TFile): string[] {
+    return parseFrontMatterAliases(this.app.metadataCache.getFileCache(file)?.frontmatter ?? null) ?? [];
   }
 
   private mentionMatch(file: O.TFile, target: O.TFile, text: string, mention: Mention): ResultMatch {
