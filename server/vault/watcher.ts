@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import chokidar, { type FSWatcher } from 'chokidar';
+import { isUnaddressableName } from './paths.ts';
 import type { Stat } from './vault-fs.ts';
 
 export interface VaultChange {
@@ -86,6 +87,8 @@ export class VaultWatcher extends EventEmitter<{ change: [VaultChange]; ready: [
   private emitChange(event: VaultChange['event'], absolute: string, stats?: import('node:fs').Stats): void {
     const vaultPath = this.toVaultPath(absolute);
     if (vaultPath === '' || vaultPath.startsWith('..')) return;
+    // Here, not in `ignored`: chokidar turns backslashes into slashes before it asks that.
+    if (vaultPath.split('/').some(isUnaddressableName)) return;
     const change: VaultChange = { event, path: vaultPath };
     if (stats) {
       const isDir = stats.isDirectory();

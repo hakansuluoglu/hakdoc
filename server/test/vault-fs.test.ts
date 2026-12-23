@@ -119,3 +119,28 @@ describe('symlinks that lead out of the vault', () => {
     expect(await fs.readFile(path.join(root, 'keep.md'), 'utf8')).toBe('note');
   });
 });
+
+describe('names with a backslash', () => {
+  // A legal file name on Linux and macOS (a synced `Projects\Plan.md`), but clients read a backslash
+  // as a separator: such an entry must not become a second name for `Projects/Plan.md`.
+  const odd = 'Projects\\Plan.md';
+
+  beforeEach(async () => {
+    await put('Projects/Plan.md', 'the real note');
+    await put(odd, 'odd file');
+  });
+
+  it('are left out of tree and list', async () => {
+    expect((await vault.tree()).map((entry) => entry.path)).toEqual(['Projects', 'Projects/Plan.md']);
+    expect(await vault.list('')).toEqual({ files: [], folders: ['Projects'] });
+  });
+
+  it('are refused, never rewritten to another path', async () => {
+    await expect(vault.resolver.resolve(odd)).rejects.toMatchObject({ code: 'EINVAL' });
+    await expect(vault.remove(odd)).rejects.toMatchObject({ code: 'EINVAL' });
+    await expect(vault.trash(odd)).rejects.toMatchObject({ code: 'EINVAL' });
+    await expect(vault.write(odd, 'overwritten')).rejects.toMatchObject({ code: 'EINVAL' });
+    expect(await fs.readFile(path.join(root, 'Projects/Plan.md'), 'utf8')).toBe('the real note');
+    expect(await fs.readFile(path.join(root, odd), 'utf8')).toBe('odd file');
+  });
+});

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { PathResolver, VaultError, baseName, isHiddenPath, parentOf } from './paths.ts';
+import { PathResolver, VaultError, baseName, isHiddenPath, isUnaddressableName, parentOf } from './paths.ts';
 
 export interface Stat {
   type: 'file' | 'folder';
@@ -97,6 +97,7 @@ export class VaultFs {
       translate(error, vaultPath);
     }
     for (const entry of entries) {
+      if (isUnaddressableName(entry.name)) continue;
       const childPath = vaultPath ? `${vaultPath}/${entry.name}` : entry.name;
       const kind = await this.kindOf(entry, path.join(absolute, entry.name));
       if (kind === 'folder') result.folders.push(childPath);
@@ -121,7 +122,7 @@ export class VaultFs {
       }
       entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
+        if (entry.name.startsWith('.') || isUnaddressableName(entry.name)) continue;
         const childPath = vaultPath ? `${vaultPath}/${entry.name}` : entry.name;
         const childAbsolute = path.join(absolute, entry.name);
         let stats: import('node:fs').Stats;

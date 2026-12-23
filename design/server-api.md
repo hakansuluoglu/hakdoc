@@ -6,7 +6,11 @@ Implementation: `server/`; tests: `server/test/`.
 ## Conventions
 
 - **Paths** are vault-relative with forward slashes and no leading slash; the
-  vault root is the empty string. `.` and `..` segments are rejected. Unicode is
+  vault root is the empty string. `.` and `..` segments are rejected, and so is
+  any `\` (`EINVAL`): it is refused rather than read as a separator, because on
+  Linux and macOS it is part of a file name. A file or folder whose name
+  contains `\` is left out of `/fs/tree`, `/fs/list` and change events, since
+  clients would read it as another path. Unicode is
   passed through untouched. Paths can never leave the vault (symlinks that point
   outside are refused unless `HAKDOC_FOLLOW_SYMLINKS=1`). A path that goes
   through a symlink whose target does not exist is refused too (`EACCES`),

@@ -51,6 +51,14 @@ export function baseName(vaultPath: string): string {
   return index === -1 ? vaultPath : vaultPath.slice(index + 1);
 }
 
+/**
+ * A name clients cannot address: they read a backslash as a separator, so `Projects\Plan.md` would
+ * stand for `Projects/Plan.md`. Such entries are left out of listings and change events.
+ */
+export function isUnaddressableName(name: string): boolean {
+  return name.includes('\\');
+}
+
 /** True when any segment starts with a dot (config folder, trash, VCS folders…). */
 export function isHiddenPath(vaultPath: string): boolean {
   return vaultPath.split('/').some((segment) => segment.startsWith('.'));
@@ -87,6 +95,11 @@ export class PathResolver {
    * works for paths that are about to be created.
    */
   async resolve(input: unknown): Promise<{ vaultPath: string; absolute: string }> {
+    // Refused, not rewritten: on Linux and macOS a backslash is part of a file name, so turning it
+    // into a separator would aim the call at another file.
+    if (typeof input === 'string' && input.includes('\\')) {
+      throw new VaultError('EINVAL', 'path must use forward slashes; "\\" is not allowed');
+    }
     const vaultPath = normalizeVaultPath(input);
     const absolute = this.absolute(vaultPath);
     if (!this.followSymlinks) {
