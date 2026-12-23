@@ -589,6 +589,28 @@ describe('how a turn can end', () => {
     expect(m.lastTurn().context).toMatchObject({ activeFile: 'Projects/Plan.md' });
   });
 
+  it('retries a preset request with the text it was expanded to, so the preset does not end up twice', async () => {
+    const m = await ended('end_turn');
+    const id = m.api.sessionList[0]!.id;
+    // What the server logs for `daily` with "buy milk": the preset is already in the text.
+    const turnId = m.api.startTurn(id, 'Append to today’s daily note: buy milk', { command: 'daily' });
+    m.api.finishTurn(id, turnId, { reason: 'error', detail: 'rate_limited' });
+    await m.flush();
+    m.button(t('end.retry')).click();
+    await m.flush();
+    expect(m.lastTurn().text).toBe('Append to today’s daily note: buy milk');
+    expect(m.lastTurn().command).toBeUndefined();
+  });
+
+  it('keeps what is being typed when an earlier message is retried', async () => {
+    const m = await ended('error', 'rate_limited');
+    m.type('half a new message');
+    m.button(t('end.retry')).click();
+    await m.flush();
+    expect(m.api.called('sendTurn')).toHaveLength(2);
+    expect((m.$('.hakdoc-agent-input') as HTMLTextAreaElement).value).toBe('half a new message');
+  });
+
   it('explains a restart of the server', async () => {
     const m = await ended('error', 'server_restarted');
     expect(m.text('.hakdoc-agent-end-note')).toBe(t('end.error.server_restarted'));

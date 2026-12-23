@@ -139,6 +139,16 @@ describe('agent settings tab', () => {
     expect(s.seen.at(-1)).toMatchObject({ writeMode: 'auto', showThinking: false, excludedFolders: ['Journal', 'Private/Health'] });
   });
 
+  it('saves what was typed a moment before the settings close, instead of dropping it', async () => {
+    const s = await open((api) => (api.statusValue = configuredStatus()));
+    change(s.row(t('settings.excluded')).querySelector('textarea')!, 'Journal', 'input');
+    change(s.row(t('settings.instructions')).querySelector('textarea')!, 'Be brief.', 'input');
+    // Closed (Esc, the close button, Back on a phone) well within the typing pause.
+    s.tab.hide();
+    await settle(800);
+    expect(s.api.called('updateSettings').map((call) => call[0])).toEqual([{ excludedFolders: ['Journal'] }, { instructions: 'Be brief.' }]);
+  });
+
   it('shows the limits the server exposes and saves a changed one in the server\'s unit', async () => {
     const s = await open((api) => (api.statusValue = configuredStatus()));
     const value = (name: string): string => (s.row(name).querySelector('input') as HTMLInputElement).value;

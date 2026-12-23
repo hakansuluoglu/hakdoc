@@ -49,6 +49,17 @@ function capture(editor: Editor): Captured {
   };
 }
 
+/**
+ * True when the note still reads as captured around the selection. The selection alone says
+ * nothing at a bare cursor, and its line and column point elsewhere once lines came in above.
+ */
+function stillThere(editor: Editor, captured: Captured): boolean {
+  if (editor.getRange(captured.from, captured.to) !== captured.selection) return false;
+  const text = editor.getValue();
+  const end = editor.posToOffset(captured.to);
+  return text.slice(Math.max(0, end - captured.before.length), end) === captured.before && text.slice(end, end + captured.after.length) === captured.after;
+}
+
 /** The text that replaces the selection for `mode`, and what it replaces. */
 export function plannedEdit(selection: string, result: string, mode: ApplyMode, action: QuickAction): { before: string; after: string } {
   if (mode === 'replace') return { before: selection, after: result };
@@ -141,7 +152,7 @@ export class QuickActionModal extends Modal {
     const { from, to, selection } = this.captured;
     const edit = plannedEdit(selection, this.result, this.mode, action);
     // The note may have changed underneath (typing in another pane, a sync): never write over that.
-    if (editor.getRange(from, to) !== selection) {
+    if (!stillThere(editor, this.captured)) {
       void host.copy(this.result);
       host.notice(t('quick.moved'));
       this.close();

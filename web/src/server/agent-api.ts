@@ -279,8 +279,15 @@ export class AgentEventStream {
       } catch {
         return;
       }
-      if (typeof event.seq !== 'number' || event.seq <= this.lastSeq) return; // Already delivered.
-      this.lastSeq = event.seq;
+      if (typeof event.seq !== 'number') return;
+      if (event.seq <= this.lastSeq) {
+        // A block's full text is logged when the block closes, numbered as its last delta, so it
+        // can follow events that came while the block was open. It is passed on, and the reducer
+        // applies it to its block; anything else at or below the mark was delivered already.
+        if (event.type !== 'block.delta' || !event.full) return;
+      } else {
+        this.lastSeq = event.seq;
+      }
       // A received event is proof the connection works: the next interruption retries quickly again.
       this.attempts = 0;
       if (!this.stopped) this.options.onEvent(event);
