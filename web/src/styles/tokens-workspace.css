@@ -32,8 +32,8 @@ body {
   --ribbon-padding: var(--size-4-2) var(--size-4-1) var(--size-4-3);
 
   /* Drag */
-  --drag-ghost-background: var(--color-base-100);
-  --drag-ghost-text-color: var(--color-base-00);
+  --drag-ghost-background: var(--text-normal);
+  --drag-ghost-text-color: var(--background-primary);
   --drag-item-background: var(--hd-surface-raised);
   --drag-item-shadow: var(--shadow-edges), var(--shadow-l);
 
@@ -97,7 +97,7 @@ body {
   --sidebar-tab-container-background: var(--background-secondary);
 
   --mobile-sidebar-width: 300px;
-  --mobile-sidebar-width-pinned: 300px;
+  --mobile-sidebar-width-pinned: calc(300px + 40px * var(--hd-touch));
   --mobile-sidebar-min-width: 220px;
   --mobile-sidebar-max-width: 440px;
   --mobile-sidebar-radius: var(--radius-l);
@@ -122,7 +122,12 @@ body {
   --nav-item-background-hover: var(--background-modifier-hover);
   --nav-item-background-active: rgba(var(--mono-rgb-100), 0.09);
   --nav-item-background-selected: hsla(var(--interactive-accent-hsl), 0.16);
-  --nav-item-padding: calc(4px + 8px * var(--hd-touch)) calc(8px + 4px * var(--hd-touch)) calc(4px + 8px * var(--hd-touch)) calc(24px + 4px * var(--hd-touch));
+  /* The wide side is the gutter the fold arrow hangs in; it sits where a line starts (see the
+     right-to-left block at the end of this file). */
+  --hd-nav-pad-y: calc(4px + 8px * var(--hd-touch));
+  --hd-nav-pad-start: calc(24px + 4px * var(--hd-touch));
+  --hd-nav-pad-end: calc(8px + 4px * var(--hd-touch));
+  --nav-item-padding: var(--hd-nav-pad-y) var(--hd-nav-pad-end) var(--hd-nav-pad-y) var(--hd-nav-pad-start);
   --nav-item-parent-padding: var(--nav-item-padding);
   --nav-item-children-padding-start: var(--size-4-2);
   --nav-item-children-margin-start: var(--size-4-3);
@@ -193,4 +198,11 @@ body {
   --navbar-bottom-offset: max(var(--size-4-3), var(--safe-area-inset-bottom));
   --mobile-toolbar-height: calc(44px + 4px * var(--hd-touch));
   --toolbar-option-width: calc(44px + 4px * var(--hd-touch));
+}
+
+/* `--nav-item-padding` is a physical shorthand by contract; right-to-left swaps its sides. */
+.mod-rtl,
+[dir='rtl'] {
+  --nav-item-padding: var(--hd-nav-pad-y) var(--hd-nav-pad-start) var(--hd-nav-pad-y) var(--hd-nav-pad-end);
+  --nav-item-parent-padding: var(--nav-item-padding);
 }

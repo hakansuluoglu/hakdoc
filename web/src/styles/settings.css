@@ -30,8 +30,8 @@
 }
 
 .setting-item-info {
-  flex: 1 1 14em;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 8em;
 }
 
 .setting-item-name {

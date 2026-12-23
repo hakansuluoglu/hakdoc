@@ -361,6 +361,91 @@ kbd {
   }
 }
 
+/*
+ * Start-up status and start-up failure (boot.ts builds `.app-splash` with its layout inline).
+ * While the app starts, the splash of index.html lies over it and looks the same; what is seen of
+ * this element is mostly the failure screen.
+ */
+.app-splash {
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+
+  &::before {
+    content: '';
+    flex: 0 0 auto;
+    width: 72px;
+    height: 72px;
+    margin-block-end: var(--size-4-2);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232b3160'/%3E%3Cstop offset='1' stop-color='%23181b3a'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23ff6a1a'/%3E%3Cstop offset='1' stop-color='%23ffb720'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='96' height='96' rx='22' fill='url(%23a)'/%3E%3Cpath d='M41 30 21 48l20 18M55 30l20 18-20 18' fill='none' stroke='url(%23b)' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  /* The mark stands for the name while starting; the name stays for assistive technology. */
+  & .app-splash-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  & .app-splash-message {
+    min-height: 1.4em;
+    max-width: 100%;
+    margin: 0;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  &.mod-error {
+    gap: var(--size-4-3) !important;
+    overflow-y: auto;
+    user-select: text;
+    -webkit-user-select: text;
+
+    &::before {
+      width: 48px;
+      height: 48px;
+    }
+
+    & .app-splash-title {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0;
+      overflow: visible;
+      clip-path: none;
+      color: var(--text-normal);
+      font-size: var(--font-ui-large);
+      font-weight: var(--font-semibold);
+      letter-spacing: -0.012em;
+      line-height: var(--line-height-tight);
+      white-space: normal;
+      text-wrap: balance;
+    }
+
+    & .app-splash-message {
+      max-width: 46ch;
+      text-wrap: balance;
+    }
+  }
+}
+
+.app-splash-details {
+  flex: 0 1 auto;
+  width: min(720px, 100%);
+  min-height: 3lh;
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-3) var(--size-4-4);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary-alt);
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.6;
+}
+
 /* A linear progress bar: boot, long operations. */
 .progress-bar {
   position: fixed;

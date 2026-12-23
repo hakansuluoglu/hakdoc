@@ -265,7 +265,7 @@
 }
 
 .global-search-input-container input {
-  padding-inline-end: calc(var(--search-clear-button-size) + var(--icon-size) + var(--size-4-8));
+  padding-inline-end: calc(var(--hd-search-clear-space) + var(--icon-size) + var(--size-4-4));
 }
 
 .search-info-container {
@@ -382,6 +382,13 @@
 
     &:hover .search-result-hover-button {
       display: flex;
+    }
+  }
+
+  @media (hover: none) {
+    & .search-result-hover-button {
+      display: flex;
+      opacity: 0.7;
     }
   }
 }

@@ -140,7 +140,7 @@ const HUE_ANGLE: Record<Hue, number> = { red: 24, orange: 52, yellow: 88, green:
 // One lightness per scheme so every named colour carries the same visual weight, as text and as a tint.
 export const EXTENDED: Record<Scheme, Record<Hue, Oklch>> = {
   dark: Object.fromEntries(HUES.map((hue) => [hue, { l: 0.77, c: 0.135, h: HUE_ANGLE[hue] }])) as Record<Hue, Oklch>,
-  light: Object.fromEntries(HUES.map((hue) => [hue, { l: 0.53, c: 0.16, h: HUE_ANGLE[hue] }])) as Record<Hue, Oklch>,
+  light: Object.fromEntries(HUES.map((hue) => [hue, { l: 0.51, c: 0.16, h: HUE_ANGLE[hue] }])) as Record<Hue, Oklch>,
 };
 
 /** Default accent, as the `--accent-h/s/l` triple the theme contract uses (HSL). */
@@ -159,7 +159,7 @@ export const extendedHex = (scheme: Scheme, hue: Hue): string => toHex(oklchToRg
 const triplet = (rgb: Rgb): string => rgb.join(', ');
 const describe = ({ l, c, h }: Oklch): string => `oklch(${l} ${c} ${h})`;
 
-function schemeBlock(scheme: Scheme): string {
+function schemeBlock(scheme: Scheme, selector = `.theme-${scheme}`, indent = ''): string {
   const lines: string[] = [];
   for (const step of BASE_STEPS) {
     const color = NEUTRAL[scheme][step];
@@ -175,7 +175,7 @@ function schemeBlock(scheme: Scheme): string {
   const [page, text] = scheme === 'dark' ? (['#000000', '#ffffff'] as const) : (['#ffffff', '#000000'] as const);
   lines.push(`  --mono-0: ${page};`, `  --mono-100: ${text};`);
   lines.push(`  --mono-rgb-0: ${triplet(parseHex(page))};`, `  --mono-rgb-100: ${triplet(parseHex(text))};`);
-  return `.theme-${scheme} {\n${lines.join('\n')}\n}\n`;
+  return `${indent}${selector} {\n${lines.map((line) => indent + line).join('\n')}\n${indent}}\n`;
 }
 
 export function renderPaletteCss(): string {
@@ -188,6 +188,8 @@ export function renderPaletteCss(): string {
     `body {\n  --text-on-accent: ${toHex(oklchToRgb(ON_ACCENT))}; /* ${describe(ON_ACCENT)} */\n  --accent-h: ${ACCENT.h};\n  --accent-s: ${ACCENT.s}%;\n  --accent-l: ${ACCENT.l}%;\n}\n`,
     schemeBlock('dark'),
     schemeBlock('light'),
+    // Paper is light whatever the screen shows.
+    `@media print {\n${schemeBlock('light', '.theme-dark', '  ')}}\n`,
   ].join('\n');
 }
 

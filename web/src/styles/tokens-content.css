@@ -81,8 +81,8 @@ body {
   --tag-color-hover: var(--text-accent-hover);
   --tag-decoration: none;
   --tag-decoration-hover: none;
-  --tag-background: hsla(var(--interactive-accent-hsl), 0.13);
-  --tag-background-hover: hsla(var(--interactive-accent-hsl), 0.22);
+  --tag-background: hsla(var(--interactive-accent-hsl), 0.12);
+  --tag-background-hover: hsla(var(--interactive-accent-hsl), 0.2);
   --tag-border-color: hsla(var(--interactive-accent-hsl), 0.18);
   --tag-border-color-hover: hsla(var(--interactive-accent-hsl), 0.3);
   --tag-border-width: 0px;
@@ -112,7 +112,7 @@ body {
   --checkbox-marker-color: var(--text-on-accent);
   --checkbox-color: var(--interactive-accent);
   --checkbox-color-hover: var(--interactive-accent-hover);
-  --checkbox-border-color: var(--color-base-40);
+  --checkbox-border-color: var(--background-modifier-border-focus);
   --checkbox-border-color-hover: var(--text-muted);
   --checkbox-margin-inline-start: 0em;
   --checklist-done-decoration: line-through;
@@ -128,7 +128,7 @@ body {
   --hr-color: var(--background-modifier-border-hover);
   --hr-thickness: 1px;
 
-  --highlight-opacity: 0.32;
+  --highlight-opacity: 0.27;
   --highlight-background: rgba(var(--color-yellow-rgb), var(--highlight-opacity));
   --highlight-background-red: rgba(var(--color-red-rgb), var(--highlight-opacity));
   --highlight-background-orange: rgba(var(--color-orange-rgb), var(--highlight-opacity));
@@ -269,7 +269,7 @@ body,
   --pele-bg: var(--background-primary);
   --pele-fg: var(--text-normal);
   --pele-muted: var(--text-muted);
-  --pele-line: var(--color-base-50);
+  --pele-line: var(--text-faint);
   --pele-surface: var(--background-primary-alt);
   --pele-surface-alt: var(--background-secondary);
   --pele-border: var(--background-modifier-border-hover);

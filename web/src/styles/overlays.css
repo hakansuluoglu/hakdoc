@@ -196,7 +196,7 @@
   }
 
   & .search-input-clear-button {
-    inset-inline-end: var(--size-4-3);
+    inset-inline-end: calc(var(--size-4-3) * (1 - var(--hd-touch)));
   }
 }
 

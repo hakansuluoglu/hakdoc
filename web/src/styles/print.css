@@ -14,9 +14,6 @@
     --background-primary: white;
     --background-primary-alt: white;
     --background-secondary: white;
-    --text-normal: black;
-    --text-muted: black;
-    --text-faint: dimgray;
     --code-background: white;
     --font-text: var(--font-print);
     --file-margins: 0;
@@ -65,11 +62,7 @@
   .workspace-leaf,
   .workspace-leaf-content,
   .view-content,
-  .markdown-reading-view,
-  .markdown-preview-view,
-  .markdown-source-view.mod-cm6,
-  .markdown-source-view.mod-cm6 .cm-editor,
-  .markdown-source-view.mod-cm6 .cm-scroller {
+  .markdown-preview-view {
     position: static !important;
     display: block !important;
     width: auto !important;
@@ -79,6 +72,19 @@
     overflow: visible !important;
     contain: none !important;
     background: none !important;
+  }
+
+  /* The two modes of a note hide each other with an inline style; print leaves that alone and only
+     lets the visible one run to full length. */
+  .markdown-reading-view,
+  .markdown-source-view.mod-cm6,
+  .markdown-source-view.mod-cm6 .cm-editor,
+  .markdown-source-view.mod-cm6 .cm-scroller {
+    position: static !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   .markdown-preview-sizer {
