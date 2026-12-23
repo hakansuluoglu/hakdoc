@@ -1,7 +1,8 @@
 // What the pane needs from the app around it, as one narrow interface. The real one is built on the
 // public plugin API; unit tests pass a fake, so the pane is tested without a workspace.
-import { ConfirmationModal, FileView, FuzzySuggestModal, MarkdownPreviewRenderer, MarkdownRenderer, MarkdownView, Menu, Modal, Notice, Platform, TextFileView } from '@obsidian';
+import { ConfirmationModal, FileView, FuzzySuggestModal, MarkdownPreviewRenderer, MarkdownView, Menu, Modal, Notice, Platform, TextFileView } from '@obsidian';
 import type { App, Component, Constructor, Plugin, TFile, View } from 'obsidian';
+import { renderAnswer } from './render';
 import { t } from './strings';
 
 export interface NoteRef {
@@ -43,6 +44,7 @@ export interface AgentHost {
    * `accept` leaves out notes that may not be offered.
    */
   pickNote(onPick: (note: NoteRef) => void, onClose?: () => void, accept?: (path: string) => boolean): void;
+  /** Renders a model's answer: the app's own Markdown processing only, never a plugin's (render.ts). */
   renderMarkdown(markdown: string, el: HTMLElement, owner: Component): Promise<void>;
   /** Languages whose fenced blocks a registered processor would take over (diagrams, plugin queries). */
   codeBlockLanguages(): string[];
@@ -268,7 +270,7 @@ export function createAppHost(app: App, plugin: Plugin): AgentHost {
     },
 
     renderMarkdown(markdown: string, el: HTMLElement, owner: Component): Promise<void> {
-      return MarkdownRenderer.render(app, markdown, el, '', owner);
+      return renderAnswer(app, markdown, el, owner);
     },
 
     codeBlockLanguages(): string[] {

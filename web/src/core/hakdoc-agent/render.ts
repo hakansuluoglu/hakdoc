@@ -1,0 +1,53 @@
+// The renderer for what a model writes. `MarkdownRenderer.render` runs every post-processor in the
+// registry, and plugins register theirs there: code-block processors (a diagram drawn by a remote
+// server) and generic ones (inline queries that run code) alike. A note with hidden instructions
+// could have the model write text for any of them. Which text a processor would take is decided by
+// the parser, so rewriting the source never matches it reliably; instead an answer goes through the
+// same parser and sanitiser and then only through the app's own processors, never the registry.
+import type { App, Component } from 'obsidian';
+import { createStandaloneContext, setRenderHooks } from '@obsidian/markdown/context';
+import { loadEmbeds } from '@obsidian/markdown/embeds';
+import { lineBreaksOption, parseNote, sanitizeSection, settleAll } from '@obsidian/markdown/pipeline';
+import { builtinPostProcessors } from '@obsidian/markdown/post-processors';
+
+/**
+ * Renders `markdown` (an answer, after `safeMarkdown`) into `el`, like `MarkdownRenderer.render`
+ * but with the built-in post-processors only, and without drawing diagrams: the diagram library
+ * puts HTML labels, images from anywhere included, on the page.
+ */
+export function renderAnswer(app: App, markdown: string, el: HTMLElement, component: Component): Promise<void> {
+  try {
+    const { sections, frontmatter } = parseNote(markdown, { lineBreaks: lineBreaksOption(app), dataLine: false });
+    for (const section of sections) {
+      if (section.html.trim() === '') continue;
+      el.appendChild(sanitizeSection(section.html));
+    }
+    // The class is what the diagram processor looks for; without it the block is plain code.
+    for (const code of Array.from(el.querySelectorAll('code.language-mermaid'))) code.classList.remove('language-mermaid');
+
+    const ctx = createStandaloneContext({ el, sourcePath: '', frontmatter, component });
+    setRenderHooks(ctx, { app, component, isView: false, depth: 0, ancestors: [] });
+    for (const processor of builtinPostProcessors()) {
+      try {
+        const result = processor(el, ctx) as unknown;
+        if (result && typeof (result as Promise<unknown>).then === 'function') ctx.promises.push(result as Promise<unknown>);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    ctx.promises.push(
+      ...loadEmbeds(el, {
+        app,
+        component,
+        sourcePath: '',
+        depth: 0,
+        ancestors: [],
+        displayMode: true,
+        render: (text, target, _sourcePath, owner) => renderAnswer(app, text, target, owner),
+      }),
+    );
+    return settleAll(ctx.promises);
+  } catch (error) {
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+  }
+}
