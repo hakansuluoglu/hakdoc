@@ -417,6 +417,8 @@ export class Scenario {
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
     const file = path.join(RESULTS_DIR, this.options.name, `${this.testInfo.project.name}-${String(this.shots).padStart(2, '0')}-${slug}.png`);
     await fs.mkdir(path.dirname(file), { recursive: true });
+    // Sheets, dialogs and drawers slide in; the picture is of where they come to rest.
+    await this.page.waitForTimeout(350);
     await this.page.screenshot({ path: file });
     return file;
   }

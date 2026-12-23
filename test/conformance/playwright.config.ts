@@ -22,6 +22,8 @@ export default defineConfig({
     channel: 'chrome',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // A control that is not there fails its own check instead of running out the whole scenario.
+    actionTimeout: 10_000,
     // A service worker would answer requests out of sight of the request log.
     serviceWorkers: 'block',
   },

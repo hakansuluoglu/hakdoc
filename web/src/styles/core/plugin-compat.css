@@ -79,3 +79,12 @@ div.cm-table-widget:where(:not(.cm-embed-block)) {
 .is-phone .mod-root .workspace-leaf-content:not([data-type='markdown']) > .view-content {
   padding-block-start: var(--view-top-spacing);
 }
+
+/*
+ * Calendar: under `.is-mobile` its month view drops its own side padding because the mobile drawer
+ * it was written for pads its content. The drawers here leave padding to each view, so the month
+ * title and the first and last weekday sat on the drawer's edges.
+ */
+.is-mobile #calendar-container.is-mobile {
+  padding-inline: var(--size-4-3);
+}
