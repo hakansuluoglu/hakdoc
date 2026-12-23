@@ -120,6 +120,10 @@ tables, with what was not checked, are in
   from documentation. [design/manual-checklist.md](design/manual-checklist.md) is the list to go
   through on a first real run.
 - **Real model calls.** The agent is tested against recorded and fake providers only.
+- **A real MCP client.** The endpoint was exercised with raw requests through the tailnet address
+  (initialize and the tool list). Claude Code or another client has not been connected to it yet.
+- **One security review.** The rule that keeps maths in a model's answer from loading remote
+  content has tests of its own, but the independent adversarial review of it did not run.
 - **Large vaults on a Pi.** Start-up with 3,000 notes was measured on a development machine.
 
 ## Development
