@@ -136,6 +136,10 @@ and nothing else.
 | `PopoverSuggest#isOpen` | ui/ | editor/ (`EditorSuggest`) | ED §4.3 | no |
 | `PopoverSuggest#reposition()` | ui/ | editor/ (`EditorSuggest`) | ED §4.3 | no |
 
+`MenuItem` also carries `setSubmenu(): Menu` and `submenu: Menu | null` (`MenuItemInternal` in `ui/internal.ts`):
+Kanban fills the menu that `item.setSubmenu()` returns and Copilot reads `item.submenu` right after calling it.
+Neither is in the compat specs; the shapes come from those two call sites. Not on a plugin load path.
+
 ### workspace/
 
 | Member | Owner | Consumers | Spec | On a plugin load path? |

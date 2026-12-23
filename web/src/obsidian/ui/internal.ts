@@ -22,6 +22,18 @@ export interface MenuInternal extends O.Menu {
   addSections(sections: string[]): this;
 }
 
+/**
+ * `MenuItem` beyond the typings: submenus. Plugins: call sites in Kanban 2.0.51
+ * (`item.setTitle(…).setIcon(…).setSubmenu()`, then `addItem` on the result) and Copilot
+ * (`item.setSubmenu(); item.submenu`). Not covered by the compat specs.
+ */
+export interface MenuItemInternal extends O.MenuItem {
+  /** The menu this item opens; `null` until `setSubmenu()` is called [plugins: Copilot reads it right after `setSubmenu()`]. */
+  submenu: O.Menu | null;
+  /** Makes the item open a submenu (`has-submenu`, chevron icon [DC §7.5]) and returns that menu; repeated calls return the same one [plugins: Kanban, Copilot]. */
+  setSubmenu(): O.Menu;
+}
+
 /** The list object behind a suggestion popup (`PopoverSuggest#suggestions`) [ED §4.3]. */
 export interface SuggestChooser<T> {
   /** Replaces the rows; each row is `div.suggestion-item`, exactly one carries `is-selected` [DC §7.2-7.3]. */

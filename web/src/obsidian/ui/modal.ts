@@ -1,100 +1,354 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
 import type * as O from 'obsidian';
-import { notImplemented } from '../not-implemented';
+import type * as I from '../internal';
+import { Scope } from '../base/keymap';
+import { prepareFuzzySearch, renderResults, sortSearchResults } from '../base/search';
+import { setIcon } from '../icons/icons';
+import { ConfirmationButton, type ConfirmationButtonOwner } from './components/buttons';
+import { addClassList, keymapOf, makeButtonLike, overlayDocument, setContent } from './dom-util';
+import { t } from './strings';
+import { Chooser } from './suggest';
+import { trackKeyboardInset } from './viewport';
 
-export class Modal implements O.Modal {
-  app!: O.App;
-  scope!: O.Scope;
-  containerEl!: HTMLElement;
-  modalEl!: HTMLElement;
-  titleEl!: HTMLElement;
-  contentEl!: HTMLElement;
-  shouldRestoreSelection!: boolean;
-  constructor(app: O.App) {}
+/** What was focused and selected when a modal opened, to be put back when it closes. */
+interface FocusSnapshot {
+  focusEl: HTMLElement | null;
+  ranges: Range[];
+}
+
+/**
+ * A dialog: `div.modal-container` > `.modal-bg` + `.modal` (close button, header with title,
+ * content) [DC §7.1]. Everything is built in the constructor, detached; `open()` attaches the
+ * container to `body`, one container per open modal, stacked in open order.
+ */
+export class Modal implements O.Modal, I.ModalInternal {
+  app: O.App;
+  scope: O.Scope;
+  containerEl: HTMLElement;
+  bgEl: HTMLElement;
+  modalEl: HTMLElement;
+  /** `div.modal-header-button`, the first child of `.modal`. */
+  closeButtonEl: HTMLElement;
+  headerEl: HTMLElement;
+  titleEl: HTMLElement;
+  contentEl: HTMLElement;
+  shouldRestoreSelection: boolean;
+  /** Whether the backdrop dims the app behind the modal (`mod-dim` on the container). */
+  dimBackground: boolean;
+  private closeCallback: (() => unknown) | null;
+  private focusSnapshot: FocusSnapshot | null;
+
+  constructor(app: O.App) {
+    this.app = app;
+    // No parent on purpose: while a dialog is open, keys it does not handle must not run app hotkeys behind it.
+    this.scope = new Scope();
+    this.shouldRestoreSelection = true;
+    this.dimBackground = true;
+    this.closeCallback = null;
+    this.focusSnapshot = null;
+
+    this.containerEl = createDiv('modal-container');
+    this.bgEl = this.containerEl.createDiv('modal-bg');
+    this.bgEl.style.opacity = '0.85';
+    this.modalEl = this.containerEl.createDiv({ cls: 'modal', attr: { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' } });
+    // Both spellings of the close button: 1.15 renamed it, themes still style the old name [DC §14].
+    this.closeButtonEl = this.modalEl.createDiv({
+      cls: 'modal-header-button mod-raised clickable-icon modal-close-button',
+      attr: { 'aria-label': t('close') },
+    });
+    setIcon(this.closeButtonEl, 'lucide-x');
+    makeButtonLike(this.closeButtonEl);
+    this.closeButtonEl.addEventListener('click', () => this.close());
+    this.headerEl = this.modalEl.createDiv('modal-header');
+    this.titleEl = this.headerEl.createDiv('modal-title');
+    this.contentEl = this.modalEl.createDiv('modal-content');
+
+    this.scope.register([], 'Escape', () => {
+      this.close();
+      return false;
+    });
+    // Tab stays inside the dialog.
+    (this.scope as Scope).setTabFocusContainerEl(this.containerEl);
+
+    // A press on the backdrop closes. A drag that starts inside the dialog and ends outside (text
+    // selection) produces a click on the container too, hence the check where the press began.
+    let pressedOutside = false;
+    const isBackdrop = (target: EventTarget | null): boolean => target === this.bgEl || target === this.containerEl;
+    this.containerEl.addEventListener('pointerdown', (evt) => {
+      pressedOutside = isBackdrop(evt.target);
+    });
+    this.containerEl.addEventListener('click', (evt) => {
+      if (pressedOutside && isBackdrop(evt.target)) this.close();
+      pressedOutside = false;
+    });
+  }
+
   open(): void {
-    throw notImplemented('Modal.open');
+    if (this.containerEl.parentNode) return;
+    const doc = overlayDocument();
+    this.focusSnapshot = captureFocus(doc, this.shouldRestoreSelection);
+    this.containerEl.toggleClass('mod-dim', this.dimBackground);
+    doc.body.appendChild(this.containerEl);
+    keymapOf(this.app)?.pushScope(this.scope);
+    if (doc.defaultView) trackKeyboardInset(doc.defaultView);
+    try {
+      const result = this.onOpen();
+      if (result && typeof result.then === 'function') result.then(undefined, (error: unknown) => console.error(error));
+    } finally {
+      // Focus moves into the dialog unless `onOpen` already put it there, so typing never reaches
+      // what is behind and Tab starts at the top.
+      const focused = doc.activeElement;
+      if (this.containerEl.parentNode && !(focused && this.containerEl.contains(focused))) this.modalEl.focus({ preventScroll: true });
+    }
   }
+
   onHistoryBack(): void {
-    throw notImplemented('Modal.onHistoryBack');
+    this.close();
   }
+
   close(): void {
-    throw notImplemented('Modal.close');
+    if (!this.containerEl.parentNode) return;
+    keymapOf(this.app)?.popScope(this.scope);
+    this.containerEl.detach();
+    const snapshot = this.focusSnapshot;
+    this.focusSnapshot = null;
+    if (snapshot) restoreFocus(snapshot, this.shouldRestoreSelection);
+    try {
+      this.onClose();
+    } finally {
+      void this.closeCallback?.();
+    }
   }
-  onOpen(): Promise<void> | void {
-    throw notImplemented('Modal.onOpen');
-  }
-  onClose(): void {
-    throw notImplemented('Modal.onClose');
-  }
+
+  onOpen(): Promise<void> | void {}
+
+  onClose(): void {}
+
   setTitle(title: string): this {
-    throw notImplemented('Modal.setTitle');
+    this.titleEl.setText(title);
+    return this;
   }
+
   setContent(content: string | DocumentFragment): this {
-    throw notImplemented('Modal.setContent');
+    setContent(this.contentEl, content);
+    return this;
   }
+
   setCloseCallback(callback: () => any): this {
-    throw notImplemented('Modal.setCloseCallback');
+    this.closeCallback = callback;
+    return this;
   }
 }
 
+function captureFocus(doc: Document, withSelection: boolean): FocusSnapshot {
+  const active = doc.activeElement;
+  const focusEl = active instanceof HTMLElement && active !== doc.body ? active : null;
+  const ranges: Range[] = [];
+  const selection = withSelection ? doc.getSelection() : null;
+  if (selection) {
+    for (let i = 0; i < selection.rangeCount; i++) ranges.push(selection.getRangeAt(i).cloneRange());
+  }
+  return { focusEl, ranges };
+}
+
+function restoreFocus(snapshot: FocusSnapshot, withSelection: boolean): void {
+  const { focusEl, ranges } = snapshot;
+  if (focusEl && focusEl.isConnected) focusEl.focus({ preventScroll: true });
+  if (!withSelection || ranges.length === 0) return;
+  // Inputs keep their own selection; a range whose nodes were re-rendered meanwhile is stale.
+  if (focusEl instanceof HTMLInputElement || focusEl instanceof HTMLTextAreaElement) return;
+  if (!ranges.every((range) => range.startContainer.isConnected && range.endContainer.isConnected)) return;
+  const selection = (focusEl?.ownerDocument ?? document).getSelection();
+  if (!selection) return;
+  selection.removeAllRanges();
+  for (const range of ranges) selection.addRange(range);
+}
+
+/**
+ * A prompt: `.prompt` replaces `.modal`, with an input on top and the suggestions below [DC §7.2].
+ * The header and content elements of `Modal` still exist as fields but are not in the prompt.
+ */
 export abstract class SuggestModal<T> extends Modal implements O.SuggestModal<T> {
-  limit!: number;
-  emptyStateText!: string;
-  inputEl!: HTMLInputElement;
-  resultContainerEl!: HTMLElement;
+  limit: number;
+  emptyStateText: string;
+  inputEl: HTMLInputElement;
+  resultContainerEl: HTMLElement;
+  /** `div.prompt-input-container`. */
+  promptInputContainerEl: HTMLElement;
+  /** `div.prompt-input-cta`, empty by default. */
+  ctaEl: HTMLElement;
+  clearButtonEl: HTMLElement;
+  /** `div.prompt-instructions`, created by `setInstructions`. */
+  instructionsEl: HTMLElement | null;
+  /** The list that renders the rows and owns the selection. */
+  chooser: Chooser<T>;
+  /** Bumped per query, so a slow async `getSuggestions` cannot overwrite a newer result. */
+  private queryId: number;
+
   constructor(app: O.App) {
     super(app);
+    this.limit = 100;
+    this.emptyStateText = t('noResults');
+    this.instructionsEl = null;
+    this.queryId = 0;
+
+    this.modalEl.empty();
+    this.modalEl.removeClass('modal');
+    this.modalEl.addClass('prompt');
+    this.promptInputContainerEl = this.modalEl.createDiv('prompt-input-container mod-raised');
+    this.inputEl = this.promptInputContainerEl.createEl('input', {
+      cls: 'prompt-input',
+      type: 'text',
+      attr: { autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' },
+    });
+    this.ctaEl = this.promptInputContainerEl.createDiv('prompt-input-cta');
+    this.clearButtonEl = this.promptInputContainerEl.createDiv({ cls: 'search-input-clear-button', attr: { 'aria-label': t('clearSearch') } });
+    this.resultContainerEl = this.modalEl.createDiv('prompt-results');
+    this.chooser = new Chooser<T>(this, this.resultContainerEl, this.scope);
+
+    // Directly on the input: plugins dispatch non-bubbling `input` events on it to refresh the list.
+    this.inputEl.addEventListener('input', () => this.updateSuggestions());
+    this.clearButtonEl.addEventListener('click', () => {
+      this.inputEl.value = '';
+      this.inputEl.focus();
+      this.updateSuggestions();
+    });
+    // Choosing a row with the pointer keeps the caret (and the phone keyboard) where it is.
+    this.resultContainerEl.addEventListener('mousedown', (evt) => evt.preventDefault());
   }
+
+  open(): void {
+    super.open();
+    this.inputEl.focus();
+    this.updateSuggestions();
+  }
+
   setPlaceholder(placeholder: string): void {
-    throw notImplemented('SuggestModal.setPlaceholder');
+    this.inputEl.placeholder = placeholder;
   }
+
   setInstructions(instructions: O.Instruction[]): void {
-    throw notImplemented('SuggestModal.setInstructions');
+    if (!this.instructionsEl) this.instructionsEl = this.modalEl.createDiv('prompt-instructions');
+    renderInstructions(this.instructionsEl, instructions);
   }
+
   onNoSuggestion(): void {
-    throw notImplemented('SuggestModal.onNoSuggestion');
+    this.chooser.setSuggestions([]);
+    this.chooser.addMessage(this.emptyStateText);
   }
+
   selectSuggestion(value: T, evt: MouseEvent | KeyboardEvent): void {
-    throw notImplemented('SuggestModal.selectSuggestion');
+    // Closes first: `onClose` runs before `onChooseSuggestion`, an order plugins have adapted to.
+    this.close();
+    this.onChooseSuggestion(value, evt);
   }
+
   selectActiveSuggestion(evt: MouseEvent | KeyboardEvent): void {
-    throw notImplemented('SuggestModal.selectActiveSuggestion');
+    this.chooser.useSelectedItem(evt);
   }
+
+  /** Asks `getSuggestions` for the current input and shows the answer. */
+  updateSuggestions(): void {
+    const id = ++this.queryId;
+    const show = (values: T[] | null | undefined): void => {
+      if (id !== this.queryId) return;
+      if (!values || values.length === 0) {
+        this.onNoSuggestion();
+        return;
+      }
+      this.chooser.setSuggestions(this.limit > 0 ? values.slice(0, this.limit) : values);
+    };
+    const result = this.getSuggestions(this.inputEl.value);
+    if (result && typeof (result as Promise<T[]>).then === 'function') {
+      (result as Promise<T[]>).then(show, (error: unknown) => console.error(error));
+    } else {
+      show(result as T[]);
+    }
+  }
+
   abstract getSuggestions(query: string): T[] | Promise<T[]>;
   abstract renderSuggestion(value: T, el: HTMLElement): void;
   abstract onChooseSuggestion(item: T, evt: MouseEvent | KeyboardEvent): void;
 }
 
+/** Fills a `.prompt-instructions` element: one `.prompt-instruction` per entry (command span, purpose span) [DC §7.2]. */
+export function renderInstructions(el: HTMLElement, instructions: O.Instruction[]): void {
+  el.empty();
+  for (const instruction of instructions ?? []) {
+    const row = el.createDiv('prompt-instruction');
+    row.createSpan({ cls: 'prompt-instruction-command', text: instruction.command });
+    row.createSpan({ text: instruction.purpose });
+  }
+}
+
 export abstract class FuzzySuggestModal<T> extends SuggestModal<O.FuzzyMatch<T>> implements O.FuzzySuggestModal<T> {
   getSuggestions(query: string): O.FuzzyMatch<T>[] {
-    throw notImplemented('FuzzySuggestModal.getSuggestions');
+    const items = this.getItems();
+    if (query.trim() === '') return items.map((item) => ({ item, match: { score: 0, matches: [] } }));
+    const search = prepareFuzzySearch(query);
+    const results: O.FuzzyMatch<T>[] = [];
+    for (const item of items) {
+      const match = search(this.getItemText(item));
+      if (match) results.push({ item, match });
+    }
+    sortSearchResults(results);
+    return results;
   }
+
   renderSuggestion(item: O.FuzzyMatch<T>, el: HTMLElement): void {
-    throw notImplemented('FuzzySuggestModal.renderSuggestion');
+    renderResults(el, this.getItemText(item.item), item.match);
   }
+
   onChooseSuggestion(item: O.FuzzyMatch<T>, evt: MouseEvent | KeyboardEvent): void {
-    throw notImplemented('FuzzySuggestModal.onChooseSuggestion');
+    this.onChooseItem(item.item, evt);
   }
+
   abstract getItems(): T[];
   abstract getItemText(item: T): string;
   abstract onChooseItem(item: T, evt: MouseEvent | KeyboardEvent): void;
 }
 
-export class ConfirmationModal extends Modal implements O.ConfirmationModal {
-  buttonContainerEl!: HTMLElement;
+/** A question with a row of answers: `.modal-container.mod-confirmation`, buttons in `.modal-button-container` [DC §7.1]. */
+export class ConfirmationModal extends Modal implements O.ConfirmationModal, ConfirmationButtonOwner {
+  buttonContainerEl: HTMLElement;
+  /** The button `setInitialFocus()` marked last. */
+  initialFocusEl: HTMLElement | null;
+
   constructor(app: O.App) {
     super(app);
+    this.initialFocusEl = null;
+    this.containerEl.addClass('mod-confirmation');
+    this.buttonContainerEl = this.modalEl.createDiv('modal-button-container');
   }
+
+  open(): void {
+    super.open();
+    // Enter then activates the marked button, or else the primary one.
+    const target =
+      this.initialFocusEl ??
+      this.buttonContainerEl.querySelector<HTMLElement>('button.mod-cta') ??
+      this.buttonContainerEl.querySelector<HTMLElement>('button:last-of-type');
+    target?.focus({ preventScroll: true });
+  }
+
   addClass(cls: string): this {
-    throw notImplemented('ConfirmationModal.addClass');
+    addClassList(this.modalEl, cls);
+    return this;
   }
+
   addCheckbox(label: string, cb: (value: boolean) => any | Promise<any>): this {
-    throw notImplemented('ConfirmationModal.addCheckbox');
+    const labelEl = this.buttonContainerEl.createEl('label', { cls: 'mod-checkbox' });
+    const checkbox = labelEl.createEl('input', { type: 'checkbox' });
+    labelEl.appendText(label);
+    checkbox.addEventListener('change', () => void cb(checkbox.checked));
+    return this;
   }
+
   addButton(cb: (btn: O.ConfirmationButton) => any): this {
-    throw notImplemented('ConfirmationModal.addButton');
+    cb(new ConfirmationButton(this.buttonContainerEl, this));
+    return this;
   }
+
   addCancelButton(text?: string): this {
-    throw notImplemented('ConfirmationModal.addCancelButton');
+    return this.addButton((button) => button.setButtonText(text ?? t('cancel')).setCancel());
   }
 }
