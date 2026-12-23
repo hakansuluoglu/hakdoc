@@ -266,9 +266,10 @@ test.describe('sync status', () => {
       }
     }
 
-    // Back on line: "Check connection" sends what waited.
+    // Back on line: "Check connection" sends what waited. (The app also finds the connection again
+    // by itself, and then the button is gone before it can be pressed.)
     await restore(page);
-    await panel.getByRole('button', { name: 'Check connection' }).click();
+    await panel.getByRole('button', { name: 'Check connection' }).click({ timeout: 3000 }).catch(() => undefined);
     await expect(panel.locator('.sync-panel-state-label')).toHaveText('Saved', { timeout: 15_000 });
     await expect(panel.locator('.sync-panel-empty')).toHaveText('Nothing is waiting to be sent.');
     expect(await serverText(request, note)).toContain('offline edit');
@@ -292,7 +293,7 @@ test.describe('sync status', () => {
     await expect(panel.locator('.sync-panel-empty')).toBeVisible();
     await expect(panel.locator('.sync-panel-state-label')).toHaveText('Offline');
     await restore(page);
-    await panel.getByRole('button', { name: 'Check connection' }).click();
+    await panel.getByRole('button', { name: 'Check connection' }).click({ timeout: 3000 }).catch(() => undefined);
     await expect(panel.locator('.sync-panel-state-label')).not.toHaveText('Offline', { timeout: 15_000 });
     expect(await serverText(request, note)).not.toContain('thrown away');
     expect(problems).toEqual([]);
