@@ -1,0 +1,107 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 14,
+      "offset": 14
+    },
+    "lines": 2,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"CRLF Heading\">CRLF Heading</h1>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 3,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 18
+    },
+    "end": {
+      "line": 3,
+      "col": 21,
+      "offset": 68
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>First <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> line.<br>\nSecond line <a class=\"tag\" href=\"#crlftag\">#crlftag</a>.</p>"
+  },
+  {
+    "lineStart": 5,
+    "lineEnd": 5,
+    "start": {
+      "line": 5,
+      "col": 0,
+      "offset": 72
+    },
+    "end": {
+      "line": 5,
+      "col": 15,
+      "offset": 87
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">item </li>\n</ul>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

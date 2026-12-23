@@ -1,0 +1,107 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 3,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 3,
+      "col": 29,
+      "offset": 153
+    },
+    "lines": 5,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>ğüş <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> after BMP letters.<br>\n🎉 <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> after an astral emoji.<br>\né <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> after a combining mark.<br>\n<a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> after a tab.</p>"
+  },
+  {
+    "lineStart": 5,
+    "lineEnd": 5,
+    "start": {
+      "line": 5,
+      "col": 0,
+      "offset": 155
+    },
+    "end": {
+      "line": 5,
+      "col": 20,
+      "offset": 175
+    },
+    "lines": 2,
+    "level": 2,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h2",
+    "workerHtml": "<h2 data-heading=\"Başlık 🎉 heading\">Başlık 🎉 heading</h2>"
+  },
+  {
+    "lineStart": 7,
+    "lineEnd": 7,
+    "start": {
+      "line": 7,
+      "col": 0,
+      "offset": 177
+    },
+    "end": {
+      "line": 7,
+      "col": 19,
+      "offset": 196
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Tag <a class=\"tag\" href=\"#etiket🎉\">#etiket🎉</a> here.</p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

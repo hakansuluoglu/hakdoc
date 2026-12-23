@@ -1,0 +1,107 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 6,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 6,
+      "col": 92,
+      "offset": 538
+    },
+    "lines": 8,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Plain <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> and aliased <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\" aria-label=\"Target Note\" data-tooltip-position=\"top\">the target</a>.<br>\nHeading link <a class=\"internal-link\" href=\"Target Note#Second Section\" data-href=\"Target Note#Second Section\">Target Note > Second Section</a> and nested <a class=\"internal-link\" href=\"Target Note#Second Section#Deeper\" data-href=\"Target Note#Second Section#Deeper\">Target Note > Second Section > Deeper</a>.<br>\nBlock link <a class=\"internal-link\" href=\"Target Note#^para1\" data-href=\"Target Note#^para1\">Target Note > ^para1</a> with alias <a class=\"internal-link\" href=\"Target Note#^para1\" data-href=\"Target Note#^para1\" aria-label=\"Target Note > ^para1\" data-tooltip-position=\"top\">that paragraph</a>.<br>\nSame-file heading <a class=\"internal-link\" href=\"#Local Heading\" data-href=\"#Local Heading\">Local Heading</a> and same-file block <a class=\"internal-link\" href=\"#^here\" data-href=\"#^here\">^here</a>.<br>\nPath link <a class=\"internal-link\" href=\"folder/Deep Note\" data-href=\"folder/Deep Note\">folder/Deep Note</a> and with extension <a class=\"internal-link\" href=\"Target Note.md\" data-href=\"Target Note.md\">Target Note.md</a>.<br>\nMissing <a class=\"internal-link\" href=\"No Such Note\" data-href=\"No Such Note\">No Such Note</a> and missing heading <a class=\"internal-link\" href=\"Target Note#Nope\" data-href=\"Target Note#Nope\">Target Note > Nope</a>.<br>\nPadded <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a> and empty alias <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\" aria-label=\"Target Note\" data-tooltip-position=\"top\"></a> and two pipes <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\" aria-label=\"Target Note\" data-tooltip-position=\"top\">a|b</a>.</p>"
+  },
+  {
+    "lineStart": 8,
+    "lineEnd": 8,
+    "start": {
+      "line": 8,
+      "col": 0,
+      "offset": 540
+    },
+    "end": {
+      "line": 8,
+      "col": 16,
+      "offset": 556
+    },
+    "lines": 2,
+    "level": 2,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h2",
+    "workerHtml": "<h2 data-heading=\"Local Heading\">Local Heading</h2>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 558
+    },
+    "end": {
+      "line": 10,
+      "col": 23,
+      "offset": 581
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Anchor paragraph. </p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

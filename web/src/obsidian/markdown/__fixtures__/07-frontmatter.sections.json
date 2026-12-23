@@ -1,0 +1,107 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 25,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 25,
+      "col": 3,
+      "offset": 392
+    },
+    "lines": 27,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-pre mod-frontmatter mod-ui",
+    "workerHtml": "<pre class=\"frontmatter\"><code class=\"language-yaml\">title: Sample Properties\naliases:\n  - First Alias\n  - Second Alias\ntags:\n  - project\n  - area/home\ncssclasses:\n  - wide-page\n  - no-inline-title\ncount: 42\nratio: 3.5\ndone: true\ndue: 2026-12-24\nwhen: 2026-12-24T09:30:00\nrelated: \"[[Target Note]]\"\nlinks:\n  - \"[[Target Note#Second Section|sec]]\"\n  - \"[[No Such Note]]\"\n  - plain text\nurl: https://example.com\nempty:\nnested:\n  key: value</code></pre>"
+  },
+  {
+    "lineStart": 27,
+    "lineEnd": 27,
+    "start": {
+      "line": 27,
+      "col": 0,
+      "offset": 394
+    },
+    "end": {
+      "line": 27,
+      "col": 14,
+      "offset": 408
+    },
+    "lines": 2,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"Body Heading\">Body Heading</h1>"
+  },
+  {
+    "lineStart": 29,
+    "lineEnd": 29,
+    "start": {
+      "line": 29,
+      "col": 0,
+      "offset": 410
+    },
+    "end": {
+      "line": 29,
+      "col": 19,
+      "offset": 429
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Body with <a class=\"tag\" href=\"#bodytag\">#bodytag</a>.</p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

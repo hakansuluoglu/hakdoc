@@ -1,0 +1,65 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 6,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 6,
+      "col": 52,
+      "offset": 636
+    },
+    "lines": 7,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Internal <a href=\"Target Note.md\" data-href=\"Target Note.md\" class=\"internal-link\">the target</a> and <a href=\"Target Note.md\" data-href=\"Target Note.md\" class=\"internal-link\">angle</a> and <a href=\"Target Note.md#Second Section\" data-href=\"Target Note.md#Second Section\" class=\"internal-link\">heading</a>.<br>\nExternal <a href=\"https://example.com/path?q=1\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"https://example.com/path?q=1\" data-tooltip-position=\"top\">site</a> and bare <a href=\"https://example.org/bare\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\">https://example.org/bare</a> and <a href=\"https://example.net/auto\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\">https://example.net/auto</a>.<br>\nEmail <a href=\"mailto:someone@example.com\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"mailto:someone@example.com\" data-tooltip-position=\"top\">someone@example.com</a> and <a href=\"mailto:someone@example.com\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"mailto:someone@example.com\" data-tooltip-position=\"top\">mail</a>.<br>\nCustom scheme <a href=\"obsidian://open?vault=x\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"obsidian://open?vault=x\" data-tooltip-position=\"top\">open</a> and <a href=\"file:///tmp/x.txt\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"file:///tmp/x.txt\" data-tooltip-position=\"top\">file</a>.<br>\nTitle <a href=\"Target Note.md\" data-href=\"Target Note.md\" class=\"internal-link\" title=\"Hover title\">titled</a> and relative <a href=\"../outside.md\" data-href=\"../outside.md\" class=\"internal-link\">up</a>.<br>\nImage <span class=\"internal-embed\" src=\"pixel.png\" alt=\"alt text\"></span> and sized <span class=\"internal-embed\" src=\"pixel.png\" alt=\"alt\" width=\"64\"></span> and external image <img src=\"https://example.com/remote.png\" alt=\"remote\" width=\"100\">.<br>\nUnencoded space [broken](Target Note.md) stays text.</p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

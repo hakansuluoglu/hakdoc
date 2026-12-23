@@ -1,0 +1,422 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 2,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 2,
+      "col": 3,
+      "offset": 26
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-pre mod-frontmatter mod-ui",
+    "workerHtml": "<pre class=\"frontmatter\"><code class=\"language-yaml\">kind: all-sections</code></pre>"
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 28
+    },
+    "end": {
+      "line": 4,
+      "col": 17,
+      "offset": 45
+    },
+    "lines": 2,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"Heading section\">Heading section</h1>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 6,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 47
+    },
+    "end": {
+      "line": 6,
+      "col": 18,
+      "offset": 65
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Paragraph section.</p>"
+  },
+  {
+    "lineStart": 8,
+    "lineEnd": 8,
+    "start": {
+      "line": 8,
+      "col": 0,
+      "offset": 67
+    },
+    "end": {
+      "line": 8,
+      "col": 14,
+      "offset": 81
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">list section</li>\n</ul>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 83
+    },
+    "end": {
+      "line": 10,
+      "col": 20,
+      "offset": 103
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-blockquote",
+    "workerHtml": "<blockquote>\n<p>blockquote section</p>\n</blockquote>"
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 13,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 105
+    },
+    "end": {
+      "line": 13,
+      "col": 17,
+      "offset": 132
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"note\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Note</div></div><div class=\"callout-content\">\n<p>callout section</p>\n</div></div>"
+  },
+  {
+    "lineStart": 15,
+    "lineEnd": 17,
+    "start": {
+      "line": 15,
+      "col": 0,
+      "offset": 134
+    },
+    "end": {
+      "line": 17,
+      "col": 3,
+      "offset": 154
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-pre",
+    "workerHtml": "<pre><code data-line=\"0\">code section\n</code></pre>"
+  },
+  {
+    "lineStart": 19,
+    "lineEnd": 21,
+    "start": {
+      "line": 19,
+      "col": 0,
+      "offset": 156
+    },
+    "end": {
+      "line": 21,
+      "col": 19,
+      "offset": 195
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-table",
+    "workerHtml": "<table>\n<thead>\n<tr>\n<th>t</th>\n<th>h</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>table</td>\n<td>section</td>\n</tr>\n</tbody>\n</table>"
+  },
+  {
+    "lineStart": 23,
+    "lineEnd": 23,
+    "start": {
+      "line": 23,
+      "col": 0,
+      "offset": 197
+    },
+    "end": {
+      "line": 23,
+      "col": 23,
+      "offset": 220
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div>html section</div>"
+  },
+  {
+    "lineStart": 25,
+    "lineEnd": 25,
+    "start": {
+      "line": 25,
+      "col": 0,
+      "offset": 222
+    },
+    "end": {
+      "line": 25,
+      "col": 3,
+      "offset": 225
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-hr",
+    "workerHtml": "<hr>"
+  },
+  {
+    "lineStart": 27,
+    "lineEnd": 29,
+    "start": {
+      "line": 27,
+      "col": 0,
+      "offset": 227
+    },
+    "end": {
+      "line": 29,
+      "col": 2,
+      "offset": 247
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"math math-block\">math = section</div>"
+  },
+  {
+    "lineStart": 31,
+    "lineEnd": 33,
+    "start": {
+      "line": 31,
+      "col": 0,
+      "offset": 249
+    },
+    "end": {
+      "line": 33,
+      "col": 2,
+      "offset": 270
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 35,
+    "lineEnd": 35,
+    "start": {
+      "line": 35,
+      "col": 0,
+      "offset": 272
+    },
+    "end": {
+      "line": 35,
+      "col": 34,
+      "offset": 306
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 37,
+    "lineEnd": 37,
+    "start": {
+      "line": 37,
+      "col": 0,
+      "offset": 308
+    },
+    "end": {
+      "line": 37,
+      "col": 47,
+      "offset": 355
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 39,
+    "lineEnd": 39,
+    "start": {
+      "line": 39,
+      "col": 0,
+      "offset": 357
+    },
+    "end": {
+      "line": 39,
+      "col": 25,
+      "offset": 382
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-pre",
+    "workerHtml": "<pre><code data-line=\"0\">indented code section\n</code></pre>"
+  },
+  {
+    "lineStart": 41,
+    "lineEnd": 41,
+    "start": {
+      "line": 41,
+      "col": 0,
+      "offset": 384
+    },
+    "end": {
+      "line": 41,
+      "col": 26,
+      "offset": 410
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Tail paragraph.<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"fn\">[1]</a></sup> </p>"
+  },
+  {
+    "lineStart": 42,
+    "lineEnd": 42,
+    "start": {
+      "line": 42,
+      "col": 0,
+      "offset": 410
+    },
+    "end": {
+      "line": 42,
+      "col": 0,
+      "offset": 410
+    },
+    "lines": 0,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": "\n"
+  },
+  {
+    "lineStart": 42,
+    "lineEnd": 42,
+    "start": {
+      "line": 42,
+      "col": 0,
+      "offset": 410
+    },
+    "end": {
+      "line": 42,
+      "col": 0,
+      "offset": 410
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-section",
+    "workerHtml": "<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" data-line=\"-7\"><p>footnote definition section<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\">↩︎</a></p></li>\n</ol></section>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

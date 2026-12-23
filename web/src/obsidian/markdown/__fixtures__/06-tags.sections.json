@@ -1,0 +1,149 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 8,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 8,
+      "col": 40,
+      "offset": 486
+    },
+    "lines": 10,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Leading <a class=\"tag\" href=\"#alpha\">#alpha</a> and nested <a class=\"tag\" href=\"#beta/gamma/delta\">#beta/gamma/delta</a>, <a class=\"tag\" href=\"#with_underscore\">#with_underscore</a>, <a class=\"tag\" href=\"#with-dash\">#with-dash</a>, <a class=\"tag\" href=\"#CamelCase\">#CamelCase</a>.<br>\nNumbers: #2026 is not a tag, <a class=\"tag\" href=\"#y2026\">#y2026</a> is, <a class=\"tag\" href=\"#1a\">#1a</a> is.<br>\nUnicode <a class=\"tag\" href=\"#çalışma\">#çalışma</a> and emoji <a class=\"tag\" href=\"#🎉party\">#🎉party</a>.<br>\nPunctuation ends: <a class=\"tag\" href=\"#end\">#end</a>. <a class=\"tag\" href=\"#comma\">#comma</a>, <a class=\"tag\" href=\"#paren\">#paren</a>) (#inparen) <a class=\"tag\" href=\"#semi\">#semi</a>; <a class=\"tag\" href=\"#bang\">#bang</a>! <a class=\"tag\" href=\"#q\">#q</a>?<br>\nNo space before: word#notatag here.<br>\n<a class=\"tag\" href=\"#startofline\">#startofline</a> tag at line start.<br>\nIn link <a class=\"internal-link\" href=\"Target Note#Second Section\" data-href=\"Target Note#Second Section\">Target Note > Second Section</a> and URL <a href=\"https://example.com/#fragment\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\">https://example.com/#fragment</a> are not tags.<br>\nInline code <code>#notcode</code> and escaped #escaped.<br>\nTrailing slash <a class=\"tag\" href=\"#trail/\">#trail/</a> and double <a class=\"tag\" href=\"#a//b\">#a//b</a>.</p>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 12,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 488
+    },
+    "end": {
+      "line": 12,
+      "col": 3,
+      "offset": 503
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-pre",
+    "workerHtml": "<pre><code data-line=\"0\">#fenced\n</code></pre>"
+  },
+  {
+    "lineStart": 14,
+    "lineEnd": 14,
+    "start": {
+      "line": 14,
+      "col": 0,
+      "offset": 505
+    },
+    "end": {
+      "line": 14,
+      "col": 16,
+      "offset": 521
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p></p>"
+  },
+  {
+    "lineStart": 16,
+    "lineEnd": 16,
+    "start": {
+      "line": 16,
+      "col": 0,
+      "offset": 523
+    },
+    "end": {
+      "line": 16,
+      "col": 20,
+      "offset": 543
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span><a class=\"tag\" href=\"#inhtml\">#inhtml</a></span></p>"
+  },
+  {
+    "lineStart": 18,
+    "lineEnd": 18,
+    "start": {
+      "line": 18,
+      "col": 0,
+      "offset": 545
+    },
+    "end": {
+      "line": 18,
+      "col": 15,
+      "offset": 560
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-blockquote",
+    "workerHtml": "<blockquote>\n<p><a class=\"tag\" href=\"#inquote\">#inquote</a> line</p>\n</blockquote>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

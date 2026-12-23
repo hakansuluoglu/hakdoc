@@ -1,0 +1,233 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 1,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 1,
+      "col": 18,
+      "offset": 28
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"note\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Note</div></div><div class=\"callout-content\">\n<p>Plain note body.</p>\n</div></div>"
+  },
+  {
+    "lineStart": 3,
+    "lineEnd": 4,
+    "start": {
+      "line": 3,
+      "col": 0,
+      "offset": 30
+    },
+    "end": {
+      "line": 4,
+      "col": 28,
+      "offset": 84
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"tip\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Custom <strong>title</strong></div></div><div class=\"callout-content\">\n<p>Body with <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a>.</p>\n</div></div>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 7,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 86
+    },
+    "end": {
+      "line": 7,
+      "col": 14,
+      "offset": 128
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"faq\" data-callout-fold=\"-\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Folded by default</div></div><div class=\"callout-content\">\n<p>Hidden body.</p>\n</div></div>"
+  },
+  {
+    "lineStart": 9,
+    "lineEnd": 10,
+    "start": {
+      "line": 9,
+      "col": 0,
+      "offset": 130
+    },
+    "end": {
+      "line": 10,
+      "col": 15,
+      "offset": 177
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"warning\" data-callout-fold=\"+\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Expanded foldable</div></div><div class=\"callout-content\">\n<p>Visible body.</p>\n</div></div>"
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 15,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 179
+    },
+    "end": {
+      "line": 15,
+      "col": 15,
+      "offset": 246
+    },
+    "lines": 5,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"question\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Outer</div></div><div class=\"callout-content\">\n<p>Outer body.</p>\n<div class=\"callout\" data-callout=\"todo\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Inner</div></div><div class=\"callout-content\">\n<p>Inner body.</p>\n</div></div>\n</div></div>"
+  },
+  {
+    "lineStart": 17,
+    "lineEnd": 18,
+    "start": {
+      "line": 17,
+      "col": 0,
+      "offset": 248
+    },
+    "end": {
+      "line": 18,
+      "col": 13,
+      "offset": 291
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"custom-type\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Unknown type</div></div><div class=\"callout-content\">\n<p>Falls back.</p>\n</div></div>"
+  },
+  {
+    "lineStart": 20,
+    "lineEnd": 21,
+    "start": {
+      "line": 20,
+      "col": 0,
+      "offset": 293
+    },
+    "end": {
+      "line": 21,
+      "col": 7,
+      "offset": 341
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"info\" data-callout-fold=\"\" data-callout-metadata=\"wide extra\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Metadata after pipe</div></div><div class=\"callout-content\">\n<p>Body.</p>\n</div></div>"
+  },
+  {
+    "lineStart": 23,
+    "lineEnd": 23,
+    "start": {
+      "line": 23,
+      "col": 0,
+      "offset": 343
+    },
+    "end": {
+      "line": 23,
+      "col": 10,
+      "offset": 353
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"callout\" data-callout=\"quote\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\"><div class=\"callout-icon\"></div><div class=\"callout-title-inner\">Quote</div></div></div>"
+  },
+  {
+    "lineStart": 25,
+    "lineEnd": 25,
+    "start": {
+      "line": 25,
+      "col": 0,
+      "offset": 355
+    },
+    "end": {
+      "line": 25,
+      "col": 32,
+      "offset": 387
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-blockquote",
+    "workerHtml": "<blockquote>\n<p>Ordinary quote, not a callout.</p>\n</blockquote>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

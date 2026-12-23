@@ -1,0 +1,317 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 16,
+      "offset": 16
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"Target Note\" alt=\"Target Note\">Target Note</span></p>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 2,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 18
+    },
+    "end": {
+      "line": 2,
+      "col": 31,
+      "offset": 49
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"Target Note#Second Section\" alt=\"Target Note > Second Section\">Target Note > Second Section</span></p>"
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 51
+    },
+    "end": {
+      "line": 4,
+      "col": 23,
+      "offset": 74
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"Target Note#^para1\" alt=\"Target Note > ^para1\">Target Note > ^para1</span></p>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 6,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 76
+    },
+    "end": {
+      "line": 6,
+      "col": 14,
+      "offset": 90
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"pixel.png\" alt=\"pixel.png\">pixel.png</span></p>"
+  },
+  {
+    "lineStart": 8,
+    "lineEnd": 8,
+    "start": {
+      "line": 8,
+      "col": 0,
+      "offset": 92
+    },
+    "end": {
+      "line": 8,
+      "col": 18,
+      "offset": 110
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"pixel.png\" alt=\"pixel.png\" width=\"300\">300</span></p>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 112
+    },
+    "end": {
+      "line": 10,
+      "col": 22,
+      "offset": 134
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"pixel.png\" alt=\"pixel.png\" width=\"300\" height=\"200\">300x200</span></p>"
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 12,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 136
+    },
+    "end": {
+      "line": 12,
+      "col": 28,
+      "offset": 164
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"pixel.png\" alt=\"A caption\" width=\"120\">A caption|120</span></p>"
+  },
+  {
+    "lineStart": 14,
+    "lineEnd": 14,
+    "start": {
+      "line": 14,
+      "col": 0,
+      "offset": 166
+    },
+    "end": {
+      "line": 14,
+      "col": 19,
+      "offset": 185
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"doc.pdf#page=3\" alt=\"doc.pdf > page=3\">doc.pdf > page=3</span></p>"
+  },
+  {
+    "lineStart": 16,
+    "lineEnd": 16,
+    "start": {
+      "line": 16,
+      "col": 0,
+      "offset": 187
+    },
+    "end": {
+      "line": 16,
+      "col": 30,
+      "offset": 217
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"doc.pdf#page=2&#x26;height=400\" alt=\"doc.pdf > page=2&#x26;height=400\">doc.pdf > page=2&#x26;height=400</span></p>"
+  },
+  {
+    "lineStart": 18,
+    "lineEnd": 18,
+    "start": {
+      "line": 18,
+      "col": 0,
+      "offset": 219
+    },
+    "end": {
+      "line": 18,
+      "col": 13,
+      "offset": 232
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"clip.wav\" alt=\"clip.wav\">clip.wav</span></p>"
+  },
+  {
+    "lineStart": 20,
+    "lineEnd": 20,
+    "start": {
+      "line": 20,
+      "col": 0,
+      "offset": 234
+    },
+    "end": {
+      "line": 20,
+      "col": 14,
+      "offset": 248
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"movie.mp4\" alt=\"movie.mp4\">movie.mp4</span></p>"
+  },
+  {
+    "lineStart": 22,
+    "lineEnd": 22,
+    "start": {
+      "line": 22,
+      "col": 0,
+      "offset": 250
+    },
+    "end": {
+      "line": 22,
+      "col": 18,
+      "offset": 268
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"Missing Embed\" alt=\"Missing Embed\">Missing Embed</span></p>"
+  },
+  {
+    "lineStart": 24,
+    "lineEnd": 24,
+    "start": {
+      "line": 24,
+      "col": 0,
+      "offset": 270
+    },
+    "end": {
+      "line": 24,
+      "col": 43,
+      "offset": 313
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Inline embed <span class=\"internal-embed\" src=\"pixel.png\" alt=\"pixel.png\" width=\"32\">32</span> within text.</p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]
