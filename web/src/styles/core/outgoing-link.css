@@ -1,0 +1,21 @@
+/* Outgoing links: rows with a name and, below it, the folder the note is in. */
+
+.outgoing-link-item {
+  & .tree-item-flair-outer {
+    align-self: flex-start;
+    height: 20px;
+  }
+
+  &.is-unresolved .tree-item-inner-text {
+    color: var(--text-muted);
+  }
+
+  &.is-unresolved .tree-item-icon {
+    color: var(--text-faint);
+  }
+}
+
+/* No toolbar above this pane's first section. */
+.outgoing-link-pane {
+  padding-block-start: var(--size-4-1);
+}

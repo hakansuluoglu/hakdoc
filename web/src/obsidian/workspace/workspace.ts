@@ -1208,9 +1208,13 @@ export class Workspace extends Events implements O.Workspace, I.WorkspaceInterna
     // Only one drawer lies over the content at a time.
     if (!drawer.collapsed && !drawer.isDocked() && other && !other.collapsed && !other.isDocked()) other.collapse();
     this.updateDrawerState();
+    // A drawer that closed with the active pane in it hands the focus back to the main area. When it
+    // closed because the other drawer opened over the content, the pane on show there takes over
+    // instead: activating the main area would put the drawer that was just opened away again.
     if (drawer.collapsed && this.activeLeaf && this.activeLeaf.getRoot() === drawer) {
-      const fallback = this.getMostRecentLeaf();
-      if (fallback) this.setActiveLeaf(fallback, { focus: true });
+      const replaced = other !== null && !other.collapsed && !other.isDocked();
+      const fallback = replaced ? (other.children[other.currentTab] ?? null) : this.getMostRecentLeaf();
+      if (fallback) this.setActiveLeaf(fallback, { focus: !replaced });
     }
     if (this.layoutLoaded) this.onLayoutChange();
   }

@@ -1,0 +1,17 @@
+export const STRINGS = {
+  name: 'Outgoing links',
+  description: 'Shows the links of the current note, and names of other notes it mentions without a link.',
+  titleOf: (note: string): string => `Outgoing links from ${note}`,
+  commandOpen: 'Show outgoing links',
+  links: 'Links',
+  unlinkedMentions: 'Unlinked mentions',
+  noFile: 'No note is open.',
+  noLinks: 'No links found.',
+  noUnlinked: 'No unlinked mentions found.',
+  searching: 'Searching…',
+  loading: 'Loading…',
+  notCreated: 'Not created yet, select to create',
+  linkTooltip: 'Turn this mention into a link',
+  timesLinked: (count: number): string => `Linked ${count} times`,
+  hoverSource: 'Outgoing links',
+} as const;

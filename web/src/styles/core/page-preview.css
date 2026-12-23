@@ -1,0 +1,107 @@
+/* Page preview: what the popover rules (overlays.css) leave open, and the sheet a long press opens. */
+
+.page-preview-message {
+  padding: var(--size-4-4) 0;
+}
+
+.page-preview-message:empty {
+  display: none;
+}
+
+/* Next part of a long note: reached by scrolling, or with this for the keyboard. */
+.page-preview-more {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--size-4-3);
+  color: var(--text-faint);
+}
+
+/* As tall as the note needs, up to the popover's height; a two-line note is not shown in a hall. */
+.hover-popover.mod-page-preview {
+  height: auto;
+  min-height: var(--size-4-16);
+  max-height: min(var(--popover-height), calc(100vh - var(--size-4-4)));
+}
+
+/* A preview of a whole note is headed by the note's name (an embed hides it: it has a title bar). */
+.hover-popover.mod-page-preview .markdown-embed-content .inline-title:not([data-level]) {
+  display: block;
+  padding-inline-end: var(--size-4-8);
+}
+
+/* The first block starts at the top edge (or right under the note's name), whatever its own top margin. */
+:is(.hover-popover.mod-page-preview, .modal.mod-page-preview) .markdown-preview-sizer > :is(:first-child, .inline-title + *),
+:is(.hover-popover.mod-page-preview, .modal.mod-page-preview) .markdown-preview-sizer > :is(:first-child, .inline-title + *) > :first-child {
+  margin-block-start: 0;
+}
+
+/* A preview has no room for the reading view's wide margins. */
+.hover-popover .markdown-preview-view,
+.modal.mod-page-preview .markdown-preview-view {
+  padding: 0;
+  overflow: visible;
+}
+
+.hover-popover .markdown-embed-content,
+.modal.mod-page-preview .markdown-embed-content {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.hover-popover .markdown-preview-sizer,
+.modal.mod-page-preview .markdown-preview-sizer {
+  max-width: none;
+  min-height: 0;
+  padding-block-end: 0;
+}
+
+/* The sheet: title, the note, one button. */
+.modal.mod-page-preview {
+  display: flex;
+  flex-direction: column;
+
+  & .modal-title {
+    padding-inline-end: var(--size-4-12);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .modal-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  & .markdown-embed {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  & .markdown-embed-content {
+    flex: 1 1 auto;
+    max-height: none;
+    padding: 0 0 var(--size-4-4);
+  }
+
+  /* The sheet has its own button for this. */
+  & .markdown-embed-link {
+    display: none;
+  }
+}
+
+/* A long press on a link opens the preview; the system's own link menu would cover it. */
+@media (pointer: coarse) {
+  .markdown-rendered a.internal-link,
+  .cm-hmd-internal-link,
+  .cm-underline {
+    -webkit-touch-callout: none;
+  }
+}

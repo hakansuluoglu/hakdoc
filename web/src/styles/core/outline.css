@@ -1,0 +1,11 @@
+/* Outline: where a dragged heading would land. */
+
+.workspace-leaf-content[data-type='outline'] .tree-item-self {
+  &.mod-drop-before {
+    box-shadow: inset 0 2px 0 var(--interactive-accent);
+  }
+
+  &.mod-drop-after {
+    box-shadow: inset 0 -2px 0 var(--interactive-accent);
+  }
+}
