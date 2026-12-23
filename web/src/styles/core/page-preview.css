@@ -29,9 +29,9 @@
   padding-inline-end: var(--size-4-8);
 }
 
-.hover-popover.mod-page-preview .markdown-preview-sizer > div:first-child > :first-child,
-.hover-popover.mod-page-preview .inline-title + div > :first-child,
-.modal.mod-page-preview .markdown-preview-sizer > div:first-of-type > :first-child {
+/* The first block starts at the top edge (or right under the note's name), whatever its own top margin. */
+:is(.hover-popover.mod-page-preview, .modal.mod-page-preview) .markdown-preview-sizer > :is(:first-child, .inline-title + *),
+:is(.hover-popover.mod-page-preview, .modal.mod-page-preview) .markdown-preview-sizer > :is(:first-child, .inline-title + *) > :first-child {
   margin-block-start: 0;
 }
 
