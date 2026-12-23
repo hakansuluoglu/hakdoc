@@ -1,46 +1,21 @@
-// The editor owner's parts of the composition. TEMPORARY stand-ins until the editor branch is
-// merged: the app starts and shows notes in the reading view, but there is no editing.
+// The editor owner's parts of the composition.
+import { registerBuiltins } from './obsidian/editor/builtins';
+import { codemirrorModules } from './obsidian/editor/cm-modules';
+import { installCodeMirrorGlobal } from './obsidian/editor/cm5-global';
+import { EditorSuggestManager } from './obsidian/editor/editor-suggest-manager';
+import { FoldManager } from './obsidian/editor/fold-manager';
+import { MobileToolbar } from './obsidian/editor/mobile-toolbar';
 import type * as I from './obsidian/internal';
-
-class EditorSuggestManagerStandIn {
-  suggests: unknown[] = [];
-  currentSuggest: unknown = null;
-  constructor(readonly app: unknown) {}
-  addSuggest(suggest: unknown): void {
-    this.suggests.push(suggest);
-  }
-  removeSuggest(suggest: unknown): void {
-    const index = this.suggests.indexOf(suggest);
-    if (index !== -1) this.suggests.splice(index, 1);
-  }
-  close(): void {}
-  trigger(): void {}
-}
-
-class FoldManagerStandIn {
-  constructor(readonly app: unknown) {}
-  load(): unknown {
-    return null;
-  }
-  save(): void {}
-  async savePath(): Promise<void> {}
-  async loadPath(): Promise<unknown> {
-    return null;
-  }
-}
-
-class MobileToolbarStandIn {
-  containerEl = document.createElement('div');
-  constructor(readonly app: unknown) {}
-  update(): void {}
-  show(): void {}
-  hide(): void {}
-}
+import { registerPluginModules } from './obsidian/plugin/module-registry';
 
 export const editorParts = {
-  EditorSuggestManager: EditorSuggestManagerStandIn as unknown as I.AppConstructors['EditorSuggestManager'],
-  FoldManager: FoldManagerStandIn as unknown as I.AppConstructors['FoldManager'],
-  MobileToolbar: MobileToolbarStandIn as unknown as I.AppConstructors['MobileToolbar'],
-  registerBuiltins: undefined as I.BuiltinRegistrar | undefined,
-  prepareHost(_win: Window): void {},
+  EditorSuggestManager: EditorSuggestManager as unknown as I.AppConstructors['EditorSuggestManager'],
+  FoldManager: FoldManager as unknown as I.AppConstructors['FoldManager'],
+  MobileToolbar: MobileToolbar as unknown as I.AppConstructors['MobileToolbar'],
+  registerBuiltins: registerBuiltins as I.BuiltinRegistrar | undefined,
+  /** What must exist before any plugin script is evaluated (editor.md §1.4, plugin-loader §3.3). */
+  prepareHost(win: Window): void {
+    installCodeMirrorGlobal(win as Window & typeof globalThis);
+    registerPluginModules(codemirrorModules);
+  },
 };
