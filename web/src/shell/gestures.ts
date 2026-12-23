@@ -14,3 +14,27 @@ export function installGestureGuards(win: Window = window): () => void {
     for (const name of names) doc.removeEventListener(name, cancel);
   };
 }
+
+/**
+ * A file dragged from the desktop and dropped where nothing takes it would make the browser open
+ * the file in place of the app. This refuses such a drop at the window, after every drop target
+ * (the file tree, the editor) has had its turn: a target that handled the event has already called
+ * `preventDefault`. Returns the function that removes the listeners.
+ */
+export function installFileDropGuard(win: Window = window): () => void {
+  const carriesFiles = (evt: DragEvent): boolean => Array.from(evt.dataTransfer?.types ?? []).includes('Files');
+  const onDragOver = (evt: DragEvent): void => {
+    if (evt.defaultPrevented || !carriesFiles(evt)) return;
+    evt.preventDefault();
+    if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'none';
+  };
+  const onDrop = (evt: DragEvent): void => {
+    if (!evt.defaultPrevented && carriesFiles(evt)) evt.preventDefault();
+  };
+  win.addEventListener('dragover', onDragOver);
+  win.addEventListener('drop', onDrop);
+  return () => {
+    win.removeEventListener('dragover', onDragOver);
+    win.removeEventListener('drop', onDrop);
+  };
+}

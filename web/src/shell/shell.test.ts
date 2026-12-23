@@ -310,3 +310,42 @@ describe('shortcuts a browser tab keeps for itself', () => {
     expect(store['file-explorer:new-file']).toBeUndefined();
   });
 });
+
+describe('file drop guard', () => {
+  const drag = (type: string, types: string[]): DragEvent => {
+    const evt = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
+    Object.defineProperty(evt, 'dataTransfer', { value: { types, dropEffect: 'copy' } });
+    return evt;
+  };
+
+  it('refuses a desktop file that no drop target took, and leaves handled drops and text alone', async () => {
+    const { installFileDropGuard } = await import('./gestures');
+    const remove = installFileDropGuard(window);
+    try {
+      const target = document.body.createDiv();
+      // Nobody handles it: the browser would open the file in place of the app.
+      const stray = drag('drop', ['Files']);
+      target.dispatchEvent(stray);
+      expect(stray.defaultPrevented).toBe(true);
+      const over = drag('dragover', ['Files']);
+      target.dispatchEvent(over);
+      expect(over.defaultPrevented).toBe(true);
+      expect(over.dataTransfer!.dropEffect).toBe('none');
+      // A target that takes files keeps its own drop effect.
+      const taker = document.body.createDiv();
+      taker.addEventListener('dragover', (evt) => evt.preventDefault());
+      const taken = drag('dragover', ['Files']);
+      taker.dispatchEvent(taken);
+      expect(taken.dataTransfer!.dropEffect).toBe('copy');
+      // Dragged text is none of its business.
+      const text = drag('drop', ['text/plain']);
+      target.dispatchEvent(text);
+      expect(text.defaultPrevented).toBe(false);
+    } finally {
+      remove();
+    }
+    const after = drag('drop', ['Files']);
+    document.body.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+});

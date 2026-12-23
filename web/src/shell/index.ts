@@ -9,7 +9,7 @@ import type { AppInternal } from '../obsidian/internal';
 import { showConflictNotice, showWriteFailedNotice } from './conflicts';
 import { installContextMenuGuard } from './context-menu';
 import { watchDisplayMode } from './display-mode';
-import { installGestureGuards } from './gestures';
+import { installFileDropGuard, installGestureGuards } from './gestures';
 import { goBackInApp, installHistoryBack } from './history-back';
 import { applyTabSafeHotkeys } from './hotkeys';
 import { installSoftKeyboard } from './keyboard';
@@ -31,6 +31,7 @@ export function prepareShell(win: Window = window): void {
   installContextMenuGuard(win);
   installLongPress(win);
   installGestureGuards(win);
+  installFileDropGuard(win);
 }
 
 export interface ShellOptions {
