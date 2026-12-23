@@ -1,0 +1,149 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 4,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 4,
+      "col": 43,
+      "offset": 196
+    },
+    "lines": 6,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-table",
+    "workerHtml": "<table>\n<thead>\n<tr>\n<th align=\"left\">Left</th>\n<th align=\"center\">Center</th>\n<th align=\"right\">Right</th>\n<th>Plain</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align=\"left\">a</td>\n<td align=\"center\">b</td>\n<td align=\"right\">c</td>\n<td>d</td>\n</tr>\n<tr>\n<td align=\"left\"><a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\" aria-label=\"Target Note\" data-tooltip-position=\"top\">alias</a></td>\n<td align=\"center\"><code>code \\| pipe</code></td>\n<td align=\"right\"><mark data-highlight=\"\">mark</mark></td>\n<td><a class=\"tag\" href=\"#tabletag\">#tabletag</a></td>\n</tr>\n<tr>\n<td align=\"left\"><span class=\"internal-embed\" src=\"pixel.png\" alt=\"pixel.png\" width=\"20\">20</span></td>\n<td align=\"center\"><span class=\"math math-inline\">x</span></td>\n<td align=\"right\"><strong>b</strong></td>\n<td><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\">[1]</a></sup></td>\n</tr>\n</tbody>\n</table>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 8,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 198
+    },
+    "end": {
+      "line": 8,
+      "col": 5,
+      "offset": 239
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-table",
+    "workerHtml": "<table>\n<thead>\n<tr>\n<th>No leading pipes</th>\n<th>second</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>x</td>\n<td>y</td>\n</tr>\n</tbody>\n</table>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 241
+    },
+    "end": {
+      "line": 10,
+      "col": 21,
+      "offset": 262
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 11,
+    "lineEnd": 11,
+    "start": {
+      "line": 11,
+      "col": 0,
+      "offset": 262
+    },
+    "end": {
+      "line": 11,
+      "col": 0,
+      "offset": 262
+    },
+    "lines": 0,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": "\n"
+  },
+  {
+    "lineStart": 11,
+    "lineEnd": 11,
+    "start": {
+      "line": 11,
+      "col": 0,
+      "offset": 262
+    },
+    "end": {
+      "line": 11,
+      "col": 0,
+      "offset": 262
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-section",
+    "workerHtml": "<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" data-line=\"-1\"><p>Table footnote.<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\">↩︎</a></p></li>\n</ol></section>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

@@ -774,7 +774,7 @@ and protocol actions are registered, so no owner pre-registers something a plugi
 |---|---|---|
 | 1 | ui/ | The delegated `[aria-label]` tooltip handler on `body` (GD §12.3). Also keeps `--keyboard-height` on `body` in step with the on-screen keyboard and declares `--safe-area-inset-*` there (DC §11.2), and sets `window.Notice` (GD §10). |
 | 2 | workspace/ | View types `empty`, `image`, `audio`, `video`, `pdf` and their extensions (PL §6.7); `workspace:*` commands; protocol actions `open`, `new` (VF §5.7). |
-| 3 | markdown/ | The twelve built-in post-processors in the order of MD §5.1 (unless done at module evaluation); embed creators for the image, audio, video and pdf extensions. |
+| 3 | markdown/ | The twelve built-in post-processors in the order of MD §5.1 (done at module evaluation of `markdown/renderer`; the registrar only makes sure of it); embed creators for the image, audio, video and pdf extensions; one delegated link handler on `document.body`, the fallback for Markdown rendered outside a reading view (`a.internal-link`, `a.tag`, `obsidian://` and bare-fragment anchors; skipped when the event is already `defaultPrevented` or was stopped nearer the link). |
 | 4 | editor/ | View type `markdown` + extension `md`; the `md` embed creator (ED §3.6); `editor:*` commands (ED §9). |
 | 5 | plugin/ | `app:*` commands; built-in setting tabs; protocol actions `show-plugin`, `show-theme`. |
 

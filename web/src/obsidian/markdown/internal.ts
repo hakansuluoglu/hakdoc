@@ -170,7 +170,14 @@ export type MarkdownPreviewViewConstructor = new (owner: MarkdownPreviewOwner) =
 
 /**
  * markdown/'s built-in registrar (see `BuiltinRegistrar` in ../internal): the twelve built-in post
- * processors in the order of MD §5.1 (unless registered at module evaluation), and embed creators for
- * the image, audio, video and pdf extensions of PL §6.7. The `md` creator belongs to editor/.
+ * processors in the order of MD §5.1 (they are registered when `markdown/renderer` is evaluated; the
+ * registrar only makes sure of it), and embed creators for the image, audio, video and pdf
+ * extensions of PL §6.7. The `md` creator belongs to editor/.
+ *
+ * It also installs one delegated click / auxclick / mouseover / dragstart handler on `document.body`:
+ * the fallback link behaviour for Markdown rendered outside a reading view (a plugin pane, a modal,
+ * a Live Preview widget). It acts only on `a.internal-link`, `a.tag`, `obsidian://` anchors and bare
+ * `#fragment` anchors, resolves against the active file, and leaves alone any event that is already
+ * `defaultPrevented` or was stopped by a handler nearer the link.
  */
 export type MarkdownBuiltins = (app: AppInternal) => void;

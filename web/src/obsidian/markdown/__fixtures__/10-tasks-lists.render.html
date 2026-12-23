@@ -1,0 +1,47 @@
+<div class="markdown-rendered hk-standalone">
+  <ul class="contains-task-list">
+    <li class="task-list-item" data-task="" dir="auto"><input class="task-list-item-checkbox" type="checkbox">open task</li>
+    <li class="task-list-item is-checked" data-task="x" dir="auto"><input class="task-list-item-checkbox" type="checkbox" checked="">done task</li>
+    <li class="task-list-item is-checked" data-task="X" dir="auto"><input class="task-list-item-checkbox" type="checkbox" checked="">capital done</li>
+    <li class="task-list-item is-checked" data-task="/" dir="auto"><input class="task-list-item-checkbox" type="checkbox" checked="">in progress</li>
+    <li class="task-list-item is-checked" data-task="-" dir="auto"><input class="task-list-item-checkbox" type="checkbox" checked="">cancelled</li>
+    <li class="task-list-item is-checked" data-task="&gt;" dir="auto"><input class="task-list-item-checkbox" type="checkbox" checked="">deferred</li>
+    <li class="task-list-item is-checked" data-task="?" dir="auto"><input class="task-list-item-checkbox" type="checkbox" checked="">question</li>
+    <li class="task-list-item" data-task="" dir="auto">
+      <input class="task-list-item-checkbox" type="checkbox">
+      "parent task\n"
+      <ul class="contains-task-list">
+        <li class="task-list-item" data-task="" dir="auto"><input class="task-list-item-checkbox" type="checkbox">tab child</li>
+        <li dir="auto">
+          "plain child\n"
+          <ul>
+            <li dir="auto">grandchild</li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li dir="auto">plain item</li>
+  </ul>
+  <ul>
+    <li dir="auto">star item</li>
+  </ul>
+  <ul>
+    <li dir="auto">plus item</li>
+  </ul>
+  <ol>
+    <li dir="auto">first</li>
+    <li dir="auto">
+      "second\n"
+      <ul>
+        <li dir="auto">mixed child</li>
+      </ul>
+    </li>
+  </ol>
+  <ol start="3">
+    <li dir="auto">paren third</li>
+  </ol>
+  <ul>
+    <li dir="auto">[] not a task</li>
+    <li dir="auto">[xx] not a task<br>\n-[ ] no space</li>
+  </ul>
+</div>

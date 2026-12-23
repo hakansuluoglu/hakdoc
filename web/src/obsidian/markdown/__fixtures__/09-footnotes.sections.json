@@ -1,0 +1,191 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 92,
+      "offset": 92
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>First claim.<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\">[1]</a></sup> Second claim.<sup class=\"footnote-ref\" data-footnote-id=\"fnref-2\"><a class=\"footnote-link\" href=\"#fn-2\" data-footref=\"note\">[2]</a></sup> Inline one.<sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\">[3]</a></sup></p>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 2,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 94
+    },
+    "end": {
+      "line": 2,
+      "col": 48,
+      "offset": 142
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Reuse of the first.<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\">[1-1]</a></sup> Undefined ref.missing</p>"
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 144
+    },
+    "end": {
+      "line": 4,
+      "col": 21,
+      "offset": 165
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 5,
+    "lineEnd": 8,
+    "start": {
+      "line": 5,
+      "col": 0,
+      "offset": 166
+    },
+    "end": {
+      "line": 8,
+      "col": 33,
+      "offset": 259
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 9,
+    "lineEnd": 9,
+    "start": {
+      "line": 9,
+      "col": 0,
+      "offset": 260
+    },
+    "end": {
+      "line": 9,
+      "col": 28,
+      "offset": 288
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 288
+    },
+    "end": {
+      "line": 10,
+      "col": 0,
+      "offset": 288
+    },
+    "lines": 0,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": "\n"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 288
+    },
+    "end": {
+      "line": 10,
+      "col": 0,
+      "offset": 288
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-section",
+    "workerHtml": "<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" data-line=\"-6\"><p>Definition one.<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\">↩︎</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-1-1\">↩︎</a></p></li>\n<li data-footnote-id=\"fn-2\" data-line=\"-5\"><p>Definition two<br>\ncontinues on an indented line.</p><p>Second paragraph of the note.<a class=\"footnote-backref footnote-link\" href=\"#fnref-2\">↩︎</a></p></li>\n<li data-footnote-id=\"fn-3\" data-line=\"-10\">An inline footnote with <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\">Target Note</a>.<a class=\"footnote-backref footnote-link\" href=\"#fnref-3\">↩︎</a></li>\n</ol></section>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

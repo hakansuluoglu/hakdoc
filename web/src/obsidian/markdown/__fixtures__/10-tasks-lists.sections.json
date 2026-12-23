@@ -1,0 +1,170 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 11,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 11,
+      "col": 12,
+      "offset": 192
+    },
+    "lines": 12,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item\" data-task=\" \" data-line=\"0\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" data-line=\"0\">open task</li>\n<li class=\"task-list-item is-checked\" data-task=\"x\" data-line=\"1\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked data-line=\"1\">done task</li>\n<li class=\"task-list-item is-checked\" data-task=\"X\" data-line=\"2\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked data-line=\"2\">capital done</li>\n<li class=\"task-list-item is-checked\" data-task=\"/\" data-line=\"3\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked data-line=\"3\">in progress</li>\n<li class=\"task-list-item is-checked\" data-task=\"-\" data-line=\"4\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked data-line=\"4\">cancelled</li>\n<li class=\"task-list-item is-checked\" data-task=\">\" data-line=\"5\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked data-line=\"5\">deferred</li>\n<li class=\"task-list-item is-checked\" data-task=\"?\" data-line=\"6\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked data-line=\"6\">question</li>\n<li class=\"task-list-item\" data-task=\" \" data-line=\"7\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" data-line=\"7\">parent task\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item\" data-task=\" \" data-line=\"8\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" data-line=\"8\">tab child</li>\n<li data-line=\"9\">plain child\n<ul>\n<li data-line=\"10\">grandchild</li>\n</ul>\n</li>\n</ul>\n</li>\n<li data-line=\"11\">plain item</li>\n</ul>"
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 12,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 193
+    },
+    "end": {
+      "line": 12,
+      "col": 11,
+      "offset": 204
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">star item</li>\n</ul>"
+  },
+  {
+    "lineStart": 13,
+    "lineEnd": 13,
+    "start": {
+      "line": 13,
+      "col": 0,
+      "offset": 205
+    },
+    "end": {
+      "line": 13,
+      "col": 11,
+      "offset": 216
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">plus item</li>\n</ul>"
+  },
+  {
+    "lineStart": 15,
+    "lineEnd": 17,
+    "start": {
+      "line": 15,
+      "col": 0,
+      "offset": 218
+    },
+    "end": {
+      "line": 17,
+      "col": 16,
+      "offset": 253
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ol",
+    "workerHtml": "<ol>\n<li data-line=\"0\">first</li>\n<li data-line=\"1\">second\n<ul>\n<li data-line=\"2\">mixed child</li>\n</ul>\n</li>\n</ol>"
+  },
+  {
+    "lineStart": 18,
+    "lineEnd": 18,
+    "start": {
+      "line": 18,
+      "col": 0,
+      "offset": 254
+    },
+    "end": {
+      "line": 18,
+      "col": 14,
+      "offset": 268
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ol",
+    "workerHtml": "<ol start=\"3\">\n<li data-line=\"0\">paren third</li>\n</ol>"
+  },
+  {
+    "lineStart": 20,
+    "lineEnd": 22,
+    "start": {
+      "line": 20,
+      "col": 0,
+      "offset": 270
+    },
+    "end": {
+      "line": 22,
+      "col": 13,
+      "offset": 317
+    },
+    "lines": 3,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">[] not a task</li>\n<li data-line=\"1\">[xx] not a task<br>\n-[ ] no space</li>\n</ul>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

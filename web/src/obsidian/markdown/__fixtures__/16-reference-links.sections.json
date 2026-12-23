@@ -1,0 +1,170 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 82,
+      "offset": 82
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Reference <a href=\"Target%20Note.md\" title=\"Ref title\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"Target%20Note.md\" data-tooltip-position=\"top\">full ref</a> and <a href=\"https://example.com/collapsed\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"https://example.com/collapsed\" data-tooltip-position=\"top\">collapsed</a> and <a href=\"Target%20Note.md\" class=\"external-link\" target=\"_blank\" rel=\"noopener nofollow\" aria-label=\"Target%20Note.md\" data-tooltip-position=\"top\">shortcut</a> and <img src=\"pixel.png\" alt=\"img ref\">.</p>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 2,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 84
+    },
+    "end": {
+      "line": 2,
+      "col": 38,
+      "offset": 122
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 3,
+    "lineEnd": 3,
+    "start": {
+      "line": 3,
+      "col": 0,
+      "offset": 123
+    },
+    "end": {
+      "line": 3,
+      "col": 42,
+      "offset": 165
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 166
+    },
+    "end": {
+      "line": 4,
+      "col": 28,
+      "offset": 194
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 5,
+    "lineEnd": 5,
+    "start": {
+      "line": 5,
+      "col": 0,
+      "offset": 195
+    },
+    "end": {
+      "line": 5,
+      "col": 16,
+      "offset": 211
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 6,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 212
+    },
+    "end": {
+      "line": 6,
+      "col": 31,
+      "offset": 243
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

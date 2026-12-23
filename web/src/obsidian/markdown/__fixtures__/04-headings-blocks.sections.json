@@ -1,0 +1,296 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 13,
+      "offset": 13
+    },
+    "lines": 2,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"Top Heading\">Top Heading</h1>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 2,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 15
+    },
+    "end": {
+      "line": 2,
+      "col": 34,
+      "offset": 49
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Paragraph with a block id. </p>"
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 51
+    },
+    "end": {
+      "line": 4,
+      "col": 54,
+      "offset": 105
+    },
+    "lines": 2,
+    "level": 2,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h2",
+    "workerHtml": "<h2 data-heading=\"Second *styled* &#x60;code&#x60; [[Target Note|link]] heading\">Second <em>styled</em> <code>code</code> <a class=\"internal-link\" href=\"Target Note\" data-href=\"Target Note\" aria-label=\"Target Note\" data-tooltip-position=\"top\">link</a> heading</h2>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 8,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 107
+    },
+    "end": {
+      "line": 8,
+      "col": 25,
+      "offset": 171
+    },
+    "lines": 4,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">list item one </li>\n<li data-line=\"1\">list item two\n<ul>\n<li data-line=\"2\">nested child </li>\n</ul>\n</li>\n</ul>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 11,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 173
+    },
+    "end": {
+      "line": 11,
+      "col": 20,
+      "offset": 207
+    },
+    "lines": 5,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-blockquote",
+    "workerHtml": "<blockquote>\n<p>quoted line<br>\nsecond quoted line</p>\n</blockquote>"
+  },
+  {
+    "lineStart": 15,
+    "lineEnd": 17,
+    "start": {
+      "line": 15,
+      "col": 0,
+      "offset": 220
+    },
+    "end": {
+      "line": 17,
+      "col": 9,
+      "offset": 249
+    },
+    "lines": 6,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-table",
+    "workerHtml": "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</tbody>\n</table>"
+  },
+  {
+    "lineStart": 21,
+    "lineEnd": 22,
+    "start": {
+      "line": 21,
+      "col": 0,
+      "offset": 262
+    },
+    "end": {
+      "line": 22,
+      "col": 18,
+      "offset": 299
+    },
+    "lines": 3,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"Setext Heading One\">Setext Heading One</h1>"
+  },
+  {
+    "lineStart": 24,
+    "lineEnd": 25,
+    "start": {
+      "line": 24,
+      "col": 0,
+      "offset": 301
+    },
+    "end": {
+      "line": 25,
+      "col": 18,
+      "offset": 338
+    },
+    "lines": 3,
+    "level": 2,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h2",
+    "workerHtml": "<h2 data-heading=\"Setext Heading Two\">Setext Heading Two</h2>"
+  },
+  {
+    "lineStart": 27,
+    "lineEnd": 27,
+    "start": {
+      "line": 27,
+      "col": 0,
+      "offset": 340
+    },
+    "end": {
+      "line": 27,
+      "col": 14,
+      "offset": 354
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><a class=\"tag\" href=\"#NoSpaceIsATag\">#NoSpaceIsATag</a></p>"
+  },
+  {
+    "lineStart": 29,
+    "lineEnd": 29,
+    "start": {
+      "line": 29,
+      "col": 0,
+      "offset": 356
+    },
+    "end": {
+      "line": 29,
+      "col": 23,
+      "offset": 379
+    },
+    "lines": 2,
+    "level": 6,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h6",
+    "workerHtml": "<h6 data-heading=\"Level six\">Level six</h6>"
+  },
+  {
+    "lineStart": 31,
+    "lineEnd": 31,
+    "start": {
+      "line": 31,
+      "col": 0,
+      "offset": 381
+    },
+    "end": {
+      "line": 31,
+      "col": 35,
+      "offset": 416
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>####### seven hashes is a paragraph</p>"
+  },
+  {
+    "lineStart": 33,
+    "lineEnd": 33,
+    "start": {
+      "line": 33,
+      "col": 0,
+      "offset": 418
+    },
+    "end": {
+      "line": 33,
+      "col": 37,
+      "offset": 455
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Not an id ^ bad id and mid ^mid text.</p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

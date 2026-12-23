@@ -1,29 +1,1180 @@
-// @skeleton — generated from the public obsidian typings; replace this file's body when implementing and delete this line.
 import type * as O from 'obsidian';
+import type * as I from '../internal';
+import { asInternal } from '../internal';
+import { parseFrontMatterCssClasses } from '@shared/markdown/frontmatter.ts';
+import type { Loc } from '@shared/markdown/types.ts';
+import { getLinkpath } from '../base/links';
+import { debounce } from '../base/util';
+import { setIcon } from '../icons/icons';
+import { createDocId, setRenderHooks } from './context';
+import { findEmbedTrail, loadEmbeds } from './embeds';
+import { registerLinkDomEvents } from './link-events';
+import { lineBreaksOption, parseNote, runPostProcessors, sanitizeSection, settleAll } from './pipeline';
+import { refreshCalloutIcons } from './post-processors';
 import { MarkdownRenderer } from './renderer';
-import { notImplemented } from '../not-implemented';
+import { replaceCodeBlock, toggleTaskOnLine } from './source-edit';
+import { t } from './strings';
 
-export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownPreviewView {
+/** One wrapper in the sizer: a top-level block, or the header / footer (level 0). */
+export interface PreviewSection {
+  /** Section HTML before sanitising: the identity of the content. Empty for header and footer. */
+  html: string;
+  type: string;
+  /** 0 header/footer, 1-6 headings, 7 everything else. */
+  level: number;
+  start: Loc;
+  end: Loc;
+  el: HTMLElement;
+  /** Sanitised, decorated and post-processed. */
+  rendered: boolean;
+  /** Height of the section's slot in the sizer, in pixels; meaningful when `measured`. */
+  height: number;
+  measured: boolean;
+  /** A folded heading: the sections under it are hidden. */
+  collapsed: boolean;
+  /** Under a folded heading. */
+  hidden: boolean;
+}
+
+interface Scheduler {
+  request(callback: () => void): number;
+  cancel(handle: number): void;
+}
+
+const READING_CONFIG_CLASSES: Array<[cls: string, key: string, fallback: unknown, on: (value: unknown) => boolean]> = [
+  ['is-readable-line-width', 'readableLineLength', true, Boolean],
+  ['allow-fold-headings', 'foldHeading', true, Boolean],
+  ['allow-fold-lists', 'foldIndent', true, Boolean],
+  ['show-indentation-guide', 'showIndentGuide', true, Boolean],
+  ['show-properties', 'propertiesInDocument', 'visible', (value) => value !== 'hidden'],
+  ['rtl', 'rightToLeft', false, Boolean],
+];
+
+/** Sections rendered per frame before the clock is looked at, and the budget after that (markdown.md §3). */
+const MIN_SECTIONS_PER_STEP = 10;
+const STEP_BUDGET_MS = 5;
+/** New sections measured per display pass. */
+const MEASURE_BATCH = 100;
+/** Stand-in height of a section that has not been measured yet. */
+const ESTIMATED_HEIGHT = 28;
+const FLASH_MS = 1500;
+
+/** Whether this environment lays elements out at all (unit-test DOMs do not). */
+function hasLayoutEngine(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.getClientRects().length > 0;
+}
+
+function decorateIndicator(indicator: HTMLElement): void {
+  setIcon(indicator, 'right-triangle');
+  // The indicator is the fold control: reachable by keyboard and announced.
+  indicator.setAttribute('role', 'button');
+  indicator.setAttribute('tabindex', '0');
+  indicator.setAttribute('aria-label', t('fold.toggle'));
+  indicator.setAttribute('aria-expanded', 'true');
+}
+
+/**
+ * What a reading view adds to a section before post-processors see it (markdown.md §3 step 4.4):
+ * heading and list collapse indicators, and list bullets.
+ */
+export function decorateSection(el: HTMLElement): void {
+  const heading = el.firstElementChild;
+  if (heading && /^H[1-6]$/.test(heading.nodeName)) {
+    const indicator = createSpan({ cls: 'heading-collapse-indicator collapse-indicator collapse-icon' });
+    decorateIndicator(indicator);
+    heading.insertBefore(indicator, heading.firstChild);
+  }
+  for (const list of Array.from(el.querySelectorAll('ul'))) list.classList.add('has-list-bullet');
+  for (const item of Array.from(el.querySelectorAll('li'))) {
+    const parent = item.parentElement;
+    if (!parent || (parent.nodeName !== 'UL' && parent.nodeName !== 'OL')) continue;
+    // Not the list of footnotes, whose items are not list items of the note.
+    if (parent.parentElement?.classList.contains('footnotes')) continue;
+    let first: ChildNode | null = item.firstChild;
+    if (parent.nodeName === 'UL') {
+      const bullet = createSpan({ cls: 'list-bullet' });
+      item.insertBefore(bullet, first);
+      first = bullet.nextSibling;
+    }
+    if (item.querySelector(':scope > ul, :scope > ol')) {
+      const indicator = createSpan({ cls: 'list-collapse-indicator collapse-indicator collapse-icon' });
+      decorateIndicator(indicator);
+      item.insertBefore(indicator, first);
+    }
+  }
+}
+
+/**
+ * The reading mode of a Markdown view: one wrapper per top-level block, rendered a few at a time,
+ * post-processed while detached, and attached only near the viewport (markdown.md §3-§5).
+ */
+export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownPreviewView, I.MarkdownPreviewViewInternal {
+  type: 'preview';
+  owner: I.MarkdownPreviewOwner;
+  /** `.markdown-reading-view`. */
   declare containerEl: HTMLElement;
+  /** `.markdown-preview-view.markdown-rendered`: the scroller, and the element themes select on. */
+  previewEl: HTMLElement;
+  /** `.markdown-preview-sizer.markdown-preview-section`: parent of the section wrappers. */
+  sizerEl: HTMLElement;
+  /** Its bottom margin stands in for the sections detached above the first attached one. */
+  pusherEl: HTMLElement;
+  headerEl: HTMLElement;
+  footerEl: HTMLElement;
+  docId: string;
+  /** The note text as last given to `set`. */
+  text: string;
+  /** The top-level blocks in document order (header and footer are not in this list). */
+  sections: PreviewSection[];
+  frontmatter: Record<string, unknown> | null;
+  /** Classes currently on `previewEl` because of the note's `cssclasses`. */
+  cssClasses: string[];
+
+  private headerSection: PreviewSection;
+  private footerSection: PreviewSection;
+  private sectionByEl: WeakMap<Element, PreviewSection>;
+  private hiddenByOwner: boolean;
+  private renderHandle: number | null;
+  private displayHandle: number | null;
+  private scheduler: Scheduler;
+  private layout: boolean;
+  /** Promises of post-processors and embeds of the current content. */
+  private pending: Array<Promise<unknown>>;
+  private renderWaiters: Array<() => void>;
+  private resizeObserver: ResizeObserver | null;
+  private observed: Set<Element>;
+  /** A line to scroll to once the sections above it have a height. */
+  private pendingScroll: number | null;
+  private lastScroll: number;
+  private pendingFolds: I.FoldInfo | null;
+  private lastWidth: number;
+  /** The line-break option the current sections were serialised with. */
+  private lineBreaks: boolean;
+  /** `text` was set (or must be parsed again) and `sections` does not reflect it yet. */
+  private stale: boolean;
+  private refreshUnresolved: O.Debouncer<[], void>;
+
+  constructor(owner: I.MarkdownPreviewOwner) {
+    const containerEl = createDiv({ cls: 'markdown-reading-view' });
+    super(containerEl);
+    this.type = 'preview';
+    this.owner = owner;
+    this.app = owner.app;
+    this.hoverPopover = null;
+    this.docId = createDocId();
+    this.text = '';
+    this.sections = [];
+    this.frontmatter = null;
+    this.cssClasses = [];
+    this.sectionByEl = new WeakMap();
+    this.hiddenByOwner = false;
+    this.renderHandle = null;
+    this.displayHandle = null;
+    this.pending = [];
+    this.renderWaiters = [];
+    this.resizeObserver = null;
+    this.observed = new Set();
+    this.pendingScroll = null;
+    this.lastScroll = 0;
+    this.pendingFolds = null;
+    this.lastWidth = 0;
+    this.lineBreaks = true;
+    this.stale = false;
+    this.layout = hasLayoutEngine();
+    // Animation frames where there is something to paint; a plain timer in a DOM without layout.
+    this.scheduler =
+      this.layout && typeof requestAnimationFrame === 'function'
+        ? { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) }
+        : { request: (callback) => window.setTimeout(callback, 0), cancel: (handle) => window.clearTimeout(handle) };
+
+    this.previewEl = containerEl.createDiv({ cls: 'markdown-preview-view markdown-rendered node-insert-event', attr: { tabindex: '-1' } });
+    this.sizerEl = this.previewEl.createDiv({ cls: 'markdown-preview-sizer markdown-preview-section' });
+    // Scroll position is kept by `updateDisplay` itself; the browser's own anchoring would add to it.
+    this.sizerEl.style.setProperty('overflow-anchor', 'none');
+    this.pusherEl = this.sizerEl.createDiv({ cls: 'markdown-preview-pusher' });
+    this.pusherEl.style.width = '1px';
+    this.pusherEl.style.height = '0.1px';
+    this.pusherEl.style.marginBottom = '0px';
+    this.headerEl = this.sizerEl.createDiv({ cls: 'mod-header mod-ui' });
+    this.footerEl = this.sizerEl.createDiv({ cls: 'mod-footer mod-ui' });
+    this.headerSection = this.edgeSection(this.headerEl);
+    this.footerSection = this.edgeSection(this.footerEl);
+    owner.contentEl.appendChild(containerEl);
+
+    this.refreshUnresolved = debounce(() => this.markUnresolvedLinks(), 500, true);
+    this.updateOptions();
+    // Loaded from the start: `ctx.addChild` must load a render child at once (a plugin renders in
+    // the child's `onload`), whether or not the owner ever adds this view to a component tree.
+    this.load();
+  }
+
   get file(): O.TFile {
-    throw notImplemented('MarkdownPreviewView.file');
+    return this.owner.file as O.TFile;
   }
+
+  /** Path of the note being shown, or `""`. */
+  get path(): string {
+    return this.owner.file?.path ?? '';
+  }
+
+  onload(): void {
+    const { app } = this;
+    const workspace = app.workspace as O.Workspace | undefined;
+    const vault = app.vault as O.Vault | undefined;
+    const cache = app.metadataCache as O.MetadataCache | undefined;
+    if (workspace && typeof workspace.on === 'function') {
+      // Fired by the plugin host after a plugin registered or removed a processor.
+      this.registerEvent(asInternal(app).workspace.on('post-processor-change', () => this.rerender(true)));
+      this.registerEvent(workspace.on('css-change', () => this.onCssChange()));
+    }
+    if (vault && typeof vault.on === 'function') {
+      this.registerEvent(vault.on('create', () => this.refreshUnresolved()));
+      this.registerEvent(vault.on('delete', () => this.refreshUnresolved()));
+      this.registerEvent(vault.on('rename', () => this.refreshUnresolved()));
+      this.registerEvent(asInternal(app).vault.on('config-changed', () => this.updateOptions()));
+    }
+    if (cache && typeof cache.on === 'function') {
+      this.registerEvent(cache.on('resolved', () => this.refreshUnresolved()));
+    }
+
+    this.registerDomEvent(this.sizerEl, 'click', (event) => this.onClick(event));
+    this.registerDomEvent(this.sizerEl, 'keydown', (event) => this.onKeydown(event));
+    this.registerDomEvent(this.previewEl, 'scroll', () => this.onScroll(), { passive: true });
+    // The user took over: a scroll position still waiting for layout no longer applies.
+    this.registerDomEvent(this.previewEl, 'wheel', () => this.cancelPendingScroll(), { passive: true });
+    this.registerDomEvent(this.previewEl, 'touchmove', () => this.cancelPendingScroll(), { passive: true });
+    registerLinkDomEvents(this.sizerEl, {
+      app,
+      sourcePath: () => this.path,
+      hoverParent: this.owner,
+      source: 'preview',
+      component: this,
+    });
+
+    if (typeof ResizeObserver === 'function') {
+      this.resizeObserver = new ResizeObserver((entries) => this.onResize(entries));
+      this.resizeObserver.observe(this.previewEl);
+      this.register(() => {
+        this.resizeObserver?.disconnect();
+        this.resizeObserver = null;
+        this.observed.clear();
+      });
+    }
+    this.register(() => {
+      if (this.renderHandle !== null) this.scheduler.cancel(this.renderHandle);
+      if (this.displayHandle !== null) this.scheduler.cancel(this.displayHandle);
+      this.renderHandle = null;
+      this.displayHandle = null;
+      this.refreshUnresolved.cancel();
+      this.flushWaiters();
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // MarkdownSubView / MarkdownViewMode
+  // ---------------------------------------------------------------------------------------------
+
   get(): string {
-    throw notImplemented('MarkdownPreviewView.get');
+    return this.text;
   }
+
   set(data: string, clear: boolean): void {
-    throw notImplemented('MarkdownPreviewView.set');
+    if (clear) this.clear();
+    this.text = String(data ?? '');
+    // Parsing waits for the next frame in which the view can be seen: text set while the reading
+    // view is hidden (every keystroke of the editor next to it) then costs nothing, and several
+    // `set` calls in a row are parsed once.
+    this.stale = true;
+    this.queueRender();
   }
+
   clear(): void {
-    throw notImplemented('MarkdownPreviewView.clear');
+    for (const section of this.sections) this.dropSection(section);
+    this.sections = [];
+    this.text = '';
+    this.stale = false;
+    this.frontmatter = null;
+    this.pending = [];
+    this.pendingFolds = null;
+    this.pendingScroll = null;
+    this.lastScroll = 0;
+    this.setCssClasses([]);
+    // Every render child goes: the content they belonged to is gone.
+    for (const child of this._children.slice()) this.removeChild(child);
+    this.pusherEl.style.marginBottom = '0px';
+    this.sizerEl.style.minHeight = '';
+    if (this.layout) this.previewEl.scrollTop = 0;
+    this.syncDom(() => true);
   }
+
+  /**
+   * `full`: every section is rebuilt and post-processed again (a processor was added or removed).
+   * Otherwise the text is parsed again and only sections whose HTML changed are rebuilt.
+   */
   rerender(full?: boolean): void {
-    throw notImplemented('MarkdownPreviewView.rerender');
+    if (full) {
+      // No longer equal to any HTML the parser produces, so nothing is reused.
+      for (const section of this.sections) section.html = `${section.html}\u0000stale`;
+    }
+    this.stale = true;
+    this.queueRender();
   }
+
+  show(): void {
+    this.hiddenByOwner = false;
+    this.containerEl.style.display = '';
+    this.queueRender();
+    this.queueDisplay();
+  }
+
+  hide(): void {
+    this.hiddenByOwner = true;
+    this.containerEl.style.display = 'none';
+  }
+
+  /** The source line at the top of the viewport, with a fraction for the position inside its section. */
   getScroll(): number {
-    throw notImplemented('MarkdownPreviewView.getScroll');
+    if (!this.layout || !this.isVisible()) return this.pendingScroll ?? this.lastScroll;
+    if (this.pendingScroll !== null) return this.pendingScroll;
+    const top = this.previewEl.scrollTop - this.sizerOffset();
+    let offset = 0;
+    for (const section of this.visibleSections()) {
+      const height = this.slot(section);
+      if (offset + height > top && section.level !== 0) {
+        const lines = section.end.line - section.start.line + 1;
+        const inside = height > 0 ? Math.max(0, top - offset) / height : 0;
+        return section.start.line + inside * lines;
+      }
+      offset += height;
+    }
+    return 0;
   }
+
   applyScroll(scroll: number): void {
-    throw notImplemented('MarkdownPreviewView.applyScroll');
+    if (typeof scroll !== 'number' || !Number.isFinite(scroll)) return;
+    this.lastScroll = scroll;
+    this.pendingScroll = scroll;
+    this.queueDisplay();
+  }
+
+  getEphemeralState(state: Record<string, unknown>): Record<string, unknown> {
+    state.scroll = this.getScroll();
+    return state;
+  }
+
+  setEphemeralState(state: Record<string, unknown>): void {
+    if (!state || typeof state !== 'object') return;
+    if (Object.hasOwn(state, 'scroll') && typeof state.scroll === 'number') this.applyScroll(state.scroll);
+    if (typeof state.line === 'number' && state.line >= 0) {
+      this.applyScroll(state.line);
+      this.flashLine(state.line);
+    }
+  }
+
+  getFoldInfo(): I.FoldInfo | null {
+    this.ensureParsed();
+    const folds: Array<{ from: number; to: number }> = [];
+    this.sections.forEach((section, index) => {
+      if (section.collapsed) {
+        let last = section;
+        for (let next = index + 1; next < this.sections.length && this.sections[next]!.level > section.level; next++) {
+          last = this.sections[next]!;
+        }
+        folds.push({ from: section.start.line, to: Math.max(section.end.line, last.end.line) });
+      }
+      for (const item of Array.from(section.el.querySelectorAll('li.is-collapsed[data-line]'))) {
+        const from = section.start.line + Number(item.getAttribute('data-line'));
+        const nested = Array.from(item.querySelectorAll('li[data-line]'));
+        const lastNested = nested[nested.length - 1];
+        const to = lastNested ? section.start.line + Number(lastNested.getAttribute('data-line')) : from;
+        folds.push({ from, to });
+      }
+    });
+    if (folds.length === 0 && !this.pendingFolds) return null;
+    if (folds.length === 0 && this.pendingFolds) return this.pendingFolds;
+    folds.sort((a, b) => a.from - b.from);
+    return { folds, lines: this.lineCount() };
+  }
+
+  applyFoldInfo(info: I.FoldInfo): void {
+    if (!info || !Array.isArray(info.folds)) return;
+    this.ensureParsed();
+    this.pendingFolds = { folds: info.folds.map((fold) => ({ from: fold.from, to: fold.to })), lines: info.lines };
+    for (const section of this.sections) this.applyPendingFolds(section);
+    this.updateFoldVisibility();
+    this.queueDisplay();
+  }
+
+  updateOptions(): void {
+    let vault: I.VaultInternal | undefined;
+    try {
+      vault = asInternal(this.app).vault;
+    } catch {
+      vault = undefined;
+    }
+    for (const [cls, key, fallback, on] of READING_CONFIG_CLASSES) {
+      const value = typeof vault?.getConfig === 'function' ? vault.getConfig(key) : undefined;
+      this.previewEl.classList.toggle(cls, on(value === undefined ? fallback : value));
+    }
+    // The line-break option changes the HTML of paragraphs: parse again, rebuild what differs.
+    if (this.text !== '' && lineBreaksOption(this.app) !== this.lineBreaks) {
+      this.stale = true;
+      this.queueRender();
+    }
+  }
+
+  /** In-file search is not available in the reading view yet. */
+  showSearch(_replace?: boolean): void {}
+
+  // ---------------------------------------------------------------------------------------------
+  // Parsing and section bookkeeping
+  // ---------------------------------------------------------------------------------------------
+
+  private edgeSection(el: HTMLElement): PreviewSection {
+    const zero: Loc = { line: 0, col: 0, offset: 0 };
+    return { html: '', type: 'edge', level: 0, start: zero, end: zero, el, rendered: true, height: 0, measured: false, collapsed: false, hidden: false };
+  }
+
+  /** Brings `sections` up to date with `text` now, for callers that cannot wait for the next frame. */
+  private ensureParsed(): void {
+    if (this.stale) this.parse();
+  }
+
+  private parse(): void {
+    this.stale = false;
+    this.lineBreaks = lineBreaksOption(this.app);
+    const parsed = parseNote(this.text, { lineBreaks: this.lineBreaks, dataLine: true });
+    this.frontmatter = parsed.frontmatter;
+    this.setCssClasses(parseFrontMatterCssClasses(parsed.frontmatter));
+
+    // Reuse, in order, every section whose HTML string is unchanged: it keeps its element, its
+    // post-processed content and its render children, and only takes the new line range.
+    const old = this.sections;
+    const byHtml = new Map<string, number[]>();
+    old.forEach((section, index) => {
+      const list = byHtml.get(section.html);
+      if (list) list.push(index);
+      else byHtml.set(section.html, [index]);
+    });
+    const used = new Set<number>();
+    let cursor = 0;
+    const next: PreviewSection[] = [];
+    for (const incoming of parsed.sections) {
+      const candidates = byHtml.get(incoming.html);
+      let reuse = -1;
+      if (candidates) {
+        // The first unused one at or after the cursor keeps reused sections in document order.
+        while (candidates.length > 0 && candidates[0]! < cursor) candidates.shift();
+        if (candidates.length > 0) reuse = candidates.shift()!;
+      }
+      if (reuse !== -1) {
+        const section = old[reuse]!;
+        used.add(reuse);
+        cursor = reuse + 1;
+        section.start = incoming.start;
+        section.end = incoming.end;
+        section.level = incoming.level;
+        section.type = incoming.type;
+        next.push(section);
+      } else {
+        const el = createDiv();
+        const section: PreviewSection = {
+          html: incoming.html,
+          type: incoming.type,
+          level: incoming.level,
+          start: incoming.start,
+          end: incoming.end,
+          el,
+          rendered: false,
+          height: 0,
+          measured: false,
+          collapsed: false,
+          hidden: false,
+        };
+        this.sectionByEl.set(el, section);
+        next.push(section);
+      }
+    }
+    old.forEach((section, index) => {
+      if (!used.has(index)) this.dropSection(section);
+    });
+    this.sections = next;
+    this.pending = [];
+    this.updateFoldVisibility();
+  }
+
+  private dropSection(section: PreviewSection): void {
+    this.sectionByEl.delete(section.el);
+    this.unobserve(section.el);
+    section.el.remove();
+  }
+
+  private setCssClasses(classes: string[]): void {
+    for (const cls of this.cssClasses) this.previewEl.classList.remove(cls);
+    this.cssClasses = classes.filter((cls) => cls !== '' && !/\s/.test(cls));
+    for (const cls of this.cssClasses) this.previewEl.classList.add(cls);
+  }
+
+  private lineCount(): number {
+    let lines = 1;
+    for (let index = 0; index < this.text.length; index++) {
+      const code = this.text.charCodeAt(index);
+      if (code === 10 || (code === 13 && this.text.charCodeAt(index + 1) !== 10)) lines++;
+    }
+    return lines;
+  }
+
+  /** The section whose wrapper contains `el` (attached or not), or `null`. */
+  private sectionOf(el: Node | null): PreviewSection | null {
+    for (let node: Node | null = el; node; node = node.parentNode) {
+      if (node.nodeType !== 1) continue;
+      const section = this.sectionByEl.get(node as Element);
+      if (section) return section;
+      if (node === this.sizerEl) return null;
+    }
+    return null;
+  }
+
+  private sectionAtLine(line: number): PreviewSection | null {
+    let found: PreviewSection | null = null;
+    for (const section of this.sections) {
+      if (section.start.line > line) break;
+      found = section;
+    }
+    return found ?? this.sections[0] ?? null;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Rendering
+  // ---------------------------------------------------------------------------------------------
+
+  /** Resolves when every section is rendered and every processor promise and embed has settled. */
+  whenRendered(): Promise<void> {
+    const idle = !this.stale && this.renderHandle === null && this.pending.length === 0 && this.sections.every((section) => section.rendered);
+    if (!this._loaded || idle) return Promise.resolve();
+    return new Promise((resolve) => this.renderWaiters.push(resolve));
+  }
+
+  private flushWaiters(): void {
+    for (const resolve of this.renderWaiters.splice(0)) resolve();
+  }
+
+  /** Rendering waits while the view is hidden or has no box; `show()`, a resize or an insertion resumes it. */
+  private isVisible(): boolean {
+    if (this.hiddenByOwner) return false;
+    if (!this.layout) return true;
+    return this.previewEl.getClientRects().length > 0;
+  }
+
+  private queueRender(): void {
+    if (!this._loaded || this.renderHandle !== null) return;
+    this.renderHandle = this.scheduler.request(() => {
+      this.renderHandle = null;
+      this.renderStep();
+    });
+  }
+
+  private queueDisplay(): void {
+    if (!this._loaded || this.displayHandle !== null) return;
+    this.displayHandle = this.scheduler.request(() => {
+      this.displayHandle = null;
+      this.updateDisplay();
+    });
+  }
+
+  private renderStep(): void {
+    if (!this.isVisible()) return;
+    const started = performance.now();
+    this.ensureParsed();
+    let done = 0;
+    let remaining = false;
+    for (const section of this.renderOrder()) {
+      if (section.rendered) continue;
+      if (done >= MIN_SECTIONS_PER_STEP && performance.now() - started > STEP_BUDGET_MS) {
+        remaining = true;
+        break;
+      }
+      this.renderSection(section);
+      done++;
+    }
+    this.updateDisplay();
+    if (remaining) this.queueRender();
+    else this.finishRender();
+  }
+
+  /** Document order, starting at the section a pending scroll position points at. */
+  private renderOrder(): PreviewSection[] {
+    if (this.pendingScroll === null || this.pendingScroll <= 0) return this.sections;
+    const target = this.sectionAtLine(Math.floor(this.pendingScroll));
+    const index = target ? this.sections.indexOf(target) : -1;
+    if (index <= 0) return this.sections;
+    return [...this.sections.slice(index), ...this.sections.slice(0, index)];
+  }
+
+  private renderSection(section: PreviewSection): void {
+    const el = section.el;
+    try {
+      el.appendChild(sanitizeSection(section.html));
+      const first = el.firstChild;
+      if (first && first.nodeType === 1) el.classList.add(`el-${first.nodeName.toLowerCase()}`);
+      decorateSection(el);
+
+      const ctx = this.createContext(section);
+      runPostProcessors(el, ctx);
+
+      // Embeds load after every processor has seen the section (markdown.md §4.6).
+      const trail = findEmbedTrail(this.containerEl, this.owner);
+      const app = this.app;
+      ctx.promises.push(
+        ...loadEmbeds(el, {
+          app,
+          component: this,
+          sourcePath: this.path,
+          depth: trail?.depth ?? 0,
+          ancestors: trail?.ancestors ?? [],
+          displayMode: false,
+          render: (text, target, source, owner) => MarkdownRenderer.render(app, text, target, source, owner),
+        }),
+      );
+      this.markUnresolvedIn(el);
+      this.applyPendingFolds(section);
+
+      if (ctx.promises.length > 0) {
+        const settled = settleAll(ctx.promises).then(() => {
+          // Whatever arrived late may have changed the section's height.
+          if (this.sectionByEl.get(el) !== section) return;
+          section.measured = false;
+          this.queueDisplay();
+        });
+        this.pending.push(settled);
+      }
+    } catch (error) {
+      console.error(error);
+    }
+    section.rendered = true;
+  }
+
+  private finishRender(): void {
+    const pending = this.pending;
+    void settleAll(pending).then(() => {
+      // A newer `set` started another pass; that one finishes for everybody.
+      if (pending !== this.pending || !this._loaded) return;
+      if (this.stale || this.renderHandle !== null || this.sections.some((section) => !section.rendered)) return;
+      this.pending = [];
+      this.removeOrphanChildren();
+      this.flushWaiters();
+    });
+  }
+
+  private createContext(section: PreviewSection): I.MarkdownPostProcessorContextInternal {
+    // A plain object with exactly the observed keys; no `displayMode` in a reading view.
+    const ctx: I.MarkdownPostProcessorContextInternal = {
+      docId: this.docId,
+      sourcePath: this.path,
+      frontmatter: this.frontmatter,
+      promises: [],
+      addChild: (child: O.MarkdownRenderChild): void => {
+        this.addChild(child);
+      },
+      getSectionInfo: (el: HTMLElement): O.MarkdownSectionInformation | null => this.getSectionInfo(el),
+      replace: (text: string): void => {
+        this.ensureParsed();
+        const current = this.sectionByEl.get(section.el);
+        if (!current) return;
+        this.changeText(this.text.slice(0, current.start.offset) + String(text) + this.text.slice(current.end.offset));
+      },
+      containerEl: this.sizerEl,
+      el: section.el,
+    };
+    const trail = findEmbedTrail(this.containerEl, this.owner);
+    setRenderHooks(ctx, {
+      app: this.app,
+      component: this,
+      isView: true,
+      depth: trail?.depth ?? 0,
+      ancestors: trail?.ancestors ?? [],
+      replaceCode: (el, dataLine, _source, replacement) => {
+        this.ensureParsed();
+        const current = this.sectionOf(el);
+        if (!current || dataLine === null) return;
+        const changed = replaceCodeBlock(this.text, current.start.line + dataLine, current.end.line, replacement);
+        if (changed !== null) this.changeText(changed);
+      },
+    });
+    return ctx;
+  }
+
+  /** `ctx.getSectionInfo`: the whole note text and the section's first and last line, inclusive. */
+  getSectionInfo(el: HTMLElement): O.MarkdownSectionInformation | null {
+    this.ensureParsed();
+    const section = this.sectionOf(el);
+    if (!section) return null;
+    return { text: this.text, lineStart: section.start.line, lineEnd: section.end.line };
+  }
+
+  /** The view itself changed the note (a task box, `ctx.replace`): tell the owner, show the result. */
+  private changeText(text: string): void {
+    if (text === this.text) return;
+    this.owner.onPreviewDataChange?.(text);
+    this.set(text, false);
+  }
+
+  /** Whether an event target is this view's own content, not that of a reading view nested in an embed. */
+  private isOwnTarget(target: Element): boolean {
+    return target.closest('.markdown-preview-view') === this.previewEl;
+  }
+
+  /**
+   * Unloads every child whose element is no longer in one of the current sections. Runs when a
+   * render pass is complete, so a changed section's new child has loaded before the old one goes.
+   */
+  private removeOrphanChildren(): void {
+    for (const child of this._children.slice()) {
+      const el = (child as unknown as { containerEl?: unknown }).containerEl;
+      if (!(el instanceof Node)) continue;
+      if (!this.ownsElement(el)) this.removeChild(child);
+    }
+  }
+
+  private ownsElement(el: Node): boolean {
+    for (let node: Node | null = el; node; node = node.parentNode) {
+      if (node === this.sizerEl || node === this.previewEl || node === this.containerEl) return true;
+      if (node.nodeType !== 1) continue;
+      if (this.sectionByEl.has(node as Element)) return true;
+      // Inside a nested reading view (a note embed): that embed owns its own children.
+      if ((node as Element).classList.contains('markdown-preview-view')) return false;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Unresolved links
+  // ---------------------------------------------------------------------------------------------
+
+  private markUnresolvedIn(el: HTMLElement): void {
+    const cache = this.app.metadataCache as O.MetadataCache | undefined;
+    if (!cache || typeof cache.getFirstLinkpathDest !== 'function') return;
+    const sourcePath = this.path;
+    for (const link of Array.from(el.querySelectorAll('a.internal-link'))) {
+      // Links of an embedded note belong to that note.
+      const scope = link.closest('.markdown-preview-view, .internal-embed');
+      if (scope && scope !== this.previewEl && el.contains(scope)) continue;
+      const linkpath = getLinkpath(link.getAttribute('data-href') ?? '');
+      // Only the file part decides; a missing heading or block does not make a link unresolved.
+      const resolved = linkpath === '' || cache.getFirstLinkpathDest(linkpath, sourcePath) !== null;
+      link.classList.toggle('is-unresolved', !resolved);
+    }
+  }
+
+  private markUnresolvedLinks(): void {
+    if (!this._loaded) return;
+    for (const section of this.sections) {
+      if (section.rendered) this.markUnresolvedIn(section.el);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Folding
+  // ---------------------------------------------------------------------------------------------
+
+  private updateFoldVisibility(): void {
+    let hideAbove: number | null = null;
+    for (const section of this.sections) {
+      if (hideAbove !== null && section.level > hideAbove) {
+        section.hidden = true;
+        continue;
+      }
+      hideAbove = null;
+      section.hidden = false;
+      if (section.collapsed) hideAbove = section.level;
+    }
+  }
+
+  private setHeadingCollapsed(section: PreviewSection, collapsed: boolean): void {
+    section.collapsed = collapsed;
+    section.el.classList.toggle('is-collapsed', collapsed);
+    const indicator = section.el.querySelector('.heading-collapse-indicator');
+    indicator?.classList.toggle('is-collapsed', collapsed);
+    indicator?.setAttribute('aria-expanded', String(!collapsed));
+  }
+
+  private setItemCollapsed(item: Element, collapsed: boolean): void {
+    item.classList.toggle('is-collapsed', collapsed);
+    const indicator = item.querySelector(':scope > .list-collapse-indicator');
+    indicator?.classList.toggle('is-collapsed', collapsed);
+    indicator?.setAttribute('aria-expanded', String(!collapsed));
+  }
+
+  private toggleFold(indicator: Element): void {
+    const section = this.sectionOf(indicator);
+    if (!section) return;
+    if (indicator.classList.contains('heading-collapse-indicator')) {
+      this.setHeadingCollapsed(section, !section.collapsed);
+      this.updateFoldVisibility();
+    } else {
+      const item = indicator.closest('li');
+      if (item) this.setItemCollapsed(item, !item.classList.contains('is-collapsed'));
+      section.measured = false;
+    }
+    this.pendingFolds = null;
+    this.updateDisplay();
+  }
+
+  /** Applies the folds of `applyFoldInfo` that fall into a section, once it is rendered. */
+  private applyPendingFolds(section: PreviewSection): void {
+    const info = this.pendingFolds;
+    if (!info) return;
+    for (const fold of info.folds) {
+      if (fold.from < section.start.line || fold.from > section.end.line) continue;
+      if (section.level < 7 && fold.from === section.start.line) {
+        this.setHeadingCollapsed(section, true);
+      } else if (section.rendered || section.el.firstChild) {
+        const item = section.el.querySelector(`li[data-line="${fold.from - section.start.line}"]`);
+        if (item && item.querySelector(':scope > .list-collapse-indicator')) this.setItemCollapsed(item, true);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Events
+  // ---------------------------------------------------------------------------------------------
+
+  private onClick(event: MouseEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || !this.isOwnTarget(target)) return;
+    // Line numbers below must be those of the text as it is now.
+    this.ensureParsed();
+
+    const indicator = target.closest('.collapse-indicator');
+    if (indicator && this.sizerEl.contains(indicator) && indicator.matches('.heading-collapse-indicator, .list-collapse-indicator')) {
+      event.preventDefault();
+      this.toggleFold(indicator);
+      return;
+    }
+
+    if (target instanceof HTMLInputElement && target.classList.contains('task-list-item-checkbox')) {
+      const section = this.sectionOf(target);
+      if (!section || !target.hasAttribute('data-line')) return;
+      event.preventDefault();
+      const changed = toggleTaskOnLine(this.text, section.start.line + Number(target.getAttribute('data-line')));
+      if (changed !== null) this.changeText(changed);
+      return;
+    }
+
+    const footnote = target.closest('a.footnote-link');
+    if (footnote && this.sizerEl.contains(footnote)) {
+      event.preventDefault();
+      this.scrollToId((footnote.getAttribute('href') ?? '').replace(/^#/, ''));
+    }
+  }
+
+  private onKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || !this.isOwnTarget(target) || !target.matches('.heading-collapse-indicator, .list-collapse-indicator')) return;
+    event.preventDefault();
+    this.toggleFold(target);
+  }
+
+  private onScroll(): void {
+    this.queueDisplay();
+    this.owner.onMarkdownScroll?.();
+  }
+
+  private cancelPendingScroll(): void {
+    if (this.pendingScroll !== null) {
+      this.lastScroll = this.pendingScroll;
+      this.pendingScroll = null;
+    }
+  }
+
+  private onResize(entries: ResizeObserverEntry[]): void {
+    let changed = false;
+    for (const entry of entries) {
+      if (entry.target === this.previewEl) {
+        const width = entry.contentRect.width;
+        // A different width reflows everything: every measured height is stale.
+        if (Math.abs(width - this.lastWidth) > 0.5) {
+          this.lastWidth = width;
+          for (const section of this.allSections()) section.measured = false;
+        }
+        changed = true;
+        continue;
+      }
+      const section = this.sectionByEl.get(entry.target) ?? (entry.target === this.headerEl ? this.headerSection : entry.target === this.footerEl ? this.footerSection : null);
+      if (section) {
+        section.measured = false;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    // Becoming visible (a box where there was none) also lands here: pick the rendering up again.
+    this.queueRender();
+    this.queueDisplay();
+  }
+
+  private onCssChange(): void {
+    for (const section of this.sections) {
+      if (section.rendered && section.el.isConnected) refreshCalloutIcons(section.el);
+      section.measured = false;
+    }
+    this.queueDisplay();
+  }
+
+  /** Scrolls to the element with this id, wherever its section is, and flashes it. */
+  private scrollToId(id: string): void {
+    if (!id) return;
+    for (const section of this.sections) {
+      const target = Array.from(section.el.querySelectorAll('[id]')).find((el) => el.id === id);
+      if (!target) continue;
+      this.revealSection(section);
+      this.updateDisplay();
+      if (this.layout && target.isConnected) (target as HTMLElement).scrollIntoView({ block: 'center' });
+      this.flash(target as HTMLElement);
+      return;
+    }
+  }
+
+  /** Unfolds the headings that hide a section. */
+  private revealSection(section: PreviewSection): void {
+    if (!section.hidden) return;
+    const index = this.sections.indexOf(section);
+    for (let before = index - 1; before >= 0; before--) {
+      const candidate = this.sections[before]!;
+      if (candidate.collapsed && candidate.level < section.level) this.setHeadingCollapsed(candidate, false);
+    }
+    this.updateFoldVisibility();
+  }
+
+  private flashLine(line: number): void {
+    const section = this.sectionAtLine(line);
+    if (!section) return;
+    this.revealSection(section);
+    this.flash(section.el);
+  }
+
+  private flash(el: HTMLElement): void {
+    el.classList.add('is-flashing');
+    window.setTimeout(() => el.classList.remove('is-flashing'), FLASH_MS);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Virtual display
+  // ---------------------------------------------------------------------------------------------
+
+  private allSections(): PreviewSection[] {
+    return [this.headerSection, ...this.sections, this.footerSection];
+  }
+
+  private visibleSections(): PreviewSection[] {
+    return this.allSections().filter((section) => !section.hidden);
+  }
+
+  private slot(section: PreviewSection): number {
+    if (section.measured) return section.height;
+    // Header and footer are usually short or empty; a block of text is about a line and a half.
+    return section.level === 0 ? 0 : ESTIMATED_HEIGHT;
+  }
+
+  /** Distance from the top of the scroller's content to the top of the sizer's content box. */
+  private sizerOffset(): number {
+    return this.sizerEl.getBoundingClientRect().top - this.previewEl.getBoundingClientRect().top + this.previewEl.scrollTop;
+  }
+
+  private observe(el: Element): void {
+    if (!this.resizeObserver || this.observed.has(el)) return;
+    this.observed.add(el);
+    this.resizeObserver.observe(el);
+  }
+
+  private unobserve(el: Element): void {
+    if (!this.observed.delete(el)) return;
+    this.resizeObserver?.unobserve(el);
+  }
+
+  /** Makes the sizer's children exactly the wanted sections, in order, moving as little as possible. */
+  private syncDom(want: (section: PreviewSection) => boolean): void {
+    let cursor: ChildNode | null = this.pusherEl.nextSibling;
+    for (const section of this.allSections()) {
+      const el = section.el;
+      if (want(section)) {
+        if (el === cursor) {
+          cursor = cursor.nextSibling;
+        } else {
+          const firstTime = !el.isConnected;
+          this.sizerEl.insertBefore(el, cursor);
+          // Callout icons defined in CSS can only be read once the element is in the document.
+          if (firstTime && section.level !== 0 && el.isConnected) refreshCalloutIcons(el);
+        }
+        this.observe(el);
+      } else if (el.parentNode === this.sizerEl) {
+        if (el === cursor) cursor = cursor.nextSibling;
+        this.unobserve(el);
+        el.remove();
+      }
+    }
+  }
+
+  /**
+   * Decides which sections are attached. Without a layout engine every rendered section is; with
+   * one, only those within a viewport's distance of the viewport (at least 500px), plus a batch of
+   * sections that still need their height measured (markdown.md §3 step 5).
+   */
+  private updateDisplay(): void {
+    if (!this._loaded) return;
+    if (!this.layout) {
+      this.syncDom((section) => section.rendered && !section.hidden);
+      return;
+    }
+    if (!this.isVisible()) return;
+
+    const scroller = this.previewEl;
+    const visible = this.visibleSections();
+
+    // 1. Remember where something on screen is, to put it back there after the DOM changed.
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    let anchor: PreviewSection | null = null;
+    let anchorTop = 0;
+    if (this.pendingScroll === null) {
+      for (const section of visible) {
+        if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
+        const rect = section.el.getBoundingClientRect();
+        if (rect.bottom > scrollerTop) {
+          anchor = section;
+          anchorTop = rect.top;
+          break;
+        }
+      }
+    }
+
+    // 2. A scroll position waiting for layout decides where the window is.
+    let scrollTop = scroller.scrollTop;
+    const offset = this.sizerOffset();
+    if (this.pendingScroll !== null) scrollTop = this.scrollTopForLine(this.pendingScroll, visible) + offset;
+
+    // 3. The window, and a batch of sections to measure.
+    const viewport = scroller.clientHeight;
+    const extra = Math.max(viewport, 500);
+    const from = scrollTop - offset - extra;
+    const to = scrollTop - offset + viewport + extra;
+    const selection = this.selectionSections();
+    const wanted = new Set<PreviewSection>();
+    let top = 0;
+    let measuring = 0;
+    for (const section of visible) {
+      const height = this.slot(section);
+      if (section.rendered) {
+        const inWindow = top + height >= from && top <= to;
+        if (inWindow || selection.has(section)) wanted.add(section);
+        else if (!section.measured && measuring < MEASURE_BATCH) {
+          wanted.add(section);
+          measuring++;
+        }
+      }
+      top += height;
+    }
+    this.syncDom((section) => wanted.has(section));
+
+    // 4. Measure what is attached and unmeasured: one layout for the whole batch.
+    this.setPusher(visible);
+    let changed = false;
+    let previousBottom: number | null = null;
+    let previousAttached = false;
+    let seenAttached = false;
+    const pusherRect = this.pusherEl.getBoundingClientRect();
+    const pusherBottom = pusherRect.bottom + (Number.parseFloat(this.pusherEl.style.marginBottom) || 0);
+    for (const section of visible) {
+      if (section.el.parentNode !== this.sizerEl) {
+        previousAttached = false;
+        continue;
+      }
+      const rect = section.el.getBoundingClientRect();
+      if (!section.measured) {
+        // The slot runs from the previous section's bottom to this one's, so that margins between
+        // sections are counted exactly once. The first attached one starts at the pusher; one that
+        // follows a gap has only its own box to go by.
+        const startsAt = previousAttached ? previousBottom! : seenAttached ? rect.top : pusherBottom;
+        const height = Math.max(0, rect.bottom - startsAt);
+        if (Math.abs(height - section.height) > 0.5) changed = true;
+        section.height = height;
+        section.measured = true;
+      }
+      previousAttached = true;
+      seenAttached = true;
+      previousBottom = rect.bottom;
+    }
+
+    // 5. Drop what was attached only to be measured, then size the stand-ins.
+    if (measuring > 0) {
+      let position = 0;
+      const keep = new Set<PreviewSection>();
+      for (const section of visible) {
+        const height = this.slot(section);
+        if (section.rendered && ((position + height >= from && position <= to) || selection.has(section))) keep.add(section);
+        position += height;
+      }
+      this.syncDom((section) => keep.has(section));
+    }
+    this.setPusher(visible);
+    let total = 0;
+    for (const section of visible) total += this.slot(section);
+    this.sizerEl.style.minHeight = `${Math.ceil(total)}px`;
+
+    // 6. Put the scroll position where it belongs.
+    if (this.pendingScroll !== null) {
+      const target = this.scrollTopForLine(this.pendingScroll, visible) + this.sizerOffset();
+      scroller.scrollTop = target;
+      const line = Math.floor(this.pendingScroll);
+      const settled = this.sections.every((section) => section.start.line > line || (section.rendered && (section.measured || section.hidden)));
+      if (settled && !changed) {
+        this.lastScroll = this.pendingScroll;
+        this.pendingScroll = null;
+      }
+    } else if (anchor && anchor.el.parentNode === this.sizerEl) {
+      const delta = anchor.el.getBoundingClientRect().top - anchorTop;
+      if (Math.abs(delta) > 0.5) scroller.scrollTop += delta;
+    }
+
+    // More to measure, or heights that moved the window: another pass on the next frame.
+    if (changed || this.sections.some((section) => section.rendered && !section.hidden && !section.measured)) this.queueDisplay();
+  }
+
+  private setPusher(visible: PreviewSection[]): void {
+    let above = 0;
+    for (const section of visible) {
+      if (section.el.parentNode === this.sizerEl) break;
+      above += this.slot(section);
+    }
+    // Nothing attached at all: the stand-in is the minimum height alone.
+    if (!visible.some((section) => section.el.parentNode === this.sizerEl)) above = 0;
+    this.pusherEl.style.marginBottom = `${above}px`;
+  }
+
+  private scrollTopForLine(line: number, visible: PreviewSection[]): number {
+    let top = 0;
+    let result = 0;
+    for (const section of visible) {
+      const height = this.slot(section);
+      if (section.level !== 0) {
+        if (section.start.line > line) break;
+        const lines = section.end.line - section.start.line + 1;
+        const inside = Math.min(1, Math.max(0, (line - section.start.line) / lines));
+        result = top + inside * height;
+      }
+      top += height;
+    }
+    return result;
+  }
+
+  /** Sections that hold part of the current text selection stay attached. */
+  private selectionSections(): Set<PreviewSection> {
+    const out = new Set<PreviewSection>();
+    const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return out;
+    for (const node of [selection.anchorNode, selection.focusNode]) {
+      const section = this.sectionOf(node);
+      if (section) out.add(section);
+    }
+    return out;
   }
 }

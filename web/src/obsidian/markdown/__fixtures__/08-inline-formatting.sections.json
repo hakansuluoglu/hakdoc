@@ -1,0 +1,107 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 5,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 5,
+      "col": 38,
+      "offset": 351
+    },
+    "lines": 7,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Normal <mark data-highlight=\"\">highlighted text</mark> and <del>struck text</del> and <strong>bold</strong> and <em>italic</em> and <strong><em>both</em></strong>.<br>\nInline  here.<br>\nUnderscore <strong>bold</strong> and <em>italic</em>, snake_case_word unchanged.<br>\nNested <mark data-highlight=\"\">highlight with <strong>bold</strong> inside</mark> and <del>strike with <mark data-highlight=\"\">mark</mark></del>.<br>\nSingle tilde ~not struck~ and spaced == not highlight <mark data-highlight=\"\">.<br>\nEscapes *literal* and \\</mark>literal==.</p>"
+  },
+  {
+    "lineStart": 7,
+    "lineEnd": 10,
+    "start": {
+      "line": 7,
+      "col": 0,
+      "offset": 353
+    },
+    "end": {
+      "line": 10,
+      "col": 2,
+      "offset": 409
+    },
+    "lines": 5,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 12,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 411
+    },
+    "end": {
+      "line": 12,
+      "col": 14,
+      "offset": 425
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>After comment.</p>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

@@ -1,0 +1,254 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 13,
+      "offset": 13
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"data.csv\" alt=\"data.csv\">data.csv</span></p>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 2,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 15
+    },
+    "end": {
+      "line": 2,
+      "col": 16,
+      "offset": 31
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"Missing.png\" alt=\"Missing.png\">Missing.png</span></p>"
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 33
+    },
+    "end": {
+      "line": 4,
+      "col": 17,
+      "offset": 50
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"board.canvas\" alt=\"board.canvas\">board.canvas</span></p>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 6,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 52
+    },
+    "end": {
+      "line": 6,
+      "col": 19,
+      "offset": 71
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><span class=\"internal-embed\" src=\"31-embeds-fold\" alt=\"31-embeds-fold\">31-embeds-fold</span></p>"
+  },
+  {
+    "lineStart": 8,
+    "lineEnd": 8,
+    "start": {
+      "line": 8,
+      "col": 0,
+      "offset": 73
+    },
+    "end": {
+      "line": 8,
+      "col": 9,
+      "offset": 82
+    },
+    "lines": 2,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"Fold me\">Fold me</h1>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 84
+    },
+    "end": {
+      "line": 10,
+      "col": 19,
+      "offset": 103
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Hidden when folded.</p>"
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 12,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 105
+    },
+    "end": {
+      "line": 12,
+      "col": 16,
+      "offset": 121
+    },
+    "lines": 2,
+    "level": 2,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h2",
+    "workerHtml": "<h2 data-heading=\"Child heading\">Child heading</h2>"
+  },
+  {
+    "lineStart": 14,
+    "lineEnd": 14,
+    "start": {
+      "line": 14,
+      "col": 0,
+      "offset": 123
+    },
+    "end": {
+      "line": 14,
+      "col": 11,
+      "offset": 134
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Child text.</p>"
+  },
+  {
+    "lineStart": 16,
+    "lineEnd": 16,
+    "start": {
+      "line": 16,
+      "col": 0,
+      "offset": 136
+    },
+    "end": {
+      "line": 16,
+      "col": 9,
+      "offset": 145
+    },
+    "lines": 2,
+    "level": 1,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-h1",
+    "workerHtml": "<h1 data-heading=\"Sibling\">Sibling</h1>"
+  },
+  {
+    "lineStart": 18,
+    "lineEnd": 19,
+    "start": {
+      "line": 18,
+      "col": 0,
+      "offset": 147
+    },
+    "end": {
+      "line": 19,
+      "col": 14,
+      "offset": 175
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-ul",
+    "workerHtml": "<ul>\n<li data-line=\"0\">parent item\n<ul>\n<li data-line=\"1\">child item</li>\n</ul>\n</li>\n</ul>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]

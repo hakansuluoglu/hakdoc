@@ -1,0 +1,254 @@
+[
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-header mod-ui",
+    "workerHtml": ""
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 101,
+      "offset": 101
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-div",
+    "workerHtml": "<div class=\"custom-box\" data-x=\"1\" onclick=\"alert(1)\">Div with <b>bold</b> and **not markdown**</div>"
+  },
+  {
+    "lineStart": 2,
+    "lineEnd": 2,
+    "start": {
+      "line": 2,
+      "col": 0,
+      "offset": 103
+    },
+    "end": {
+      "line": 2,
+      "col": 98,
+      "offset": 201
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p>Inline <span style=\"color: red\">red</span> <kbd>Ctrl</kbd> <u>under</u> <sup>sup</sup> <br> break.</p>"
+  },
+  {
+    "lineStart": 4,
+    "lineEnd": 4,
+    "start": {
+      "line": 4,
+      "col": 0,
+      "offset": 203
+    },
+    "end": {
+      "line": 4,
+      "col": 35,
+      "offset": 238
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": "<script>window.__pwned = 1</script>"
+  },
+  {
+    "lineStart": 6,
+    "lineEnd": 6,
+    "start": {
+      "line": 6,
+      "col": 0,
+      "offset": 240
+    },
+    "end": {
+      "line": 6,
+      "col": 74,
+      "offset": 314
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-iframe",
+    "workerHtml": "<iframe src=\"https://example.com/frame\" width=\"200\" height=\"100\"></iframe>"
+  },
+  {
+    "lineStart": 8,
+    "lineEnd": 8,
+    "start": {
+      "line": 8,
+      "col": 0,
+      "offset": 316
+    },
+    "end": {
+      "line": 8,
+      "col": 46,
+      "offset": 362
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-details",
+    "workerHtml": "<details><summary>Sum</summary>Inner</details>"
+  },
+  {
+    "lineStart": 10,
+    "lineEnd": 10,
+    "start": {
+      "line": 10,
+      "col": 0,
+      "offset": 364
+    },
+    "end": {
+      "line": 10,
+      "col": 85,
+      "offset": 449
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-p",
+    "workerHtml": "<p><a href=\"javascript:alert(1)\">js link</a> <a href=\"https://example.com\">html link</a></p>"
+  },
+  {
+    "lineStart": 12,
+    "lineEnd": 12,
+    "start": {
+      "line": 12,
+      "col": 0,
+      "offset": 451
+    },
+    "end": {
+      "line": 12,
+      "col": 59,
+      "offset": 510
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-img",
+    "workerHtml": "<img src=\"pixel.png\" width=\"10\" onerror=\"window.__pwned=2\">"
+  },
+  {
+    "lineStart": 14,
+    "lineEnd": 14,
+    "start": {
+      "line": 14,
+      "col": 0,
+      "offset": 512
+    },
+    "end": {
+      "line": 14,
+      "col": 28,
+      "offset": 540
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": "<style>.x{color:red}</style>"
+  },
+  {
+    "lineStart": 16,
+    "lineEnd": 16,
+    "start": {
+      "line": 16,
+      "col": 0,
+      "offset": 542
+    },
+    "end": {
+      "line": 16,
+      "col": 21,
+      "offset": 563
+    },
+    "lines": 2,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "",
+    "workerHtml": "<!-- html comment -->"
+  },
+  {
+    "lineStart": 18,
+    "lineEnd": 18,
+    "start": {
+      "line": 18,
+      "col": 0,
+      "offset": 565
+    },
+    "end": {
+      "line": 18,
+      "col": 25,
+      "offset": 590
+    },
+    "lines": 1,
+    "level": 7,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "el-center",
+    "workerHtml": "<center>centered</center>"
+  },
+  {
+    "lineStart": 0,
+    "lineEnd": 0,
+    "start": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "end": {
+      "line": 0,
+      "col": 0,
+      "offset": 0
+    },
+    "lines": 0,
+    "level": 0,
+    "rendered": true,
+    "shown": true,
+    "attached": true,
+    "elClass": "mod-footer mod-ui",
+    "workerHtml": ""
+  }
+]
