@@ -257,6 +257,11 @@ export class App implements I.AppInternal, I.AppBoot {
     window.setTimeout(() => this.dom.appContainerEl.removeClass('no-transition'), 500);
     // Off the start-up path: the registry's list of broken plugin versions, at most twice a day.
     window.setTimeout(() => void Promise.resolve(this.plugins.checkForDeprecations()).catch(() => {}), 5000);
+    // The optional automatic update check runs when the user comes back to the window.
+    window.addEventListener('focus', () => {
+      const plugins = this.plugins as I.PluginManager & { checkForUpdatesIfDue?: () => Promise<void> };
+      void plugins.checkForUpdatesIfDue?.().catch(() => {});
+    });
   }
 
   /** What the app opens with: the config's `openBehavior`, then an action carried by the page URL. */

@@ -23,6 +23,7 @@ import { TrustModal } from './trust-modal';
 
 const SLOW_PLUGIN_MS = 3000;
 const DEPRECATION_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Versions the reference refuses to enable whatever the deprecation list says (plugin-loader §2.5). */
 const HARD_BLOCKS: Array<{ id: string; blocked: (version: string) => boolean }> = [
@@ -458,6 +459,19 @@ export class PluginManager extends Events implements I.PluginManager, I.PluginMa
     const count = Object.keys(updates).length;
     if (!silent) notify(count === 0 ? t('plugin.updates-none') : t('plugin.updates-found', { count }));
     this.didChange();
+  }
+
+  /**
+   * The automatic check (vault-format §5.4): when the per-device switch is on, plugins may run and
+   * the last check is older than three days. `App` calls it when the window gets focus. It only
+   * looks for updates; installing one stays the user's decision.
+   */
+  async checkForUpdatesIfDue(): Promise<void> {
+    if (!this.autoCheckForUpdates || !this.isEnabled() || Object.keys(this.manifests).length === 0) return;
+    if (Date.now() - this.lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return;
+    // Stamped first, so a burst of focus events starts one check.
+    this.lastUpdateCheck = Date.now();
+    await this.checkForUpdates(true);
   }
 
   setAutomaticUpdateCheck(enabled: boolean): void {

@@ -339,6 +339,22 @@ describe('plugin installation (plugin-loader §2.5, vault-format §5.2)', () => 
     expect(app.plugins.enabledPlugins.has('hello')).toBe(false);
   });
 
+  it('checks for updates on its own only when the switch is on and the last check is three days old', async () => {
+    const { app, api } = await createTestApp({ files: pluginFiles('hello', main('v1.0'), {}, manifest) });
+    api.routes = { [`${RAW}/obsidianmd/obsidian-releases/HEAD/community-plugins.json`]: '[]' };
+    await app.plugins.checkForUpdatesIfDue();
+    expect(api.requested).toEqual([]);
+    app.plugins.setAutomaticUpdateCheck(true);
+    expect(app.loadLocalStorage('plugin-automatically-check-for-updates')).toBe(true);
+    window.dispatchEvent(new Event('focus'));
+    await tick(10);
+    expect(api.requested).toHaveLength(1);
+    expect(Notice.messages).toEqual([]);
+    // Checked a moment ago: not again.
+    await app.plugins.checkForUpdatesIfDue();
+    expect(api.requested).toHaveLength(1);
+  });
+
   it('switches off a running plugin whose version the registry marks as broken', async () => {
     const { app, api } = await createTestApp({
       files: { ...pluginFiles('hello', main('v1.0'), {}, { ...manifest, version: '1.0.0' }), '.obsidian/community-plugins.json': '["hello"]' },
