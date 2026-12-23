@@ -364,13 +364,53 @@ function computeBonuses(text: string): Float64Array {
   return bonuses;
 }
 
+interface PreparedText extends Prepared {
+  bonuses: Float64Array;
+}
+
+/**
+ * A suggester searches the same few thousand texts again on every keystroke; splitting and folding
+ * them is most of the cost of a search that ends up matching nothing. So the prepared form of
+ * short texts is kept, up to a bound.
+ *
+ * A full store keeps what it has: the next keystroke asks for the same texts in the same order, so
+ * emptying it would make every one of them a miss again (a vault of 5,000 notes in folders, with
+ * their aliases, is already more texts than the first bound of 12,000 held, and ranking it took
+ * ten times as long). It is emptied only after misses have kept coming for several times its
+ * size, which means its content is no longer what is being asked for.
+ */
+const preparedTexts = new Map<string, PreparedText>();
+const PREPARED_TEXTS_MAX = 24_000;
+const PREPARED_TEXT_MAX_LENGTH = 300;
+const STALE_AFTER_MISSES = 4 * PREPARED_TEXTS_MAX;
+let missesWhileFull = 0;
+
+function prepareText(text: string): PreparedText {
+  const known = preparedTexts.get(text);
+  if (known) return known;
+  const prepared = prepare(text);
+  const entry: PreparedText = { ...prepared, bonuses: computeBonuses(prepared.bases) };
+  if (text.length > PREPARED_TEXT_MAX_LENGTH) return entry;
+  if (preparedTexts.size >= PREPARED_TEXTS_MAX) {
+    if (++missesWhileFull < STALE_AFTER_MISSES) return entry;
+    preparedTexts.clear();
+    missesWhileFull = 0;
+  }
+  preparedTexts.set(text, entry);
+  return entry;
+}
+
+/** Whether the prepared form of `text` is being kept. For tests. */
+export function isTextPrepared(text: string): boolean {
+  return preparedTexts.has(text);
+}
+
 export function prepareFuzzySearch(query: string): (text: string) => O.SearchResult | null {
   const words = splitWords(String(query ?? '')).map(prepare);
 
   return (text: string): O.SearchResult | null => {
     if (words.length === 0) return { score: 0, matches: [] };
-    const { folded, bases, spelled, offsets } = prepare(String(text ?? ''));
-    const bonuses = computeBonuses(bases);
+    const { folded, spelled, offsets, bonuses } = prepareText(String(text ?? ''));
     let score = 0;
     const ranges: O.SearchMatchPart[] = [];
     for (const word of words) {

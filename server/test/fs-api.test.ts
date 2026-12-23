@@ -307,3 +307,43 @@ describe('write safety', () => {
     expect(await (await t.call('GET', '/api/fs/file?path=log.md')).text()).toBe('ab');
   });
 });
+
+describe('search first pass', () => {
+  const lookup = async (terms: unknown): Promise<{ status: number; files: Record<string, number>; indexed: number }> => {
+    const res = await t.call('POST', '/api/fs/search', { terms });
+    const body = await res.json();
+    return { status: res.status, files: Object.fromEntries(body.files ?? []), indexed: body.indexed };
+  };
+
+  it('reports which notes contain which terms, ignoring case and diacritics', async () => {
+    await t.call('PUT', '/api/fs/file?path=pass/One.md', 'İstanbul is large.\nA quick fox.\n');
+    await t.call('PUT', '/api/fs/file?path=pass/Two.md', 'Only the FOX lives here.');
+    await t.call('PUT', '/api/fs/file?path=pass/istanbul.png', 'istanbul fox');
+    const found = await lookup(['istanbul', 'fox', 'absent']);
+    expect(found.status).toBe(200);
+    expect(found.files['pass/One.md']).toBe(0b011);
+    expect(found.files['pass/Two.md']).toBe(0b010);
+    expect(found.files['pass/istanbul.png']).toBeUndefined();
+    expect(found.indexed).toBeGreaterThanOrEqual(2);
+  });
+
+  it('follows writes, renames and deletions made through the API at once', async () => {
+    await t.call('PUT', '/api/fs/file?path=pass/Live.md', 'zebra');
+    expect((await lookup(['zebra'])).files['pass/Live.md']).toBe(1);
+    await t.call('PUT', '/api/fs/file?path=pass/Live.md', 'giraffe');
+    expect((await lookup(['zebra'])).files['pass/Live.md']).toBeUndefined();
+    expect((await lookup(['giraffe'])).files['pass/Live.md']).toBe(1);
+    await t.call('POST', '/api/fs/rename', { from: 'pass/Live.md', to: 'pass/Moved.md' });
+    const moved = await lookup(['giraffe']);
+    expect(moved.files['pass/Live.md']).toBeUndefined();
+    expect(moved.files['pass/Moved.md']).toBe(1);
+    await t.call('POST', '/api/fs/remove', { path: 'pass/Moved.md' });
+    expect((await lookup(['giraffe'])).files['pass/Moved.md']).toBeUndefined();
+  });
+
+  it('rejects an empty or oversized term list', async () => {
+    expect((await lookup([])).status).toBe(400);
+    expect((await lookup([''])).status).toBe(400);
+    expect((await lookup(Array.from({ length: 31 }, (_, index) => `t${index}`))).status).toBe(400);
+  });
+});

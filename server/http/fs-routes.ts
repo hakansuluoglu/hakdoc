@@ -4,7 +4,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { VaultError, type VaultErrorCode } from '../vault/paths.ts';
 import { toStat, type VaultFs, type WriteOptions } from '../vault/vault-fs.ts';
 import type { VaultWatcher } from '../vault/watcher.ts';
-import { searchVault } from '../vault/search.ts';
+import { MAX_LOOKUP_TERMS, SearchIndex, searchVault } from '../vault/search.ts';
 import { clientIdOf } from './security.ts';
 
 const STATUS: Record<VaultErrorCode, number> = {
@@ -71,6 +71,25 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
   const router = express.Router();
   const json = express.json({ limit: '4mb' });
   const raw = express.raw({ type: () => true, limit: MAX_FILE_BYTES });
+
+  // The search view's first pass answers from memory. The watcher keeps it current for changes
+  // made behind the server's back; a change made through this API is noted the moment it is done,
+  // so a search right after a save never sees the old text.
+  const searchIndex = new SearchIndex(vault);
+  watcher.on('change', (change) => searchIndex.noteChange(change));
+  // Read the notes once the server is up, off any request: the first search is then as quick as the rest.
+  watcher.once('ready', () => void searchIndex.warm());
+  router.use((req, res, next) => {
+    if (req.method !== 'GET' && req.path !== '/search' && req.path !== '/read-many') {
+      res.on('finish', () => {
+        if (res.statusCode >= 400) return;
+        const path = req.query.path;
+        if ((req.path === '/file' || req.path === '/append') && typeof path === 'string') searchIndex.noteChange({ event: 'modify', path, stat: { type: 'file' } });
+        else searchIndex.invalidate();
+      });
+    }
+    next();
+  });
 
   router.get('/tree', route(async (_req, res) => {
     res.json({ entries: await vault.tree() });
@@ -208,6 +227,15 @@ export function fsRoutes(vault: VaultFs, watcher: VaultWatcher): Router {
   }));
 
   router.post('/search', json, route(async (req, res) => {
+    // `{ terms }`: which notes contain which of these texts (the search view's first pass).
+    const terms: unknown = req.body?.terms;
+    if (terms !== undefined) {
+      if (!Array.isArray(terms) || terms.length === 0 || terms.length > MAX_LOOKUP_TERMS || !terms.every((term) => typeof term === 'string' && term !== '')) {
+        throw new VaultError('EINVAL', `terms must be 1 to ${MAX_LOOKUP_TERMS} non-empty strings`);
+      }
+      res.json(await searchIndex.lookup(terms as string[]));
+      return;
+    }
     const query: unknown = req.body?.query;
     if (typeof query !== 'string' || query === '') throw new VaultError('EINVAL', 'query must be a non-empty string');
     res.json(

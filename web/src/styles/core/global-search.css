@@ -1,0 +1,223 @@
+/*
+ * Search (design/compat/dom-and-css.md §4.2): what the pane needs beyond the tree rows and the
+ * result blocks styled in navigation.css. Only names of our own are introduced here.
+ */
+
+/* The pane is a column: field, info, options, count, then the list, which alone scrolls. */
+.workspace-leaf-content[data-type='search'] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workspace-leaf-content[data-type='search'] .search-row .clickable-icon.is-active,
+.global-search-input-container .input-right-decorator.is-active {
+  color: var(--icon-color-active, var(--text-accent));
+  opacity: 1;
+}
+
+/* On a touch screen a field under 16px makes iOS zoom the page on focus. */
+.search-row .global-search-input-container input[type='search'] {
+  font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-small));
+}
+
+/* The sort order is a native select, and iOS zooms for one under 16px exactly as for a field. */
+.workspace-leaf-content[data-type='search'] .search-results-info select.dropdown {
+  font-size: max(calc(16px * var(--hd-touch)), var(--font-ui-smaller));
+}
+
+/* The clear button is a small glyph; its target reaches out to a full finger's width. */
+.global-search-input-container .search-input-clear-button::after {
+  content: '';
+  position: absolute;
+  inset: calc(-10px * var(--hd-touch));
+}
+
+/* The match-case switch sits inside the field, left of the clear button. */
+.global-search-input-container .input-right-decorator {
+  inset-block: 0;
+  margin-block: auto;
+  height: fit-content;
+}
+
+.workspace-leaf-content[data-type='search'] .search-params .setting-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+/* --- Info: problems with the query, and what an empty field offers --------------------------- */
+
+.search-info-container {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* With nothing typed the options are the pane's content and may take the room of the list. */
+.search-info-container:has(> .search-suggest) {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 var(--size-4-2) var(--size-4-6);
+}
+
+.search-info-message {
+  padding: var(--size-2-2) 0;
+
+  &.mod-warning {
+    color: var(--text-error);
+  }
+}
+
+.search-suggest + .search-suggest {
+  margin-block-start: var(--size-4-3);
+}
+
+.search-suggest-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(var(--size-4-6) + var(--size-4-5) * var(--hd-touch));
+  padding: 0 var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.search-suggest-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-2);
+  min-height: calc(var(--size-4-8) + var(--size-4-4) * var(--hd-touch));
+  padding: calc(var(--size-2-2) + var(--size-4-2) * var(--hd-touch)) var(--size-4-2);
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  cursor: var(--cursor);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+    }
+  }
+
+  &:active {
+    background-color: var(--background-modifier-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--hd-focus-color);
+  }
+}
+
+.search-suggest-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+
+.search-suggest-item-desc {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+/* Phone: the navigation bar floats over the end of the drawer; the last rows scroll clear of it. */
+body.is-phone .workspace-leaf-content[data-type='search'] :is(.search-result-container, .search-info-container:has(> .search-suggest)) {
+  padding-block-end: var(--view-bottom-spacing);
+}
+
+/* --- Results ---------------------------------------------------------------------------------- */
+
+.search-result-container {
+  position: relative;
+}
+
+.search-empty-state,
+.search-results-loading {
+  padding: var(--size-4-4) var(--size-4-2);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}
+
+.search-result-file-title {
+  & .tree-item-inner {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    unicode-bidi: plaintext;
+  }
+
+  /* The fold arrow is a control of its own: a press on the rest of the row opens the file. */
+  & .collapse-icon {
+    cursor: var(--cursor);
+  }
+
+  /* On a touch screen its target is as wide as the row is high. */
+  & .collapse-icon::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc(-12px * var(--hd-touch));
+  }
+}
+
+.search-result-file-match {
+  min-height: calc(var(--touch-size-m) * var(--hd-touch));
+  unicode-bidi: plaintext;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--hd-focus-color);
+  }
+
+  &:active {
+    background-color: var(--background-modifier-hover);
+  }
+}
+
+.search-result-ellipsis {
+  color: var(--text-faint);
+}
+
+.search-result-more {
+  display: flex;
+  align-items: center;
+  color: var(--text-accent);
+}
+
+/* --- A query block inside a note -------------------------------------------------------------- */
+
+.internal-query-header-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+
+  & .svg-icon {
+    width: var(--icon-s);
+    height: var(--icon-s);
+  }
+}
+
+.internal-query-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.internal-query-header-link {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+.internal-query .search-result-container:has(> .search-empty-state) {
+  padding-block-end: 0;
+}

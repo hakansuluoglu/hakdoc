@@ -1,4 +1,6 @@
+import { foldText } from '../../shared/text/fold.ts';
 import type { VaultFs } from './vault-fs.ts';
+import type { VaultChange } from './watcher.ts';
 
 export interface SearchMatch {
   /** 0-based line number. */
@@ -85,4 +87,172 @@ export async function searchVault(
     if (nameMatch || matches.length > 0) results.push({ path: entry.path, nameMatch, matches });
   }
   return { results, truncated: false };
+}
+
+// -------------------------------------------------------------------------------------------------
+// First pass for the client's search view
+// -------------------------------------------------------------------------------------------------
+
+/** Files whose content the search view looks into: notes and canvases, like the reference. */
+const INDEXED_EXTENSIONS = new Set(['md', 'canvas']);
+/** A bit per term in a JavaScript number that stays a small integer. */
+export const MAX_LOOKUP_TERMS = 30;
+/** Without change events (a watcher that is not running) the index is checked against the disk this often. */
+const RESYNC_AFTER_MS = 60_000;
+const READ_PARALLEL = 16;
+
+export interface TermLookup {
+  /** One entry per indexed file that contains at least one term: its path and a bit per term (bit i = `terms[i]`). */
+  files: Array<[path: string, mask: number]>;
+  /** Number of files the index covers. */
+  indexed: number;
+}
+
+interface IndexEntry {
+  mtime: number;
+  size: number;
+  /** The file's text, folded with the function the client matches with. */
+  folded: string;
+}
+
+/**
+ * The folded text of every note, kept in memory, so "which notes contain these words" is answered
+ * without touching the disk. The client asks this first and then matches exactly in the page; the
+ * answer may therefore name too many files but never too few.
+ */
+export class SearchIndex {
+  private readonly vault: VaultFs;
+  private readonly entries = new Map<string, IndexEntry>();
+  /** Paths to check against the disk before the next answer. */
+  private readonly dirty = new Set<string>();
+  private needsWalk = true;
+  private lastWalk = 0;
+  /** A sync a question has to wait for. */
+  private blocking: Promise<void> | null = null;
+  /** The periodic comparison with the disk; questions are answered from what is there meanwhile. */
+  private background: Promise<void> | null = null;
+
+  private readonly resyncAfterMs: number;
+
+  constructor(vault: VaultFs, options: { resyncAfterMs?: number } = {}) {
+    this.vault = vault;
+    this.resyncAfterMs = options.resyncAfterMs ?? RESYNC_AFTER_MS;
+  }
+
+  /** Resolves when no comparison with the disk is running (for tests and shutdown). */
+  async settled(): Promise<void> {
+    while (this.blocking || this.background) await (this.blocking ?? this.background);
+  }
+
+  /** A change reported by the watcher or made through the API. */
+  noteChange(change: Pick<VaultChange, 'event' | 'path'> & { stat?: { type: string } }): void {
+    const path = change.path;
+    if (INDEXED_EXTENSIONS.has(extensionOf(path)) && change.stat?.type !== 'folder') {
+      this.dirty.add(path);
+      return;
+    }
+    // A folder that went away takes its notes with it; one that appeared may have brought some.
+    if (change.event === 'delete') {
+      const prefix = `${path}/`;
+      for (const key of this.entries.keys()) if (key.startsWith(prefix)) this.entries.delete(key);
+    } else if (change.stat?.type === 'folder' || change.stat === undefined) {
+      this.needsWalk = true;
+    }
+  }
+
+  /** Forces a comparison with the disk before the next answer (after a rename or a folder operation). */
+  invalidate(): void {
+    this.needsWalk = true;
+  }
+
+  /**
+   * Reads the vault into the index ahead of the first question, so that one is answered from
+   * memory too. Never rejects.
+   */
+  warm(): Promise<void> {
+    return this.sync().catch(() => undefined);
+  }
+
+  async lookup(terms: string[]): Promise<TermLookup> {
+    await this.sync();
+    const needles = terms.slice(0, MAX_LOOKUP_TERMS).map((term) => foldText(term));
+    const files: Array<[string, number]> = [];
+    for (const [path, entry] of this.entries) {
+      let mask = 0;
+      for (let i = 0; i < needles.length; i++) {
+        const needle = needles[i] as string;
+        if (needle !== '' && entry.folded.includes(needle)) mask |= 1 << i;
+      }
+      if (mask !== 0) files.push([path, mask]);
+    }
+    return { files, indexed: this.entries.size };
+  }
+
+  private sync(): Promise<void> {
+    // One blocking sync at a time; a question that arrives meanwhile waits for it and looks again.
+    if (this.blocking) return this.blocking.then(() => this.sync());
+    if (this.needsWalk || this.dirty.size > 0) {
+      const run = (this.needsWalk ? this.walk() : this.refreshDirty()).finally(() => {
+        if (this.blocking === run) this.blocking = null;
+      });
+      this.blocking = run;
+      return run;
+    }
+    if (!this.background && Date.now() - this.lastWalk >= this.resyncAfterMs) {
+      // A safety net for changes nobody reported. Nothing waits for it.
+      const run = this.walk()
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.background === run) this.background = null;
+        });
+      this.background = run;
+    }
+    return Promise.resolve();
+  }
+
+  /** Compares the index with the disk: reads what is new or changed, forgets what is gone. */
+  private async walk(): Promise<void> {
+    this.needsWalk = false;
+    // Only what was indexed before the listing can be "gone": a note that arrives while the
+    // listing runs is added by its own change event and must not be dropped again.
+    const before = new Set(this.entries.keys());
+    const seen = new Set<string>();
+    const stale: string[] = [];
+    for (const entry of await this.vault.tree()) {
+      if (entry.type !== 'file' || !INDEXED_EXTENSIONS.has(extensionOf(entry.path)) || entry.size > MAX_FILE_BYTES) continue;
+      seen.add(entry.path);
+      const known = this.entries.get(entry.path);
+      if (!known || known.mtime !== entry.mtime || known.size !== entry.size) stale.push(entry.path);
+    }
+    for (const key of before) if (!seen.has(key)) this.entries.delete(key);
+    await this.load(stale);
+    this.lastWalk = Date.now();
+  }
+
+  private async refreshDirty(): Promise<void> {
+    const paths = [...this.dirty];
+    this.dirty.clear();
+    await this.load(paths);
+  }
+
+  /** Reads the given files into the index; a file that is gone, too large or unreadable leaves it. */
+  private async load(paths: string[]): Promise<void> {
+    for (let at = 0; at < paths.length; at += READ_PARALLEL) {
+      await Promise.all(
+        paths.slice(at, at + READ_PARALLEL).map(async (path) => {
+          try {
+            const stat = await this.vault.stat(path);
+            if (!stat || stat.type !== 'file' || stat.size > MAX_FILE_BYTES) {
+              this.entries.delete(path);
+              return;
+            }
+            const text = (await this.vault.read(path)).toString('utf8');
+            this.entries.set(path, { mtime: stat.mtime, size: stat.size, folded: foldText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) });
+          } catch {
+            this.entries.delete(path);
+          }
+        }),
+      );
+    }
+  }
 }

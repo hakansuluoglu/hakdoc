@@ -11,6 +11,7 @@ import { findEmbedTrail, loadEmbeds } from './embeds';
 import { registerLinkDomEvents } from './link-events';
 import { lineBreaksOption, parseNote, runPostProcessors, sanitizeSection, settleAll } from './pipeline';
 import { refreshCalloutIcons } from './post-processors';
+import { PreviewSearch } from './preview-search';
 import { MarkdownRenderer } from './renderer';
 import { replaceCodeBlock, toggleTaskOnLine } from './source-edit';
 import { t } from './strings';
@@ -153,6 +154,9 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   /** `text` was set (or must be parsed again) and `sections` does not reflect it yet. */
   private stale: boolean;
   private refreshUnresolved: O.Debouncer<[], void>;
+  /** The find bar, built the first time it is asked for. */
+  private search: PreviewSearch<PreviewSection> | null = null;
+  private searchRefreshQueued = false;
 
   constructor(owner: I.MarkdownPreviewOwner) {
     const containerEl = createDiv({ cls: 'markdown-reading-view' });
@@ -286,9 +290,24 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     // `set` calls in a row are parsed once.
     this.stale = true;
     this.queueRender();
+    this.refreshSearch();
+  }
+
+  /** An open find bar counts again once the new content is rendered: its hits pointed into the old one. */
+  private refreshSearch(): void {
+    const search = this.search;
+    // One recount per render, however many times the text was set before it.
+    if (!search?.opened || this.searchRefreshQueued) return;
+    this.searchRefreshQueued = true;
+    void this.whenRendered().then(() => {
+      this.searchRefreshQueued = false;
+      search.refresh();
+    });
   }
 
   clear(): void {
+    // Hits point into the content that goes away.
+    this.search?.close();
     for (const section of this.sections) this.dropSection(section);
     this.sections = [];
     this.text = '';
@@ -318,6 +337,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     }
     this.stale = true;
     this.queueRender();
+    this.refreshSearch();
   }
 
   show(): void {
@@ -330,6 +350,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   hide(): void {
     this.hiddenByOwner = true;
     this.containerEl.style.display = 'none';
+    this.search?.close();
   }
 
   /** The source line at the top of the viewport, with a fraction for the position inside its section. */
@@ -423,8 +444,20 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     }
   }
 
-  /** In-file search is not available in the reading view yet. */
-  showSearch(_replace?: boolean): void {}
+  /** Opens the find bar. There is nothing to replace in rendered text, so `replace` only finds. */
+  showSearch(_replace?: boolean): void {
+    this.search ??= new PreviewSearch<PreviewSection>({
+      containerEl: this.containerEl,
+      scrollEl: this.previewEl,
+      sections: () => this.sections,
+      whenRendered: () => this.whenRendered(),
+      reveal: (section) => {
+        this.revealSection(section);
+        this.applyScroll(section.start.line);
+      },
+    });
+    this.search.open();
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Parsing and section bookkeeping
