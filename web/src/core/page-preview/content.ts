@@ -31,6 +31,8 @@ export class PreviewContent extends Component implements O.HoverParent {
   file: O.TFile | null = null;
   /** Resolves when the first part is on screen (or the preview has nothing to show). */
   ready: Promise<void>;
+  private settle!: { resolve(): void; reject(error: unknown): void };
+  private started = false;
   private text = '';
   private chunks: TextSlice[] = [];
   private nextChunk = 0;
@@ -58,10 +60,16 @@ export class PreviewContent extends Component implements O.HoverParent {
     setTooltip(linkEl, STRINGS.open);
     setIcon(linkEl, 'lucide-link');
     linkEl.addEventListener('click', (evt) => this.open(evt));
-    this.ready = this.fill();
+    this.ready = new Promise<void>((resolve, reject) => (this.settle = { resolve, reject }));
   }
 
   onload(): void {
+    // Nothing is read or rendered before the preview is shown: a hover popover loads its children
+    // only once its delay has passed, and one the pointer left before that is never loaded.
+    if (!this.started) {
+      this.started = true;
+      this.fill().then(this.settle.resolve, this.settle.reject);
+    }
     this.registerDomEvent(this.sizerEl, 'click', (evt) => this.onClick(evt));
     this.registerDomEvent(this.sizerEl, 'auxclick', (evt) => {
       if (evt.button === 1) this.onClick(evt);
