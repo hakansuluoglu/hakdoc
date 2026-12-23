@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { VaultChange, VaultWatcher } from '../vault/watcher.ts';
-import { isAllowedHost, isSameOriginRequest } from './security.ts';
+import { isAllowedRequestHost, isSameOriginRequest } from './security.ts';
 
 export const EVENTS_PATH = '/api/events';
 const PING_INTERVAL_MS = 25_000;
@@ -30,13 +30,25 @@ export function attachEvents(
   const alive = new WeakSet<WebSocket>();
 
   server.on('upgrade', (req, socket, head) => {
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (pathname !== EVENTS_PATH) return;
-    const forwardedHost = req.headers['x-forwarded-host'];
-    const host = typeof forwardedHost === 'string' ? forwardedHost : req.headers.host;
-    if (!isAllowedHost(host, allowedHosts) || !isSameOriginRequest(req)) {
-      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    // Node takes its own handlers off a socket it hands to this listener: without one, a client's
+    // reset is an uncaught error that ends the process, and every refused socket must be closed here.
+    socket.on('error', () => socket.destroy());
+    const refuse = (status: string) => {
+      socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
+    };
+    let pathname: string;
+    try {
+      pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    } catch {
+      pathname = '';
+    }
+    if (pathname !== EVENTS_PATH) {
+      refuse('404 Not Found');
+      return;
+    }
+    if (!isAllowedRequestHost(req, allowedHosts) || !isSameOriginRequest(req)) {
+      refuse('403 Forbidden');
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {

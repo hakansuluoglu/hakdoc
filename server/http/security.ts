@@ -50,11 +50,20 @@ export function isAllowedHost(hostHeader: string | undefined, extraHosts: readon
   return extraHosts.includes(hostname);
 }
 
+/**
+ * Host must be allowed, and so must X-Forwarded-Host when a reverse proxy (or anyone) sends it. A
+ * page script can add X-Forwarded-Host to its own same-origin fetch, so it never replaces Host: a
+ * rebound page cannot change the Host its browser sends, which is the name it was loaded from.
+ */
+export function isAllowedRequestHost(req: Pick<IncomingMessage, 'headers'>, extraHosts: readonly string[] = []): boolean {
+  if (!isAllowedHost(req.headers.host, extraHosts)) return false;
+  const forwarded = req.headers['x-forwarded-host'];
+  return forwarded === undefined || (typeof forwarded === 'string' && isAllowedHost(forwarded, extraHosts));
+}
+
 export function hostGuard(extraHosts: readonly string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    const forwarded = req.headers['x-forwarded-host'];
-    const host = typeof forwarded === 'string' ? forwarded : req.headers.host;
-    if (!isAllowedHost(host, extraHosts)) {
+    if (!isAllowedRequestHost(req, extraHosts)) {
       res.status(403).json({ error: { code: 'EACCES', message: 'this host name is not allowed; add it to HAKDOC_ALLOWED_HOSTS' } });
       return;
     }

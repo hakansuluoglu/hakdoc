@@ -51,6 +51,14 @@ export function baseName(vaultPath: string): string {
   return index === -1 ? vaultPath : vaultPath.slice(index + 1);
 }
 
+/**
+ * A name clients cannot address: they read a backslash as a separator, so `Projects\Plan.md` would
+ * stand for `Projects/Plan.md`. Such entries are left out of listings and change events.
+ */
+export function isUnaddressableName(name: string): boolean {
+  return name.includes('\\');
+}
+
 /** True when any segment starts with a dot (config folder, trash, VCS folders…). */
 export function isHiddenPath(vaultPath: string): boolean {
   return vaultPath.split('/').some((segment) => segment.startsWith('.'));
@@ -87,11 +95,17 @@ export class PathResolver {
    * works for paths that are about to be created.
    */
   async resolve(input: unknown): Promise<{ vaultPath: string; absolute: string }> {
+    // Refused, not rewritten: on Linux and macOS a backslash is part of a file name, so turning it
+    // into a separator would aim the call at another file.
+    if (typeof input === 'string' && input.includes('\\')) {
+      throw new VaultError('EINVAL', 'path must use forward slashes; "\\" is not allowed');
+    }
     const vaultPath = normalizeVaultPath(input);
     const absolute = this.absolute(vaultPath);
     if (!this.followSymlinks) {
       this.realRoot ??= await fs.realpath(this.root);
       const real = await realpathOfDeepestExisting(absolute);
+      if (real === null) throw new VaultError('EACCES', 'path goes through a symlink whose target does not exist');
       if (!isInside(this.realRoot, real)) {
         throw new VaultError('EACCES', 'path resolves outside the vault');
       }
@@ -100,7 +114,8 @@ export class PathResolver {
   }
 }
 
-async function realpathOfDeepestExisting(absolute: string): Promise<string> {
+/** Null when a component is a dangling symlink: writing through it would create its target, wherever that is. */
+async function realpathOfDeepestExisting(absolute: string): Promise<string | null> {
   let current = absolute;
   const tail: string[] = [];
   for (;;) {
@@ -111,6 +126,7 @@ async function realpathOfDeepestExisting(absolute: string): Promise<string> {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') {
         throw error;
       }
+      if ((await fs.lstat(current).catch(() => null))?.isSymbolicLink()) return null;
       const parent = path.dirname(current);
       if (parent === current) return absolute;
       tail.push(path.basename(current));

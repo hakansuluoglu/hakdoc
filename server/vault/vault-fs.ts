@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { PathResolver, VaultError, baseName, isHiddenPath, parentOf } from './paths.ts';
+import { PathResolver, VaultError, baseName, isHiddenPath, isUnaddressableName, parentOf } from './paths.ts';
 
 export interface Stat {
   type: 'file' | 'folder';
@@ -97,6 +97,7 @@ export class VaultFs {
       translate(error, vaultPath);
     }
     for (const entry of entries) {
+      if (isUnaddressableName(entry.name)) continue;
       const childPath = vaultPath ? `${vaultPath}/${entry.name}` : entry.name;
       const kind = await this.kindOf(entry, path.join(absolute, entry.name));
       if (kind === 'folder') result.folders.push(childPath);
@@ -110,7 +111,12 @@ export class VaultFs {
   /** Every visible (non-dot) file and folder in the vault, parents before children. */
   async tree(): Promise<TreeEntry[]> {
     const out: TreeEntry[] = [];
-    const walk = async (vaultPath: string, absolute: string): Promise<void> => {
+    // Real paths of the folders being walked, root first: a symlink back to one of them is a cycle.
+    const ancestors = new Set<string>();
+    // Real paths already walked through a symlink. Each is walked that way once: with links between
+    // many folders, refusing only cycles would still walk every chain of distinct folders.
+    const linkedWalked = new Set<string>();
+    const walk = async (vaultPath: string, absolute: string, real: string): Promise<void> => {
       let entries: import('node:fs').Dirent[];
       try {
         entries = await fs.readdir(absolute, { withFileTypes: true });
@@ -119,7 +125,7 @@ export class VaultFs {
       }
       entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
+        if (entry.name.startsWith('.') || isUnaddressableName(entry.name)) continue;
         const childPath = vaultPath ? `${vaultPath}/${entry.name}` : entry.name;
         const childAbsolute = path.join(absolute, entry.name);
         let stats: import('node:fs').Stats;
@@ -137,10 +143,27 @@ export class VaultFs {
         }
         if (!stats.isDirectory() && !stats.isFile()) continue;
         out.push({ path: childPath, ...toStat(stats) });
-        if (stats.isDirectory()) await walk(childPath, childAbsolute);
+        if (!stats.isDirectory()) continue;
+        let childReal = path.join(real, entry.name);
+        if (entry.isSymbolicLink()) {
+          try {
+            childReal = await fs.realpath(childAbsolute);
+          } catch {
+            continue;
+          }
+          // Listed, but not walked into: it leads back to a folder this walk is already inside, or
+          // to one an earlier link already showed.
+          if (ancestors.has(childReal) || linkedWalked.has(childReal)) continue;
+          linkedWalked.add(childReal);
+        }
+        ancestors.add(childReal);
+        await walk(childPath, childAbsolute, childReal);
+        ancestors.delete(childReal);
       }
     };
-    await walk('', this.rootDir);
+    const rootReal = await fs.realpath(this.rootDir).catch(() => this.rootDir);
+    ancestors.add(rootReal);
+    await walk('', this.rootDir, rootReal);
     return out;
   }
 
@@ -283,10 +306,15 @@ export class VaultFs {
       throw new VaultError('EINVAL', 'cannot move a folder into itself');
     }
     await this.requireStat(from.vaultPath, from.absolute);
-    // A case-only rename on a case-insensitive filesystem targets the same entry and is allowed.
-    const caseOnly = from.vaultPath.toLowerCase() === to.vaultPath.toLowerCase();
-    if (!caseOnly && (await fs.lstat(to.absolute).catch(() => null))) {
-      throw new VaultError('EEXIST', `already exists: ${to.vaultPath}`);
+    const existing = await fs.lstat(to.absolute).catch(() => null);
+    if (existing) {
+      // A case-only rename on a case-insensitive filesystem finds the source itself under the new
+      // name, and is allowed. On a case-sensitive one the other spelling can be a different note.
+      const caseOnly = from.vaultPath.toLowerCase() === to.vaultPath.toLowerCase();
+      const source = caseOnly ? await fs.lstat(from.absolute).catch(() => null) : null;
+      if (!source || source.dev !== existing.dev || source.ino !== existing.ino) {
+        throw new VaultError('EEXIST', `already exists: ${to.vaultPath}`);
+      }
     }
     try {
       await fs.mkdir(path.dirname(to.absolute), { recursive: true });
@@ -348,7 +376,8 @@ export class VaultFs {
       throw new VaultError('EINVAL', 'already in the trash');
     }
     await this.requireStat(vaultPath, absolute);
-    const trashAbsolute = this.resolver.absolute(TRASH_DIR);
+    // Resolved like any client path: a `.trash` symlink that leads out of the vault is refused.
+    const { absolute: trashAbsolute } = await this.resolver.resolve(TRASH_DIR);
     await fs.mkdir(trashAbsolute, { recursive: true });
     const name = baseName(vaultPath);
     const dot = name.lastIndexOf('.');

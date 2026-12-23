@@ -36,6 +36,9 @@ const HOP_BY_HOP = new Set([
   'content-length',
 ]);
 
+/** Header names that carry credentials: Authorization, Cookie, X-Api-Key, X-Auth-Token and the like. */
+const CREDENTIAL_HEADER = /auth|cookie|key|token|secret|session/i;
+
 const PRIVATE_V4: Array<[number, number]> = [
   [0x00000000, 8], // "this" network
   [0x0a000000, 8], // 10/8
@@ -54,6 +57,21 @@ function v4ToInt(address: string): number {
   return address.split('.').reduce((acc, part) => ((acc << 8) | Number(part)) >>> 0, 0);
 }
 
+/** The eight 16-bit groups of an address `net.isIPv6` accepts. */
+function v6Groups(address: string): number[] {
+  let text = address.toLowerCase().replace(/%.*$/, '');
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)?.[1];
+  if (dotted) {
+    const value = v4ToInt(dotted);
+    text = `${text.slice(0, -dotted.length)}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
+  }
+  const [head = '', tail] = text.split('::');
+  const left = head === '' ? [] : head.split(':');
+  const right = tail === undefined || tail === '' ? [] : tail.split(':');
+  const fill = tail === undefined ? [] : new Array<string>(8 - left.length - right.length).fill('0');
+  return [...left, ...fill, ...right].map((group) => parseInt(group, 16));
+}
+
 export function isPrivateAddress(address: string): boolean {
   if (net.isIPv4(address)) {
     const value = v4ToInt(address);
@@ -61,8 +79,17 @@ export function isPrivateAddress(address: string): boolean {
   }
   if (net.isIPv6(address)) {
     const lower = address.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-    if (mapped?.[1]) return isPrivateAddress(mapped[1]);
+    // An IPv4 address carried in the low 32 bits is classified as that address. The URL parser
+    // writes [::ffff:127.0.0.1] as [::ffff:7f00:1], and a connection to it still reaches 127.0.0.1.
+    const groups = v6Groups(lower);
+    const [g6 = 0, g7 = 0] = groups.slice(6);
+    const embedded = `${g6 >>> 8}.${g6 & 0xff}.${g7 >>> 8}.${g7 & 0xff}`;
+    const zeroPrefix = groups.slice(0, 5).every((group) => group === 0);
+    if (zeroPrefix && groups[5] === 0xffff) return isPrivateAddress(embedded); // mapped ::ffff:0:0/96
+    if (zeroPrefix && groups[5] === 0) return true; // ::/96: unspecified, loopback, IPv4-compatible
+    if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((group) => group === 0)) {
+      return isPrivateAddress(embedded); // NAT64 64:ff9b::/96
+    }
     return (
       lower === '::' ||
       lower === '::1' ||
@@ -154,7 +181,15 @@ async function fetchUpstream(
     const location = response.headers.location;
     if ([301, 302, 303, 307, 308].includes(status) && location) {
       response.resume();
-      url = new URL(location, url);
+      const next = new URL(location, url);
+      if (next.origin !== url.origin) {
+        // Like a browser, but wider: credentials a plugin meant for one service never follow a
+        // redirect to another origin (another host, port, or a downgrade to http).
+        for (const name of Object.keys(headers)) {
+          if (CREDENTIAL_HEADER.test(name)) delete headers[name];
+        }
+      }
+      url = next;
       if (status === 303 || ((status === 301 || status === 302) && currentMethod === 'POST')) {
         currentMethod = 'GET';
         currentBody = undefined;

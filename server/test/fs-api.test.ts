@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { startTestServer, type TestServer } from './helpers.ts';
 
@@ -77,6 +79,26 @@ describe('files', () => {
     await t.call('PUT', '/api/fs/file?path=bin/blob.bin', bytes);
     const back = new Uint8Array(await (await t.call('GET', '/api/fs/file?path=bin/blob.bin')).arrayBuffer());
     expect([...back]).toEqual([...bytes]);
+  });
+
+  it('streams a file that grew past the whole-read limit after it was first looked at', async () => {
+    const big = Buffer.alloc(17 * 1024 * 1024, 0x61);
+    await fs.writeFile(path.join(t.vaultDir, 'grown.bin'), big);
+    // The race: the path stat saw a small version, then the file was replaced by this large one.
+    const stat = vi.spyOn(t.hakdoc.vault, 'stat').mockResolvedValueOnce({ type: 'file', ctime: 1, mtime: 1, size: 3 });
+    const probe = await fs.open(path.join(t.vaultDir, 'grown.bin'), 'r');
+    const readFile = vi.spyOn(Object.getPrototypeOf(probe) as fs.FileHandle, 'readFile');
+    await probe.close();
+    try {
+      const res = await t.call('GET', '/api/fs/file?path=grown.bin');
+      expect(res.status).toBe(200);
+      expect((await res.arrayBuffer()).byteLength).toBe(big.length);
+      expect(res.headers.get('x-hakdoc-size')).toBe(String(big.length));
+      expect(readFile).not.toHaveBeenCalled();
+    } finally {
+      stat.mockRestore();
+      readFile.mockRestore();
+    }
   });
 
   it('honours the requested mtime', async () => {
@@ -220,6 +242,41 @@ describe('request guard', () => {
     const sameOrigin = await t.call('GET', '/api/fs/tree', undefined, { origin: t.base, 'sec-fetch-site': 'same-origin' });
     expect(sameOrigin.status).toBe(200);
   });
+
+  /** A request with a Host header of our choosing, which fetch does not allow. */
+  function rawRequest(method: string, route: string, headers: Record<string, string>, body?: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const request = http.request(`${t.base}${route}`, { method, headers, agent: false }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      request.on('error', reject);
+      request.end(body);
+    });
+  }
+
+  it('judges a DNS-rebinding page by its Host header, whatever X-Forwarded-Host it adds', async () => {
+    const rebound = { host: 'evil.example:14296', 'sec-fetch-site': 'same-origin' };
+    expect(await rawRequest('GET', '/api/fs/tree', rebound)).toBe(403);
+    // A page script can set X-Forwarded-Host on its own same-origin fetch; it cannot set Host.
+    expect(await rawRequest('GET', '/api/fs/tree', { ...rebound, 'x-forwarded-host': 'localhost' })).toBe(403);
+    expect(await rawRequest('GET', '/api/fs/tree', { host: 'localhost', 'x-forwarded-host': 'evil.example' })).toBe(403);
+  });
+
+  it('serves a reverse proxy that keeps or rewrites Host and names the public host in X-Forwarded-Host', async () => {
+    const publicName = 'hakdoc.tail1234.ts.net';
+    const post = (host: string) =>
+      rawRequest('POST', '/api/fs/mkdir', {
+        host,
+        'x-forwarded-host': publicName,
+        origin: `https://${publicName}`,
+        'sec-fetch-site': 'same-origin',
+        'x-hakdoc-client': 'test-client',
+        'content-type': 'application/json',
+      }, JSON.stringify({ path: `proxied-${host.length}` }));
+    expect(await post(publicName)).toBe(200);
+    expect(await post(new URL(t.base).host)).toBe(200);
+  });
 });
 
 describe('search', () => {
@@ -259,6 +316,52 @@ describe('events', () => {
     expect(external.event).toBe('create');
     expect(external.stat).toMatchObject({ type: 'file', size: 9 });
     ws.close();
+  });
+
+  it('answers an upgrade to any other path with 404 and closes the connection', async () => {
+    const upgrade = (target: string) => {
+      const socket = net.connect(Number(new URL(t.base).port), '127.0.0.1');
+      return new Promise<{ reply: string; closed: boolean }>((resolve) => {
+        let reply = '';
+        const timer = setTimeout(() => {
+          socket.destroy();
+          resolve({ reply, closed: false });
+        }, 2000);
+        socket.on('data', (chunk) => (reply += String(chunk)));
+        socket.on('close', () => {
+          clearTimeout(timer);
+          resolve({ reply, closed: true });
+        });
+        socket.on('error', () => undefined);
+        socket.write(
+          `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+            'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+        );
+        // Half-close, as a client that gives up does: the server must still let go of its end.
+        socket.end();
+      });
+    };
+    for (const target of ['/elsewhere', '//']) {
+      const outcome = await upgrade(target);
+      expect(outcome.reply, target).toMatch(/^HTTP\/1\.1 404 /);
+      expect(outcome.closed, target).toBe(true);
+    }
+  });
+
+  it('refuses a WebSocket whose Host is foreign, whatever X-Forwarded-Host says', async () => {
+    const open = (headers: Record<string, string>) => {
+      const ws = new WebSocket(`${t.base.replace('http', 'ws')}/api/events`, { headers });
+      return new Promise<string>((resolve) => {
+        ws.once('open', () => {
+          ws.close();
+          resolve('open');
+        });
+        ws.once('error', () => resolve('refused'));
+      });
+    };
+    expect(await open({ host: 'evil.example:14296' })).toBe('refused');
+    expect(await open({ host: 'evil.example:14296', 'x-forwarded-host': 'localhost' })).toBe('refused');
+    expect(await open({ host: 'localhost' })).toBe('open');
   });
 
   it('refuses a WebSocket opened from another site', async () => {

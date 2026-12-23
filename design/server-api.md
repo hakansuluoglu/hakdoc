@@ -6,9 +6,16 @@ Implementation: `server/`; tests: `server/test/`.
 ## Conventions
 
 - **Paths** are vault-relative with forward slashes and no leading slash; the
-  vault root is the empty string. `.` and `..` segments are rejected. Unicode is
+  vault root is the empty string. `.` and `..` segments are rejected, and so is
+  any `\` (`EINVAL`): it is refused rather than read as a separator, because on
+  Linux and macOS it is part of a file name. A file or folder whose name
+  contains `\` is left out of `/fs/tree`, `/fs/list` and change events, since
+  clients would read it as another path. Unicode is
   passed through untouched. Paths can never leave the vault (symlinks that point
-  outside are refused unless `HAKDOC_FOLLOW_SYMLINKS=1`).
+  outside are refused unless `HAKDOC_FOLLOW_SYMLINKS=1`). A path that goes
+  through a symlink whose target does not exist is refused too (`EACCES`),
+  since writing through it would create the target wherever it points; so is
+  trashing when `.trash` is a symlink that leads out of the vault.
 - **Times** are epoch milliseconds (integers).
 - **Stat** is `{ type: 'file' | 'folder', ctime, mtime, size }` (the plugin API's `Stat`).
 - **Errors** are `{ error: { code, message, details? } }` with these codes:
@@ -26,12 +33,17 @@ Implementation: `server/`; tests: `server/test/`.
   header (a random id the client generates once per tab). Requests that the
   browser marks as cross-site are refused. There is no login: the server is
   reachable only from the tailnet.
+- **Host check (DNS rebinding).** The `Host` header must name an allowed host
+  (see `HAKDOC_ALLOWED_HOSTS`), and so must `X-Forwarded-Host` when a reverse
+  proxy sends it; otherwise `403`. `X-Forwarded-Host` never stands in for
+  `Host`, because a page script can add it to its own requests. The same check
+  applies to the `/api/events` WebSocket and to `/mcp`.
 
 ## Files — `/api/fs`
 
 | Call | Request | Response |
 |---|---|---|
-| `GET /fs/tree` | — | `{ entries: Array<Stat & { path }> }` — every visible (non-dot) file and folder, parents before children |
+| `GET /fs/tree` | — | `{ entries: Array<Stat & { path }> }` — every visible (non-dot) file and folder, parents before children. A symlink to a folder that encloses it is listed but not walked into, and so is a second symlink to a folder an earlier symlink already showed, so links between folders cannot make the listing endless |
 | `GET /fs/list?path=` | — | `{ files: string[], folders: string[] }` — direct children as full vault paths, dot entries included |
 | `GET /fs/stat?path=` | — | `{ stat: Stat \| null }` |
 | `GET /fs/file?path=` | — | the bytes; headers `X-Hakdoc-Mtime`, `X-Hakdoc-Ctime`, `X-Hakdoc-Size`; supports `Range` |
@@ -39,7 +51,7 @@ Implementation: `server/`; tests: `server/test/`.
 | `POST /fs/append?path=&mtime=` | raw bytes | `{ stat }` |
 | `POST /fs/read-many` | `{ paths: string[] }` | `{ files: { [path]: { data, mtime, size } \| null } }` — UTF-8 text, for building the metadata index in few round trips |
 | `POST /fs/mkdir` | `{ path }` | `{ stat }` — recursive |
-| `POST /fs/rename` | `{ from, to }` | `{ stat }` — never overwrites (`EEXIST`) |
+| `POST /fs/rename` | `{ from, to }` | `{ stat }` — never overwrites (`EEXIST`). A change of case only is allowed when both spellings are the same entry (a case-insensitive disk); on a case-sensitive disk the other spelling may be another note, and it is refused like any other |
 | `POST /fs/copy` | `{ from, to }` | `{ stat }` — never overwrites |
 | `POST /fs/remove` | `{ path }` | `{ ok: true }` — one file, permanently |
 | `POST /fs/rmdir` | `{ path, recursive }` | `{ ok: true }` |
@@ -72,7 +84,9 @@ Server → client JSON messages:
 change, when known; a client uses it to skip the echo of its own writes. Events
 cover hidden paths too (`.obsidian/…`), except `.git`, `node_modules` and temp
 files. There is no replay: after a reconnect the client re-reads `/fs/tree`.
-A rename arrives as a `delete` followed by a `create`.
+A rename arrives as a `delete` followed by a `create`. This is the only
+WebSocket the server serves: an upgrade request to any other path is answered
+`404` and the connection closed.
 
 ## Cross-origin HTTP for plugins — `POST /api/request`
 
@@ -82,10 +96,16 @@ Request: `{ url, method?, headers?, body? }` where `body` is base64.
 Response: HTTP 200 with content type `application/vnd.hakdoc.proxied`; the body
 is one JSON line `{ status, headers }`, a `\n`, then the upstream body bytes
 (streamed, already decompressed). Transport failures are `502 EUPSTREAM`.
+Redirects are followed (up to 5). On a redirect to another origin (host, port
+or scheme) every header whose name suggests a credential (`auth`, `cookie`,
+`key`, `token`, `secret`, `session`, e.g. `Authorization`, `Cookie`,
+`X-Api-Key`) is dropped before the next hop.
 
 Targets in private, loopback, link-local or tailnet address space are refused
 (`403`) unless listed in `HAKDOC_PROXY_ALLOW` (comma-separated `host` or
-`host:port`), which is how a local model server is made reachable.
+`host:port`), which is how a local model server is made reachable. An IPv4
+address written inside IPv6 (mapped `::ffff:…` in either notation, NAT64
+`64:ff9b::/96`) is judged as that IPv4 address; the rest of `::/96` is refused.
 
 ## Other
 

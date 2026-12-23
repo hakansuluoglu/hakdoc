@@ -245,6 +245,16 @@ describe('appendMarkdown', () => {
     expect(appendMarkdown('', 'x', 'New')).toBe('## New\n\nx\n');
     expect(appendMarkdown('```\n## Fake\n```\n', 'x', 'Fake')).toBe('```\n## Fake\n```\n\n## Fake\n\nx\n');
   });
+
+  it('trims trailing line breaks only, in time linear in a long run of them', () => {
+    expect(appendMarkdown('one\r\r\n', 'two\n\r\n')).toBe('one\r\r\ntwo\r\n');
+    expect(appendMarkdown('one\r', 'two')).toBe('one\r\ntwo\n');
+    // A long run of line breaks followed by other text made a backtracking pattern take seconds.
+    const run = '\n'.repeat(50_000) + 'x';
+    const started = performance.now();
+    expect(appendMarkdown(run, run)).toBe(run + '\n' + run + '\n');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('the index follows the vault', () => {
