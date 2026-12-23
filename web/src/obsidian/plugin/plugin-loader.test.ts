@@ -131,6 +131,23 @@ describe('require (plugin-loader §3.3, §9 item 2)', () => {
     expect(String(error.mock.calls[0]?.[0])).toContain('old-plugin');
   });
 
+  it('adds the PluginField stub to the view module and the old Prec names to the state module', () => {
+    const EditorView = class {};
+    const view = Object.freeze({ EditorView });
+    const Prec = { highest: 'highest', high: 'high', lowest: 'lowest' } as Record<string, unknown>;
+    registerPluginModules({ '@codemirror/view': view, '@codemirror/state': { Prec } });
+    const required = createPluginRequire('p')('@codemirror/view') as Record<string, any>;
+    // The export values are the very same objects; only the container differs.
+    expect(required.EditorView).toBe(EditorView);
+    expect(Object.keys(required.PluginField)).toEqual(['define', 'decorations', 'atomicRanges', 'scrollMargins']);
+    expect(required.PluginField.define().from()).toEqual([]);
+    expect(Prec).toMatchObject({ override: 'highest', extend: 'high', fallback: 'lowest' });
+    // A module that already brings a PluginField is handed out untouched.
+    const own = { PluginField: {} };
+    registerPluginModules({ '@codemirror/view': own });
+    expect(createPluginRequire('p')('@codemirror/view')).toBe(own);
+  });
+
   it('returns undefined, without throwing, for everything else', () => {
     const require = createPluginRequire('p');
     for (const id of ['fs', 'path', 'electron', 'node:fs', 'moment', 'codemirror', 'anything-else', 'constructor', 'toString', '__proto__', '']) {

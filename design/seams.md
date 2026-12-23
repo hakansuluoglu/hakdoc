@@ -705,6 +705,18 @@ Phase 8
 `app.boot()` resolves after 8.1; it does not wait for the callback drain
 (`workspace.layoutReadyCallbacksDone`) or for the metadata index.
 
+Details the list leaves open, as implemented in `plugin/app.ts` and `boot.ts`:
+
+- Before 3.1 `App` applies the per-device config folder override (localStorage `<appId>-config`,
+  VF §1.1) with `vault.setConfigDir`; `boot.ts` prefetches from the same folder.
+- 3.8 calls the optional `vault` and `metadata` registrars first, then `ui`, `workspace`, `markdown`,
+  `editor`, `plugin`.
+- `boot.ts` passes `AppOptions.onProgress(phase)`; `App` reports `config`, `core-plugins`, `plugins`,
+  `vault`, `metadata`, `layout`, `ready` (type `BootPhase`) as each phase starts, for the splash.
+- `boot.ts` assigns `window.Notice` (the exported class) right after the globals are installed.
+- 8.2 also starts intercepting clicks on `obsidian://` links (the same `protocolHandler.dispatch`),
+  and, five seconds later and at most every twelve hours, `plugins.checkForDeprecations()`.
+
 ### 2.2 Rules for constructors
 
 - A constructor stores `app`, performs no request and fires no event.
@@ -798,6 +810,7 @@ locations, so that it is mechanical (an owner who chooses another file name says
 | `MobileNavbar`, `MobileTabSwitcher`, `MobileQuickActions` | `workspace/mobile.ts` | same names |
 | registrars | `<owner>/builtins.ts` | `registerBuiltins` |
 | `App` | `plugin/app.ts` (exists) | `App` |
+| modules plugins may `require` | `plugin/module-registry.ts` | `registerPluginModules(map)` — called once by the composition with editor/'s map of `@codemirror/*` and `@lezer/*` instances; `obsidian` needs no registration |
 | the composition itself | `web/src/compose.ts` | `appParts: AppParts` |
 
 `corePlugins` comes from `import.meta.glob('./core/*/index.ts', { eager: true })` (ARCH "Internal
@@ -1045,6 +1058,24 @@ Choices made where the specs leave room or disagree. Each is reflected in the ty
     configurable core plugins only. Here the manager assigns `{}` to every instance at
     `loadPlugin(def)` and replaces it with the parsed data file before `onload`; a superset of the
     observation, chosen so that one owner (the manager) writes the field.
+
+25. **What `require` hands out is plugin/'s.** `plugin/module-registry.ts` builds the `obsidian`
+    module object itself (a plain copy of `index.ts`, made on first use) and takes every other
+    module from `registerPluginModules(map)`. It adds what the reference patches onto its own
+    CodeMirror copy when the registered modules lack it (PL §3.3): the `PluginField` stub on
+    `@codemirror/view` (in place on a plain object, on a plain copy of a module namespace) and the
+    `Prec.override` / `extend` / `fallback` aliases. The `Tree.prototype.iterate` shim stays with
+    editor/.
+26. **Installation runs in the page.** ARCH decision 7 replaces the "server-side installer" of
+    PL §2.5 and VF §5.6: `plugins.installPlugin`, `plugins.checkForUpdates` and
+    `customCss.installTheme` download through `requestUrl` (the server's request proxy) from the
+    two public origins and write through the adapter. The origins can be redirected for tests
+    (`setRegistryEndpoints`, or localStorage `hakdoc-registry-endpoints`). Nothing else is
+    contacted; the theme download counter of VF §5.1 is never posted.
+27. **Members of plugin/'s classes beyond the seam types**, used by the settings screens only:
+    `plugins.loadErrors` (id → why an enabled plugin is not running), `plugins.deprecations`,
+    `internalPlugins.setPluginEnabled(id, enabled)`, `secretStorage.deleteSecret(id)`,
+    `customCss.loaded` (promise of the first load).
 
 ## 7. Open requests
 
