@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pathToCreate, rank, rankEmpty, rankHeadings, splitHeadingQuery, type Candidate, type HeadingCandidate } from './rank';
+import { existingFilePath, pathToCreate, rank, rankEmpty, rankHeadings, splitHeadingQuery, type Candidate, type HeadingCandidate } from './rank';
 
 function file(path: string, extra: Partial<Candidate> = {}): Candidate {
   const text = path.endsWith('.md') ? path.slice(0, -3) : path;
@@ -142,5 +142,31 @@ describe('pathToCreate', () => {
     for (const bad of ['', '   ', 'a//b', '../up', 'what?', 'a:b', 'tag#x', 'bracket]', '.hidden', 'a/.b']) {
       expect(pathToCreate(bad, '')).toBeNull();
     }
+  });
+
+  it('refuses a name no file system would store (more than 255 bytes with the extension)', () => {
+    expect(pathToCreate('x'.repeat(252), '')).toBe(`${'x'.repeat(252)}.md`);
+    expect(pathToCreate('x'.repeat(253), '')).toBeNull();
+    expect(pathToCreate('x'.repeat(300), 'Inbox')).toBeNull();
+    // Bytes, not characters: Turkish letters and emoji take more than one.
+    expect(pathToCreate('ş'.repeat(127), '')).toBeNull();
+    expect(pathToCreate(`${'y'.repeat(256)}/note`, '')).toBeNull();
+    expect(pathToCreate(`${'y'.repeat(255)}/note`, '')).toBe(`${'y'.repeat(255)}/note.md`);
+  });
+});
+
+describe('existingFilePath', () => {
+  const list = [file('Welcome.md'), file('Reference/Glossary.md'), file('Pics/İstanbul.png'), alias('Welcome.md', 'Start'), unresolved('welcome later')];
+
+  it('finds the file a new note would collide with, whatever the letter case', () => {
+    expect(existingFilePath('Welcome.md', list)).toBe('Welcome.md');
+    expect(existingFilePath('welcome.md', list)).toBe('Welcome.md');
+    expect(existingFilePath('REFERENCE/glossary.md', list)).toBe('Reference/Glossary.md');
+  });
+
+  it('ignores aliases, unresolved links and other files', () => {
+    expect(existingFilePath('Start.md', list)).toBeNull();
+    expect(existingFilePath('welcome later.md', list)).toBeNull();
+    expect(existingFilePath('Glossary.md', list)).toBeNull();
   });
 });

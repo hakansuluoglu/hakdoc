@@ -103,6 +103,26 @@ test.describe('quick switcher', () => {
     await shot(page, testInfo, 'switcher-heading.png');
     await page.keyboard.press('Enter');
     await expect.poll(() => activePath(page)).toBe('Markdown Tour.md');
+
+    // Shift+Enter with another spelling of a note that exists opens that note; no "welcome 1".
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+    await page.keyboard.type('welcome');
+    await expect(prompt.locator('.suggestion-item.mod-create')).toHaveCount(0);
+    await page.keyboard.press('Shift+Enter');
+    await expect(prompt).toHaveCount(0);
+    await expect.poll(() => activePath(page)).toBe('Welcome.md');
+    expect(await page.evaluate(() => (window as any).app.vault.getFiles().filter((file: any) => /^welcome \d/i.test(file.name)).length)).toBe(0);
+
+    // A name no disk would store is refused while the prompt is still there, not after the note is open.
+    await page.evaluate(() => (window as any).app.commands.executeCommandById('switcher:open'));
+    await prompt.locator('input.prompt-input').fill('x'.repeat(300));
+    await expect(prompt.locator('.suggestion-item.mod-create')).toHaveCount(0);
+    await page.keyboard.press('Shift+Enter');
+    await expect(page.locator('.notice').filter({ hasText: 'cannot be used' }).first()).toBeVisible();
+    await expect(prompt).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(prompt).toHaveCount(0);
+    expect(await activePath(page)).toBe('Welcome.md');
     expect(problems).toEqual([]);
   });
 

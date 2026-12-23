@@ -156,7 +156,37 @@ export function pathToCreate(query: string, folder: string): string | null {
   // Characters no file system we sync with accepts, and the ones that would break links to the note.
   if (/[\\:*?"<>|#^[\]]/.test(segments.join(''))) return null;
   if (segments.some((segment) => segment.startsWith('.'))) return null;
+  // A longer name is refused by the disk only after the note is open on screen and never saved.
+  if (segments.some((segment, index) => byteLength(segment) + (index === segments.length - 1 ? 3 : 0) > MAX_NAME_BYTES)) return null;
   const relative = segments.join('/');
   const base = segments.length > 1 || folder === '' || folder === '/' ? relative : `${folder}/${relative}`;
   return `${base}.md`;
+}
+
+/** What the file systems a vault lives on (APFS, ext4, exFAT) accept for one name, in UTF-8 bytes. */
+const MAX_NAME_BYTES = 255;
+
+function byteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    // A surrogate pair is one character of four bytes: two per half.
+    else if (code >= 0xd800 && code <= 0xdfff) bytes += 2;
+    else bytes += 3;
+  }
+  return bytes;
+}
+
+/**
+ * The file a note at `path` would collide with, compared without letter case: the vault may live
+ * on a file system that takes `welcome.md` and `Welcome.md` for the same file. `null` when free.
+ */
+export function existingFilePath(path: string, candidates: readonly Candidate[]): string | null {
+  const lower = path.toLowerCase();
+  for (const candidate of candidates) {
+    if (candidate.kind === 'file' && candidate.path.toLowerCase() === lower) return candidate.path;
+  }
+  return null;
 }

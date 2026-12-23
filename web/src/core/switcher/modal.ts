@@ -2,6 +2,7 @@ import type { App, Instruction, PaneType, TFile } from 'obsidian';
 import { Keymap, Notice, Platform, SuggestModal, parseFrontMatterAliases, renderMatches, setIcon } from '@obsidian';
 import { asInternal } from '@obsidian/internal';
 import {
+  existingFilePath,
   pathToCreate,
   rank,
   rankHeadings,
@@ -182,9 +183,7 @@ export class QuickSwitcherModal extends SuggestModal<SwitcherItem> {
     const folder = fileManager.getNewFileParent(workspace.getActiveFile()?.path ?? '');
     const path = pathToCreate(query, folder.path);
     if (!path) return null;
-    const lower = path.toLowerCase();
-    // Case-insensitively: the vault may live on a file system that would refuse the second spelling.
-    if (vault.getAbstractFileByPath(path) || this.candidates.some((candidate) => candidate.kind === 'file' && candidate.path.toLowerCase() === lower)) return null;
+    if (vault.getAbstractFileByPath(path) || existingFilePath(path, this.candidates)) return null;
     return path;
   }
 
@@ -265,6 +264,7 @@ export class QuickSwitcherModal extends SuggestModal<SwitcherItem> {
     if (item.type === 'heading') {
       const file = this.app.vault.getFileByPath(item.ranked.candidate.path);
       if (file) void this.openFile(file, pane, { line: item.ranked.candidate.line });
+      else this.gone(item.ranked.candidate.fileText);
       return;
     }
     const { candidate } = item.ranked;
@@ -275,6 +275,12 @@ export class QuickSwitcherModal extends SuggestModal<SwitcherItem> {
     }
     const file = this.app.vault.getFileByPath(candidate.path);
     if (file) void this.openFile(file, pane);
+    else this.gone(withoutMd(candidate.path));
+  }
+
+  /** The list is as old as the prompt: a file can have been deleted or renamed elsewhere since. */
+  private gone(name: string): void {
+    new Notice(t('missingFile', { name }));
   }
 
   private async openFile(file: TFile, pane: PaneType | boolean, eState?: Record<string, unknown>): Promise<void> {
@@ -294,8 +300,9 @@ export class QuickSwitcherModal extends SuggestModal<SwitcherItem> {
       return;
     }
     this.close();
-    const existing = vault.getFileByPath(path);
     // Asking to create a note that is there opens it; a second copy with a counter helps nobody.
+    // That holds for another spelling of its name too (`welcome` when there is `Welcome`).
+    const existing = vault.getFileByPath(path) ?? vault.getFileByPath(existingFilePath(path, this.candidates) ?? '');
     if (existing) void this.openFile(existing, Keymap.isModEvent(evt) && !evt.shiftKey);
     else void this.create(path, false);
   }

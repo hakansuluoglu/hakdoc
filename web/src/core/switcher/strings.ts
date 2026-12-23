@@ -18,6 +18,7 @@ const strings = {
   headingLevel: 'H{level}',
   failedCreate: 'Could not create "{name}".',
   invalidName: 'That name cannot be used for a note.',
+  missingFile: '"{name}" is no longer in the vault.',
   instructNavigate: 'to navigate',
   instructOpen: 'to open',
   instructNewTab: 'to open in new tab',
