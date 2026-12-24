@@ -164,7 +164,10 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
    * scroller's top edge (the scroller itself may move on screen). `inside` is how much of the
    * section was above that edge, as a fraction of its height: at another width a paragraph wraps
    * differently, and it is the place in its text that stays at the edge. Never the header (title,
-   * properties): what the reader opens there grows downwards, and nothing is above it.
+   * properties): what the reader opens there grows downwards, and nothing is above it. A block
+   * that got so short that its old top would leave all of it above the edge is placed by that
+   * fraction too, and keeps the place it had before as what is held: when it grows back (a plugin
+   * drawing its output again) everything returns to where it was.
    */
   private held: { section: PreviewSection; offset: number; inside: number; width: number; scrollTop: number } | null = null;
   /** A line to scroll to once the sections above it have a height. */
@@ -1139,6 +1142,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     let anchorTop = 0;
     const held = this.held;
     this.held = null;
+    let carry: { offset: number; inside: number } | null = null;
     if (this.pendingScroll === null && held && held.section.el.parentNode === this.sizerEl && !held.section.hidden && this.sectionByEl.get(held.section.el) === held.section && Math.abs(scroller.scrollTop - held.scrollTop) < 0.5 && held.section.el.getClientRects().length > 0) {
       anchor = held.section;
       // Where it was. At another width, the same place in its text instead; that also when keeping
@@ -1146,8 +1150,12 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       // left to hold on to. A change inside it below the edge (an item folded, an image that
       // arrived) leaves its top where it is.
       const height = held.section.el.getBoundingClientRect().height;
-      const reflowed = Math.abs(scrollerRect.width - held.width) > 0.5 || held.offset + height <= 1;
+      const widthChanged = Math.abs(scrollerRect.width - held.width) > 0.5;
+      const reflowed = widthChanged || held.offset + height <= 1;
       anchorTop = scrollerTop + (held.inside > 0 && reflowed ? -held.inside * height : held.offset);
+      // Got shorter at the same width: what is held stays the place from before, so that its top
+      // returns there when it grows back, instead of the block growing downwards from here.
+      if (held.inside > 0 && reflowed && !widthChanged) carry = { offset: held.offset, inside: held.inside };
     } else if (this.pendingScroll === null) {
       for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
@@ -1299,7 +1307,9 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     // an image, an edit): the next pass holds it where it is now if nothing scrolled meanwhile.
     if (this.pendingScroll === null) {
       const box = scroller.getBoundingClientRect();
-      for (const section of visible) {
+      if (carry && anchor && anchor.el.parentNode === this.sizerEl && anchor.el.getClientRects().length > 0) {
+        this.held = { section: anchor, offset: carry.offset, inside: carry.inside, width: box.width, scrollTop: scroller.scrollTop };
+      } else for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl) continue;
         const rect = section.el.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) continue;

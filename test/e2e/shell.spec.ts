@@ -1026,6 +1026,49 @@ test.describe('scrolling a note', () => {
     expect.soft(Math.abs(result.folded.moved), seen).toBeLessThan(2);
     expect.soft(Math.abs(result.unfolded), seen).toBeLessThan(2);
   });
+
+  test('a block at the top edge that empties and fills again leaves the reader where they were', async ({ page }, testInfo) => {
+    await open(page);
+    // What a plugin does when it draws its output again: the block is empty for a few frames.
+    const code = '```\n' + Array.from({ length: 70 }, (_, i) => `line ${i + 1} of a long block`).join('\n') + '\n```';
+    const text = [...Array.from({ length: 20 }, (_, i) => `Before, paragraph ${i + 1}.`), code, ...Array.from({ length: 60 }, (_, i) => `After, paragraph ${i + 1}.`)].join('\n\n');
+    const result = await page.evaluate(
+      async ([file, content]) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, content);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        while (!scroller.querySelector('.markdown-preview-sizer > div > pre')) await frame();
+        for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+        for (let i = 0; i < 12; i++) await frame();
+        const block = scroller.querySelector('.markdown-preview-sizer > div > pre')!.parentElement as HTMLElement;
+        const after = Array.from(scroller.querySelectorAll('.markdown-preview-sizer > div > p') as NodeListOf<HTMLElement>).find((p) => p.textContent === 'After, paragraph 1.')!;
+        const box = scroller.getBoundingClientRect();
+        // The block's last tenth is on screen, the rest of it above the edge.
+        scroller.scrollTop += block.getBoundingClientRect().top - box.top + block.getBoundingClientRect().height * 0.9;
+        for (let i = 0; i < 20; i++) await frame();
+        const height = block.getBoundingClientRect().height;
+        const before = { top: after.getBoundingClientRect().top - box.top, scrollTop: scroller.scrollTop };
+        const kept = Array.from(block.childNodes);
+        block.replaceChildren();
+        for (let i = 0; i < 20; i++) await frame();
+        const emptied = block.getBoundingClientRect().height;
+        block.replaceChildren(...kept);
+        for (let i = 0; i < 30; i++) await frame();
+        return { height, emptied, before, moved: after.getBoundingClientRect().top - box.top - before.top, scrolled: scroller.scrollTop - before.scrollTop, viewport: box.height };
+      },
+      [`Shell transient ${testInfo.project.name}.md`, text],
+    );
+    const seen = JSON.stringify(result);
+    expect(result.height, seen).toBeGreaterThan(result.viewport);
+    expect(result.emptied, seen).toBeLessThan(40);
+    expect(result.before.top, seen).toBeGreaterThan(0);
+    expect(Math.abs(result.moved), seen).toBeLessThan(2);
+    expect(Math.abs(result.scrolled), seen).toBeLessThan(2);
+  });
 });
 
 test.describe('touch and platform glue', () => {
