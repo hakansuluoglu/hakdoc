@@ -56,6 +56,14 @@ const MIN_SECTIONS_PER_STEP = 10;
 const STEP_BUDGET_MS = 5;
 /** New sections measured per display pass. */
 const MEASURE_BATCH = 100;
+/**
+ * How far outside the viewport sections stay attached: three viewports, and at least 2000px. A
+ * browser scrolls on its own thread and shows what is in the document at that moment; with one
+ * viewport of margin a hard fling outran the attaching and the screen came up empty. A note of up
+ * to about four screens is attached whole, wherever the reader is in it.
+ */
+const WINDOW_VIEWPORTS = 3;
+const WINDOW_MIN_PX = 2000;
 /** Stand-in height of a section that has not been measured yet. */
 const ESTIMATED_HEIGHT = 28;
 const FLASH_MS = 1500;
@@ -1085,7 +1093,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
 
   /**
    * Decides which sections are attached. Without a layout engine every rendered section is; with
-   * one, only those within a viewport's distance of the viewport (at least 500px), plus a batch of
+   * one, only those within three viewports of the viewport (at least 2000px), plus a batch of
    * sections that still need their height measured (markdown.md §3 step 5).
    */
   private updateDisplay(): void {
@@ -1130,7 +1138,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
 
     // 3. The window, and a batch of sections to measure.
     const viewport = scroller.clientHeight;
-    const extra = Math.max(viewport, 500);
+    const extra = Math.max(viewport * WINDOW_VIEWPORTS, WINDOW_MIN_PX);
     const from = scrollTop - offset - extra;
     const to = scrollTop - offset + viewport + extra;
     const selection = this.selectionSections();
@@ -1275,7 +1283,9 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
         continue;
       }
       // A section without a box cannot carry a margin and starts no run: the one after it does.
-      if (this.boxless.has(section)) {
+      // What was box-less when last measured may have a box again (a snippet turned off, another
+      // theme): then it is a section like any other, so the box is looked at, not only remembered.
+      if (this.boxless.has(section) && section.el.getClientRects().length === 0) {
         if (section.el.style.marginTop !== '') section.el.style.marginTop = '';
         continue;
       }

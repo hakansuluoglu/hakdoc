@@ -345,7 +345,9 @@ Reading view, per note [S], confirmed step by step [L]:
    returned promises are re-measured when the promises settle.
 5. **Virtual display.** Section heights are measured (up to 100 new sections per pass); only sections
    intersecting `[scrollTop - extra, scrollBottom + extra]` stay attached, where
-   `extra = max(viewport height, 500px)`. The pusher element's `margin-bottom` stands in for detached
+   `extra = max(viewport height, 500px)`. (HakDoc keeps more on purpose: three viewports, at least
+   2000px, because with one viewport a hard fling on a phone outruns the attaching and shows an empty
+   screen.) The pusher element's `margin-bottom` stands in for detached
    sections above, the sizer's `min-height` for the total. Sections containing the current text
    selection stay attached.
 

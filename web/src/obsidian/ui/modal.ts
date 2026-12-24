@@ -12,7 +12,7 @@ import { trackKeyboardInset } from './viewport';
 
 /** What was focused and selected when a modal opened, to be put back when it closes. */
 interface FocusSnapshot {
-  focusEl: HTMLElement | null;
+  focusEl: HTMLElement | SVGElement | null;
   ranges: Range[];
 }
 
@@ -163,7 +163,8 @@ export class Modal implements O.Modal, I.ModalInternal {
 
 function captureFocus(doc: Document, withSelection: boolean): FocusSnapshot {
   const active = doc.activeElement;
-  const focusEl = active instanceof HTMLElement && active !== doc.body ? active : null;
+  // Not only HTML: a link inside a diagram is an SVG element and takes focus all the same.
+  const focusEl = active && active !== doc.body && typeof (active as HTMLElement).focus === 'function' ? (active as HTMLElement | SVGElement) : null;
   const ranges: Range[] = [];
   const selection = withSelection ? doc.getSelection() : null;
   if (selection) {

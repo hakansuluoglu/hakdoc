@@ -283,6 +283,19 @@ describe('Modal', () => {
     expect(document.activeElement).toBe(outside);
   });
 
+  it('gives the focus back to an element that is not HTML', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('tabindex', '0');
+    document.body.appendChild(svg);
+    svg.focus();
+    expect(document.activeElement).toBe(svg);
+    const modal = new Modal(fake.app);
+    modal.open();
+    modal.close();
+    expect(document.activeElement).toBe(svg);
+    svg.remove();
+  });
+
   it('Tab cycles inside the dialog', () => {
     const modal = new Modal(fake.app);
     const a = modal.contentEl.createEl('input');

@@ -664,6 +664,139 @@ test.describe('scrolling a note', () => {
     expect(Math.abs(result.totalAfter - result.totalBefore), seen).toBeLessThan(200);
     expect(result.emptySteps, seen).toBe(0);
   });
+
+  test('sections a style hid and shows again take their own room, not the room of what is above them', async ({ page }, testInfo) => {
+    await open(page);
+    // Two paragraphs, then a rule, 200 times over: a snippet hides the rules, then is turned off.
+    const text = Array.from({ length: 200 }, (_, i) => `Paragraph ${2 * i + 1} of a long note.\n\nParagraph ${2 * i + 2} of a long note.\n\n---`).join('\n\n');
+    const result = await page.evaluate(
+      async ([file, content]) => {
+        const app = (window as any).app;
+        const style = document.head.createEl('style', { text: '.markdown-preview-sizer > .el-hr { display: none; }' });
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, content);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        const settle = async (): Promise<void> => {
+          for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+          for (let i = 0; i < 10; i++) await frame();
+        };
+        while (!scroller.querySelector('.markdown-preview-sizer > div > p')) await frame();
+        await settle();
+        const shown = (): number => {
+          const box = scroller.getBoundingClientRect();
+          let count = 0;
+          for (const p of scroller.querySelectorAll('.markdown-preview-sizer > div > p')) {
+            const rect = p.getBoundingClientRect();
+            if (rect.bottom > box.top && rect.top < box.bottom) count++;
+          }
+          return count;
+        };
+        // A selection left at the top keeps its paragraph attached, far above the window.
+        const first = scroller.querySelector('.markdown-preview-sizer > div > p')!;
+        const range = document.createRange();
+        range.selectNodeContents(first);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+        let largest = 0;
+        let emptySteps = 0;
+        const totals: number[] = [];
+        for (let round = 0; round < 4; round++) {
+          for (let i = 0; i < 9; i++) {
+            scroller.scrollTop += 310;
+            await frame();
+            await frame();
+          }
+          await settle();
+          style.disabled = true;
+          app.workspace.trigger('css-change');
+          await settle();
+          for (const section of reading.sections) largest = Math.max(largest, section.height);
+          totals.push(scroller.scrollHeight);
+          for (let i = 0; i < 6; i++) {
+            scroller.scrollTop += 250;
+            await frame();
+            await frame();
+            await frame();
+            if (shown() === 0) emptySteps++;
+          }
+          style.disabled = false;
+          app.workspace.trigger('css-change');
+          await settle();
+        }
+        getSelection()!.removeAllRanges();
+        style.remove();
+        return { sections: reading.sections.length, largest, emptySteps, totals };
+      },
+      [`Shell unhide ${testInfo.project.name}.md`, text],
+    );
+    const seen = JSON.stringify(result);
+    expect(result.sections, seen).toBe(600);
+    // The tallest slot is a paragraph's or a rule's, not a run of sections above the window.
+    expect(result.largest, seen).toBeLessThan(200);
+    expect(Math.max(...result.totals) - Math.min(...result.totals), seen).toBeLessThan(400);
+    expect(result.emptySteps, seen).toBe(0);
+  });
+
+  test('a note a few screens long stays in the document whole; a long one keeps screens of it either side', async ({ page }, testInfo) => {
+    await open(page);
+    const paragraphs = (count: number): string => Array.from({ length: count }, (_, i) => `Paragraph ${i + 1} of a note.`).join('\n\n');
+    const result = await page.evaluate(
+      async ([shortFile, shortText, longFile, longText]) => {
+        const app = (window as any).app;
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const show = async (file: string, text: string) => {
+          if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, text);
+          await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+          const pane = document.querySelector('.workspace-leaf.mod-active')!;
+          const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+          const reading = app.workspace.activeLeaf.view.previewMode;
+          while (!scroller.querySelector('.markdown-preview-sizer > div > p')) await frame();
+          const settle = async (): Promise<void> => {
+            for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+            for (let i = 0; i < 10; i++) await frame();
+          };
+          await settle();
+          return { scroller, reading, settle };
+        };
+        // A note of about three screens: nothing is taken out of it, wherever the reader is.
+        const short = await show(shortFile, shortText);
+        const screens = short.scroller.scrollHeight / short.scroller.clientHeight;
+        const detachedAt: number[] = [];
+        const end = short.scroller.scrollHeight - short.scroller.clientHeight;
+        for (const top of [0, end / 2, end]) {
+          short.scroller.scrollTop = top;
+          await short.settle();
+          detachedAt.push(short.reading.sections.filter((section: any) => !section.el.isConnected).length);
+        }
+        // A long one: most of it is out, and what is in reaches well past the screen both ways.
+        const long = await show(longFile, longText);
+        long.scroller.scrollTop = (long.scroller.scrollHeight - long.scroller.clientHeight) / 2;
+        await long.settle();
+        const box = long.scroller.getBoundingClientRect();
+        const attached = long.reading.sections.filter((section: any) => section.el.isConnected);
+        const first = attached[0].el.getBoundingClientRect();
+        const last = attached[attached.length - 1].el.getBoundingClientRect();
+        return {
+          screens,
+          detachedAt,
+          longSections: long.reading.sections.length,
+          longAttached: attached.length,
+          above: (box.top - first.top) / box.height,
+          below: (last.bottom - box.bottom) / box.height,
+        };
+      },
+      [`Shell short ${testInfo.project.name}.md`, paragraphs(45), `Shell long ${testInfo.project.name}.md`, paragraphs(1500)],
+    );
+    const seen = JSON.stringify(result);
+    expect(result.screens, seen).toBeGreaterThan(2);
+    expect(result.detachedAt, seen).toEqual([0, 0, 0]);
+    expect(result.longAttached, seen).toBeLessThan(result.longSections / 2);
+    expect(result.above, seen).toBeGreaterThan(2);
+    expect(result.below, seen).toBeGreaterThan(2);
+  });
 });
 
 test.describe('touch and platform glue', () => {
