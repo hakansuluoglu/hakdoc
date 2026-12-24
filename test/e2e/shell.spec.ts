@@ -603,6 +603,67 @@ test.describe('scrolling a note', () => {
     // The selection is still the reader's.
     expect(result.kept, seen).toBe('Paragraph');
   });
+
+  test('a change to the properties and to a paragraph far above leaves every height what it is', async ({ page }, testInfo) => {
+    await open(page);
+    const paragraphs = Array.from({ length: 300 }, (_, i) => `Paragraph ${i + 1} of a long note.`);
+    const note = (updated: number, hundredth: string): string => `---\nupdated: ${updated}\n---\n` + paragraphs.map((p, i) => (i === 99 ? hundredth : p)).join('\n\n');
+    const result = await page.evaluate(
+      async ([file, before, after]) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, before);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        const settle = async (): Promise<void> => {
+          for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+          for (let i = 0; i < 10; i++) await frame();
+        };
+        while (!scroller.querySelector('.markdown-preview-sizer > div > p')) await frame();
+        await settle();
+        const shown = (): number => {
+          const box = scroller.getBoundingClientRect();
+          let count = 0;
+          for (const p of scroller.querySelectorAll('.markdown-preview-sizer > div > p')) {
+            const rect = p.getBoundingClientRect();
+            if (rect.bottom > box.top && rect.top < box.bottom) count++;
+          }
+          return count;
+        };
+        // Read on to about paragraph 250, then the note changes underneath: as a sync does.
+        for (let i = 0; i < 40; i++) {
+          scroller.scrollTop += 250;
+          await frame();
+          await frame();
+        }
+        await settle();
+        const totalBefore = scroller.scrollHeight;
+        await app.vault.modify(app.vault.getAbstractFileByPath(file), after);
+        for (let i = 0; i < 60 && !reading.sections.some((section: any) => section.el.textContent === 'The hundredth, rewritten.'); i++) await frame();
+        await settle();
+        const changed = reading.sections.find((section: any) => section.el.textContent === 'The hundredth, rewritten.');
+        const totalAfter = scroller.scrollHeight;
+        let emptySteps = 0;
+        for (let i = 0; i < 45 && scroller.scrollTop > 0; i++) {
+          scroller.scrollTop -= 250;
+          await frame();
+          await frame();
+          await frame();
+          if (shown() === 0) emptySteps++;
+        }
+        return { found: !!changed, slot: changed?.height ?? -1, totalBefore, totalAfter, emptySteps, top: scroller.scrollTop };
+      },
+      [`Shell rewrite ${testInfo.project.name}.md`, note(1, paragraphs[99]!), note(2, 'The hundredth, rewritten.')],
+    );
+    const seen = JSON.stringify(result);
+    expect(result.found, seen).toBe(true);
+    // A paragraph's slot is a paragraph's size, not the run of sections above it.
+    expect(result.slot, seen).toBeLessThan(120);
+    expect(Math.abs(result.totalAfter - result.totalBefore), seen).toBeLessThan(200);
+    expect(result.emptySteps, seen).toBe(0);
+  });
 });
 
 test.describe('touch and platform glue', () => {

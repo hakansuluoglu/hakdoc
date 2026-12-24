@@ -146,6 +146,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private observed: Set<Element>;
   /** The box each section had when its slot was measured: what a resize notice is compared with. */
   private measuredBox = new WeakMap<PreviewSection, number>();
+  /** Sections found without a layout box (hidden by a style): they take no room and are nobody's neighbour. */
+  private boxless = new WeakSet<PreviewSection>();
   /** A line to scroll to once the sections above it have a height. */
   private pendingScroll: number | null;
   private lastScroll: number;
@@ -1183,13 +1185,18 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
           section.measured = true;
           this.measuredBox.set(section, 0);
         }
+        this.boxless.add(section);
         continue;
       }
+      this.boxless.delete(section);
       if (!section.measured) {
         // The slot runs from the previous section's bottom to this one's, so that margins between
         // sections are counted exactly once. The first attached one starts at the pusher; one that
-        // follows a gap has only its own box to go by.
-        const startsAt = previousAttached ? previousBottom! : seenAttached ? rect.top : pusherBottom;
+        // follows a gap has only its own box to go by. A gap is what the stand-ins say it is: a
+        // section that carries a run's height as its margin (setPusher) follows one, also when
+        // the only thing attached before it has no box.
+        const afterGap = seenAttached || section.el.style.marginTop !== '';
+        const startsAt = previousAttached ? previousBottom! : afterGap ? rect.top : pusherBottom;
         const height = Math.max(0, rect.bottom - startsAt);
         if (Math.abs(height - section.height) > 0.5) changed = true;
         section.height = height;
@@ -1265,6 +1272,11 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       if (section.el.parentNode !== this.sizerEl) {
         if (seenAttached) gap += this.slot(section);
         else above += this.slot(section);
+        continue;
+      }
+      // A section without a box cannot carry a margin and starts no run: the one after it does.
+      if (this.boxless.has(section)) {
+        if (section.el.style.marginTop !== '') section.el.style.marginTop = '';
         continue;
       }
       const margin = seenAttached && gap > 0 ? `${gap}px` : '';

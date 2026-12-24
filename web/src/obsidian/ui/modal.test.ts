@@ -268,6 +268,21 @@ describe('Modal', () => {
     second.close();
   });
 
+  it('gives the focus back also when it sat on an element that is not HTML', () => {
+    // A link inside a diagram is an SVG element: it is inside the dialog all the same.
+    const outside = document.body.createEl('input');
+    outside.focus();
+    const modal = new Modal(fake.app);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('tabindex', '0');
+    modal.contentEl.appendChild(svg);
+    modal.open();
+    svg.focus();
+    expect(document.activeElement).toBe(svg);
+    modal.close();
+    expect(document.activeElement).toBe(outside);
+  });
+
   it('Tab cycles inside the dialog', () => {
     const modal = new Modal(fake.app);
     const a = modal.contentEl.createEl('input');

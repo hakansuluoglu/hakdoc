@@ -114,12 +114,13 @@ export class Modal implements O.Modal, I.ModalInternal {
     // the focus out of the one on top.
     const doc = this.containerEl.ownerDocument;
     const active = doc.activeElement;
-    const within = active instanceof HTMLElement && active !== doc.body && this.containerEl.contains(active);
+    // Any element inside counts, also one that is not HTML (a link in a diagram).
+    const within = !!active && active !== doc.body && this.containerEl.contains(active);
     let holdsFocus = !active || active === doc.body || within;
     // A field that is removed while focused gets no `blur` in Safari or Firefox: whatever hangs on
     // it (a suggestion list, a value saved on leaving the field) would stay as it was.
     if (within) {
-      (active as HTMLElement).blur();
+      (active as HTMLElement | SVGElement).blur?.();
       // The field's own blur listener may have closed this dialog (inputs that close on leaving):
       // then everything below has been done once already.
       if (!this.containerEl.parentNode) return;

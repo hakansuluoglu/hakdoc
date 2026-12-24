@@ -24,6 +24,11 @@
     -webkit-print-color-adjust: exact;
   }
 
+  /* The reading view's stand-in for sections that are not attached is an inline top margin. */
+  .markdown-preview-sizer > div:not(.mod-header, .mod-footer, .markdown-preview-pusher) {
+    margin-block-start: 0 !important;
+  }
+
   .workspace-drawer,
   .workspace-split.mod-sidedock,
   .side-dock-ribbon,
