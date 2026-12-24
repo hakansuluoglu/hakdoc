@@ -156,6 +156,15 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private measuredBox = new WeakMap<PreviewSection, number>();
   /** Sections found without a layout box (hidden by a style): they take no room and are nobody's neighbour. */
   private boxless = new WeakSet<PreviewSection>();
+  private droppedEls: HTMLElement[] = [];
+  /**
+   * What was first on screen at the end of the last display pass, and where. A reflow between two
+   * passes (another width, an image that arrived, an edit) moves it before the next pass can look;
+   * that pass puts it back if the reader has not scrolled meanwhile. `inside` is how much of the
+   * section was above the top edge, as a fraction of its height: a paragraph that wraps differently
+   * keeps the same place in its text at the edge, and cannot leave the screen by getting shorter.
+   */
+  private held: { section: PreviewSection; top: number; inside: number; scrollTop: number } | null = null;
   /** A line to scroll to once the sections above it have a height. */
   private pendingScroll: number | null;
   private lastScroll: number;
@@ -320,6 +329,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   clear(): void {
     // Hits point into the content that goes away.
     this.search?.close();
+    this.flushDropped();
     for (const section of this.sections) this.dropSection(section);
     this.sections = [];
     this.text = '';
@@ -541,17 +551,22 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       }
     }
     old.forEach((section, index) => {
-      if (!used.has(index)) this.dropSection(section);
+      if (!used.has(index)) this.dropSection(section, true);
     });
     this.sections = next;
     this.pending = [];
     this.updateFoldVisibility();
   }
 
-  private dropSection(section: PreviewSection): void {
+  private dropSection(section: PreviewSection, defer = false): void {
     this.sectionByEl.delete(section.el);
     this.unobserve(section.el);
-    section.el.remove();
+    if (defer && this.layout && section.el.parentNode === this.sizerEl) this.droppedEls.push(section.el);
+    else section.el.remove();
+  }
+
+  private flushDropped(): void {
+    for (const el of this.droppedEls.splice(0)) el.remove();
   }
 
   private setCssClasses(classes: string[]): void {
@@ -1004,6 +1019,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       const target = Array.from(section.el.querySelectorAll('[id]')).find((el) => el.id === id);
       if (!target) continue;
       this.revealSection(section);
+      // Detached: go to where its section is first, so that the window takes it in.
+      if (this.layout && !target.isConnected) this.previewEl.scrollTop = this.sizerOffset() + this.scrollTopForLine(section.start.line, this.visibleSections());
       this.updateDisplay();
       if (this.layout && target.isConnected) (target as HTMLElement).scrollIntoView({ block: 'center' });
       this.flash(target as HTMLElement);
@@ -1099,6 +1116,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   private updateDisplay(): void {
     if (!this._loaded) return;
     if (!this.layout) {
+      this.flushDropped();
       this.syncDom((section) => section.rendered && !section.hidden);
       return;
     }
@@ -1115,7 +1133,12 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     const scrollerTop = scrollerRect.top;
     let anchor: PreviewSection | null = null;
     let anchorTop = 0;
-    if (this.pendingScroll === null) {
+    const held = this.held;
+    this.held = null;
+    if (this.pendingScroll === null && held && held.section.el.parentNode === this.sizerEl && !held.section.hidden && this.sectionByEl.get(held.section.el) === held.section && Math.abs(scroller.scrollTop - held.scrollTop) < 0.5 && held.section.el.getClientRects().length > 0) {
+      anchor = held.section;
+      anchorTop = held.inside > 0 ? scrollerTop - held.inside * held.section.el.getBoundingClientRect().height : held.top;
+    } else if (this.pendingScroll === null) {
       for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
         const rect = section.el.getBoundingClientRect();
@@ -1130,6 +1153,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
         }
       }
     }
+
+    this.flushDropped();
 
     // 2. A scroll position waiting for layout decides where the window is.
     let scrollTop = scroller.scrollTop;
@@ -1260,6 +1285,20 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       const delta = anchor.el.getBoundingClientRect().top - anchorTop;
       if (Math.abs(delta) > 0.5) scroller.scrollTop += delta;
     }
+    // Remember what is on screen now, before anything outside this pass can move it (a reflow,
+    // an image, an edit): the next pass holds it where it is now if nothing scrolled meanwhile.
+    if (this.pendingScroll === null) {
+      const box = scroller.getBoundingClientRect();
+      for (const section of visible) {
+        if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
+        const rect = section.el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        if (rect.bottom > box.top) {
+          if (rect.top < box.bottom) this.held = { section, top: rect.top, inside: rect.top < box.top && rect.height > 0 ? (box.top - rect.top) / rect.height : 0, scrollTop: scroller.scrollTop };
+          break;
+        }
+      }
+    }
 
     // More to measure, or heights that moved the window: another pass on the next frame.
     if (changed || this.sections.some((section) => section.rendered && !section.hidden && !section.measured)) this.queueDisplay();
@@ -1285,7 +1324,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       // A section without a box cannot carry a margin and starts no run: the one after it does.
       // What was box-less when last measured may have a box again (a snippet turned off, another
       // theme): then it is a section like any other, so the box is looked at, not only remembered.
-      if (this.boxless.has(section) && section.el.getClientRects().length === 0) {
+      // Straight after an attached section the answer changes nothing, and looking costs a layout.
+      if (this.boxless.has(section) && ((seenAttached && gap === 0) || section.el.getClientRects().length === 0)) {
         if (section.el.style.marginTop !== '') section.el.style.marginTop = '';
         continue;
       }

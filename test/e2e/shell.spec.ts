@@ -788,7 +788,7 @@ test.describe('scrolling a note', () => {
           below: (last.bottom - box.bottom) / box.height,
         };
       },
-      [`Shell short ${testInfo.project.name}.md`, paragraphs(45), `Shell long ${testInfo.project.name}.md`, paragraphs(1500)],
+      [`Shell short ${testInfo.project.name}.md`, paragraphs(45), `Shell window ${testInfo.project.name}.md`, paragraphs(1500)],
     );
     const seen = JSON.stringify(result);
     expect(result.screens, seen).toBeGreaterThan(2);
@@ -796,6 +796,170 @@ test.describe('scrolling a note', () => {
     expect(result.longAttached, seen).toBeLessThan(result.longSections / 2);
     expect(result.above, seen).toBeGreaterThan(2);
     expect(result.below, seen).toBeGreaterThan(2);
+  });
+
+  test('what the reader looks at stays put: a ticked box, an edit above, a taller block above, another width', async ({ page }, testInfo) => {
+    await open(page);
+    const size = page.viewportSize()!;
+    const words = 'with enough words in it to run over more than one line when the pane is narrow';
+    const list = Array.from({ length: 40 }, (_, i) => `- [ ] Task ${i + 1}`).join('\n');
+    const tasks = ['Before the list.', list, ...Array.from({ length: 30 }, (_, i) => `After the list, paragraph ${i + 1}.`)].join('\n\n');
+    const long = (changed: string): string => Array.from({ length: 300 }, (_, i) => (i === 119 ? changed : `Paragraph ${i + 1} of a long note, ${words}.`)).join('\n\n');
+    const prepared = await page.evaluate(
+      async ([taskFile, taskText, longFile, longText]) => {
+        const app = (window as any).app;
+        const w = window as any;
+        w.__frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        w.__show = async (file: string, text: string) => {
+          if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, text);
+          await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+          const pane = document.querySelector('.workspace-leaf.mod-active')!;
+          w.__scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+          w.__reading = app.workspace.activeLeaf.view.previewMode;
+          while (!w.__scroller.querySelector('.markdown-preview-sizer > div > *:not(.markdown-preview-pusher)')) await w.__frame();
+          await w.__settle();
+        };
+        w.__settle = async (): Promise<void> => {
+          for (let i = 0; i < 1200 && !w.__reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await w.__frame();
+          for (let i = 0; i < 12; i++) await w.__frame();
+        };
+        /** The first paragraph that begins inside the pane, and where it is. */
+        w.__reader = (): { text: string; top: number } | null => {
+          const box = w.__scroller.getBoundingClientRect();
+          for (const p of w.__scroller.querySelectorAll('.markdown-preview-sizer > div > p')) {
+            const rect = p.getBoundingClientRect();
+            if (rect.top >= box.top + 60) return { text: p.textContent!.slice(0, 24), top: rect.top - box.top };
+          }
+          return null;
+        };
+        w.__where = (text: string): number | null => {
+          const box = w.__scroller.getBoundingClientRect();
+          for (const p of w.__scroller.querySelectorAll('.markdown-preview-sizer > div > p')) if (p.textContent!.startsWith(text)) return p.getBoundingClientRect().top - box.top;
+          return null;
+        };
+
+        // 1. A long list whose top is above the pane: tick a box in the middle of the screen.
+        await w.__show(taskFile, taskText);
+        const boxes = (): HTMLInputElement[] => Array.from(w.__scroller.querySelectorAll('input.task-list-item-checkbox'));
+        const firstBox = boxes()[0]!.getBoundingClientRect().top - w.__scroller.getBoundingClientRect().top;
+        w.__scroller.scrollTop += firstBox + 200;
+        await w.__settle();
+        const paneTop = w.__scroller.getBoundingClientRect().top;
+        const index = boxes().findIndex((box) => box.getBoundingClientRect().top - paneTop > w.__scroller.clientHeight / 2);
+        const before = boxes()[index]!.getBoundingClientRect().top;
+        boxes()[index]!.click();
+        for (let i = 0; i < 60 && !boxes()[index]?.checked; i++) await w.__frame();
+        await w.__settle();
+        const ticked = { index, checked: boxes()[index]?.checked === true, moved: boxes()[index]!.getBoundingClientRect().top - before };
+
+        // 2. A long note, the reader in the middle of it.
+        await w.__show(longFile, longText);
+        const target = w.__reading.sections.find((section: any) => section.el.textContent.startsWith('Paragraph 150 '));
+        w.__reading.applyScroll(target.start.line);
+        await w.__settle();
+        for (let i = 0; i < 30; i++) await w.__frame();
+        return { ticked, file: longFile };
+      },
+      [`Shell tasks ${testInfo.project.name}.md`, tasks, `Shell stays ${testInfo.project.name}.md`, long(`Paragraph 120 of a long note, ${words}.`)],
+    );
+    expect.soft(prepared.ticked.checked, JSON.stringify(prepared)).toBe(true);
+    expect.soft(Math.abs(prepared.ticked.moved), JSON.stringify(prepared)).toBeLessThan(2);
+
+    // Edits thirty paragraphs above the reader, as a sync from another device makes them: a longer
+    // text, a code block in its place, the paragraph again.
+    const edits = [`Paragraph 120, rewritten once, ${words}, ${words}, ${words}.`, '```\nParagraph 120 as code\nsecond line\nthird line\nfourth line\n```', `Paragraph 120 of a long note, ${words}.`];
+    const moved: number[] = [];
+    for (const edit of edits) {
+      moved.push(
+        await page.evaluate(
+          async ([file, text, mark]) => {
+            const app = (window as any).app;
+            const w = window as any;
+            const reader = w.__reader();
+            await app.vault.modify(app.vault.getAbstractFileByPath(file), text);
+            for (let i = 0; i < 120 && !w.__reading.sections.some((section: any) => section.el.textContent.includes(mark)); i++) await w.__frame();
+            await w.__settle();
+            const now = w.__where(reader.text);
+            return now === null ? Number.NaN : now - reader.top;
+          },
+          [prepared.file, long(edit), edit.replace(/```\n?/g, '').slice(0, 20)] as const,
+        ),
+      );
+    }
+    expect.soft(moved.every((shift) => Math.abs(shift) < 2), JSON.stringify(moved)).toBe(true);
+
+    // A block two screens above grows by 300px, as an image does when it arrives.
+    const grown = await page.evaluate(async () => {
+      const w = window as any;
+      const reader = w.__reader();
+      const box = w.__scroller.getBoundingClientRect();
+      const above = Array.from(w.__scroller.querySelectorAll('.markdown-preview-sizer > div > p') as NodeListOf<HTMLElement>).filter((p) => p.getBoundingClientRect().bottom < box.top - 1.5 * box.height);
+      const block = above[above.length - 1];
+      if (!block) return { attachedAbove: false, shift: 0 };
+      block.style.height = `${block.getBoundingClientRect().height + 300}px`;
+      await w.__settle();
+      for (let i = 0; i < 20; i++) await w.__frame();
+      const now = w.__where(reader.text);
+      return { attachedAbove: true, shift: now === null ? Number.NaN : now - reader.top };
+    });
+    expect.soft(grown.attachedAbove, JSON.stringify(grown)).toBe(true);
+    expect.soft(Math.abs(grown.shift), JSON.stringify(grown)).toBeLessThan(2);
+
+    // Another width (a phone turned on its side, a sidebar dragged): the paragraph is still on screen.
+    //    The paragraph at the top edge is half above it: it gets shorter, and must not carry the place away with it.
+    const tracked = await page.evaluate(async () => {
+      const w = window as any;
+      const box = w.__scroller.getBoundingClientRect();
+      const first = Array.from(w.__scroller.querySelectorAll('.markdown-preview-sizer > div > p') as NodeListOf<HTMLElement>).find((p) => p.getBoundingClientRect().bottom > box.top + 1)!;
+      const rect = first.getBoundingClientRect();
+      w.__scroller.scrollTop += rect.top - box.top + rect.height * 0.85;
+      await w.__settle();
+      return w.__reader().text;
+    });
+    const narrow = testInfo.project.name === 'phone' ? { width: size.height, height: size.width } : { width: Math.round(size.width * 0.55), height: size.height };
+    await page.setViewportSize(narrow);
+    const turned = await page.evaluate(async (text) => {
+      const w = window as any;
+      for (let i = 0; i < 20; i++) await w.__frame();
+      await w.__settle();
+      for (let i = 0; i < 20; i++) await w.__frame();
+      return { top: w.__where(text), height: w.__scroller.clientHeight };
+    }, tracked);
+    await page.setViewportSize(size);
+    const seen = JSON.stringify(turned);
+    expect.soft(turned.top, seen).not.toBeNull();
+    expect.soft(turned.top!, seen).toBeGreaterThan(-40);
+    expect.soft(turned.top!, seen).toBeLessThan(turned.height - 20);
+  });
+
+  test('a footnote link goes to its footnote, also when that is far outside what is in the document', async ({ page }, testInfo) => {
+    await open(page);
+    const text = ['A claim with a footnote.[^1]', ...Array.from({ length: 400 }, (_, i) => `Paragraph ${i + 1} of a long note.`), '[^1]: The footnote itself.'].join('\n\n');
+    const result = await page.evaluate(
+      async ([file, content]) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, content);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        while (!scroller.querySelector('a.footnote-link')) await frame();
+        for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+        for (let i = 0; i < 10; i++) await frame();
+        const attachedBefore = !!scroller.querySelector('.footnotes li');
+        (scroller.querySelector('a.footnote-link') as HTMLElement).click();
+        for (let i = 0; i < 40; i++) await frame();
+        const item = scroller.querySelector('.footnotes li');
+        const box = scroller.getBoundingClientRect();
+        const rect = item?.getBoundingClientRect();
+        return { attachedBefore, top: scroller.scrollTop, onScreen: !!rect && rect.top >= box.top && rect.bottom <= box.bottom };
+      },
+      [`Shell footnote ${testInfo.project.name}.md`, text],
+    );
+    const seen = JSON.stringify(result);
+    expect(result.attachedBefore, seen).toBe(false);
+    expect(result.onScreen, seen).toBe(true);
   });
 });
 
