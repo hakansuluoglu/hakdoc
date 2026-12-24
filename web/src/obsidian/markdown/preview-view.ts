@@ -1098,16 +1098,24 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     const visible = this.visibleSections();
 
     // 1. Remember where something on screen is, to put it back there after the DOM changed.
-    const scrollerTop = scroller.getBoundingClientRect().top;
+    //    Only a section that is on screen can be that: after a jump (the scroll bar, a link) the
+    //    first attached section below the top edge belongs to the place the reader left, far below
+    //    the viewport, and holding on to it would carry the scroll position back there.
+    const scrollerRect = scroller.getBoundingClientRect();
+    const scrollerTop = scrollerRect.top;
     let anchor: PreviewSection | null = null;
     let anchorTop = 0;
     if (this.pendingScroll === null) {
       for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
         const rect = section.el.getBoundingClientRect();
+        // No box: hidden by a style (the frontmatter block). Nothing to hold on to.
+        if (rect.width === 0 && rect.height === 0) continue;
         if (rect.bottom > scrollerTop) {
-          anchor = section;
-          anchorTop = rect.top;
+          if (rect.top < scrollerRect.bottom) {
+            anchor = section;
+            anchorTop = rect.top;
+          }
           break;
         }
       }
@@ -1165,6 +1173,18 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
         continue;
       }
       const rect = section.el.getBoundingClientRect();
+      // A section a style hides (the frontmatter block) has no box: its rectangle is all zeros,
+      // which is not a place. It takes no room and the next section does not start at it; measured
+      // against it, that one's slot came out as its distance from the top of the window.
+      if (rect.width === 0 && rect.height === 0 && section.el.getClientRects().length === 0) {
+        if (!section.measured) {
+          if (section.height > 0.5) changed = true;
+          section.height = 0;
+          section.measured = true;
+          this.measuredBox.set(section, 0);
+        }
+        continue;
+      }
       if (!section.measured) {
         // The slot runs from the previous section's bottom to this one's, so that margins between
         // sections are counted exactly once. The first attached one starts at the pusher; one that
@@ -1230,14 +1250,30 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     if (changed || this.sections.some((section) => section.rendered && !section.hidden && !section.measured)) this.queueDisplay();
   }
 
+  /**
+   * Sizes the stand-ins for what is not attached. The pusher's margin stands for everything above
+   * the first attached section. Attached sections need not be neighbours (one holding the text
+   * selection stays wherever it is; a batch is attached only to be measured): each one that follows
+   * a run of detached sections carries that run's height as its own top margin. Without it the
+   * window's sections were laid out straight after a selection far above them, off the screen.
+   */
   private setPusher(visible: PreviewSection[]): void {
     let above = 0;
+    let gap = 0;
+    let seenAttached = false;
     for (const section of visible) {
-      if (section.el.parentNode === this.sizerEl) break;
-      above += this.slot(section);
+      if (section.el.parentNode !== this.sizerEl) {
+        if (seenAttached) gap += this.slot(section);
+        else above += this.slot(section);
+        continue;
+      }
+      const margin = seenAttached && gap > 0 ? `${gap}px` : '';
+      if (section.el.style.marginTop !== margin) section.el.style.marginTop = margin;
+      seenAttached = true;
+      gap = 0;
     }
     // Nothing attached at all: the stand-in is the minimum height alone.
-    if (!visible.some((section) => section.el.parentNode === this.sizerEl)) above = 0;
+    if (!seenAttached) above = 0;
     this.pusherEl.style.marginBottom = `${above}px`;
   }
 

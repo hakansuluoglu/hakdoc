@@ -156,6 +156,17 @@ describe('SettingModal (plugin-loader §6.3, dom-and-css §7.4)', () => {
     focusField(second);
     setting.close();
     expect(heard).toEqual([true, true]);
+
+    // The sidebar entry that asks for a switch keeps the focus: the arrow keys go on working.
+    setting.open();
+    setting.openTab(first);
+    first.navEl.setAttribute('tabindex', '0');
+    second.navEl.setAttribute('tabindex', '0');
+    second.navEl.focus();
+    expect(document.activeElement).toBe(second.navEl);
+    setting.openTab(second);
+    expect(document.activeElement).toBe(second.navEl);
+    setting.close();
   });
 
   it('opens the first built-in tab when there is no last tab', () => {

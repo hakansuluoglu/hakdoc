@@ -112,11 +112,21 @@ export class Modal implements O.Modal, I.ModalInternal {
     // Focus goes back to where it was only if this dialog still holds it. A modal closed from
     // underneath another one (a plugin closing the settings behind its own dialog) must not pull
     // the focus out of the one on top.
-    const active = this.containerEl.ownerDocument.activeElement;
-    const holdsFocus = !active || active === this.containerEl.ownerDocument.body || this.containerEl.contains(active);
+    const doc = this.containerEl.ownerDocument;
+    const active = doc.activeElement;
+    const within = active instanceof HTMLElement && active !== doc.body && this.containerEl.contains(active);
+    let holdsFocus = !active || active === doc.body || within;
     // A field that is removed while focused gets no `blur` in Safari or Firefox: whatever hangs on
     // it (a suggestion list, a value saved on leaving the field) would stay as it was.
-    if (active instanceof HTMLElement && active !== this.containerEl.ownerDocument.body && this.containerEl.contains(active)) active.blur();
+    if (within) {
+      (active as HTMLElement).blur();
+      // The field's own blur listener may have closed this dialog (inputs that close on leaving):
+      // then everything below has been done once already.
+      if (!this.containerEl.parentNode) return;
+      // Or it opened another dialog, which now holds the focus and keeps it.
+      const now = doc.activeElement;
+      holdsFocus = !now || now === doc.body || this.containerEl.contains(now);
+    }
     keymapOf(this.app)?.popScope(this.scope);
     removeOverlay(this);
     this.containerEl.detach();

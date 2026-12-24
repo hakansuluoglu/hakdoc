@@ -487,6 +487,122 @@ test.describe('scrolling a note', () => {
     expect(result.emptyAfterwards, seen).toBeLessThanOrEqual(1);
     expect(result.furthest, seen).toBeLessThanOrEqual(2);
   });
+
+  test('a jump back up while the note is still being measured lands where it was aimed', async ({ page }, testInfo) => {
+    await open(page);
+    const body = Array.from({ length: 4000 }, (_, i) => `Paragraph ${i + 1} of a long note.`).join('\n\n');
+    const result = await page.evaluate(
+      async ([file, text]) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, text);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        while (!scroller.querySelector('.markdown-preview-sizer > div > p')) await frame();
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        const shown = (): number[] => {
+          const box = scroller.getBoundingClientRect();
+          const out: number[] = [];
+          for (const p of scroller.querySelectorAll('.markdown-preview-sizer > div > p')) {
+            const rect = p.getBoundingClientRect();
+            if (rect.bottom > box.top && rect.top < box.bottom) out.push(Number(/\d+/.exec(p.textContent ?? '')?.[0]));
+          }
+          return out;
+        };
+        // To the end first, as far as it goes for now, and wait for text there.
+        scroller.scrollTop = scroller.scrollHeight;
+        for (let i = 0; i < 40 && shown().length === 0; i++) await frame();
+        const atEnd = shown();
+        // Heights that have to be taken again, whatever the machine's speed: a theme or snippet
+        // change does that to every section (so does a new pane width).
+        app.workspace.trigger('css-change');
+        const pending = reading.sections.filter((section: any) => !section.rendered || !section.measured).length;
+        // Then far back up in one go, as the scroll bar does.
+        scroller.scrollTop = Math.round(scroller.scrollTop / 3);
+        const aimed = scroller.scrollTop;
+        await frame();
+        await frame();
+        await frame();
+        const after = { top: scroller.scrollTop, shown: shown() };
+        for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+        for (let i = 0; i < 10; i++) await frame();
+        return { atEnd: atEnd.slice(0, 2), pending, aimed, after: { top: after.top, shown: after.shown.slice(0, 3) }, settled: shown().slice(0, 3) };
+      },
+      [`Shell jump ${testInfo.project.name}.md`, body],
+    );
+    const seen = JSON.stringify(result);
+    // The premise: sections were still waiting for their height when the jump back happened.
+    expect(result.pending, seen).toBeGreaterThan(100);
+    expect(result.atEnd.length, seen).toBeGreaterThan(0);
+    // Not thrown to the top of the note: text is shown, and it is text from deep inside the note.
+    expect(result.after.shown.length, seen).toBeGreaterThan(0);
+    expect(result.after.shown[0], seen).toBeGreaterThan(200);
+    expect(result.after.top, seen).toBeGreaterThan(result.aimed / 2);
+    // And it is still that part of the note once everything has its height.
+    expect(Math.abs((result.settled[0] ?? 0) - result.after.shown[0]!), seen).toBeLessThanOrEqual(3);
+  });
+
+  test('a text selection left behind and a hidden properties block do not upset the reading view', async ({ page }, testInfo) => {
+    await open(page);
+    const body = `---\ntags: [long]\n---\n` + Array.from({ length: 400 }, (_, i) => `Paragraph ${i + 1} of a long note.`).join('\n\n');
+    const result = await page.evaluate(
+      async ([file, text]) => {
+        const app = (window as any).app;
+        if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, text);
+        await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const pane = document.querySelector('.workspace-leaf.mod-active')!;
+        const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+        const reading = app.workspace.activeLeaf.view.previewMode;
+        while (!scroller.querySelector('.markdown-preview-sizer > div > p')) await frame();
+        for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+        for (let i = 0; i < 10; i++) await frame();
+
+        // The first paragraph's slot is its own height (and the space above it), not its distance
+        // from the top of the window: the properties block before it is hidden and has no box.
+        const firstText = reading.sections.find((section: any) => section.el.querySelector(':scope > p'));
+        const firstSlot = { slot: firstText.height, box: firstText.el.getBoundingClientRect().height };
+
+        const shown = (): number => {
+          const box = scroller.getBoundingClientRect();
+          let count = 0;
+          for (const p of scroller.querySelectorAll('.markdown-preview-sizer > div > p')) {
+            const rect = p.getBoundingClientRect();
+            if (rect.bottom > box.top && rect.top < box.bottom) count++;
+          }
+          return count;
+        };
+        // Select a word near the top, as a long press does, and read on.
+        const target = [...scroller.querySelectorAll('.markdown-preview-sizer > div > p')][4]!;
+        const range = document.createRange();
+        range.setStart(target.firstChild!, 0);
+        range.setEnd(target.firstChild!, 9);
+        const selection = window.getSelection()!;
+        selection.removeAllRanges();
+        selection.addRange(range);
+        let emptySteps = 0;
+        let steps = 0;
+        for (; steps < 40; steps++) {
+          scroller.scrollTop += 300;
+          await frame();
+          await frame();
+          await frame();
+          if (shown() === 0) emptySteps++;
+        }
+        const far = scroller.scrollTop;
+        const kept = window.getSelection()!.toString();
+        return { firstSlot, emptySteps, steps, far, kept };
+      },
+      [`Shell selection ${testInfo.project.name}.md`, body],
+    );
+    const seen = JSON.stringify(result);
+    expect(result.firstSlot.slot, seen).toBeLessThanOrEqual(result.firstSlot.box + 40);
+    expect(result.far, seen).toBeGreaterThan(8000);
+    expect(result.emptySteps, seen).toBe(0);
+    // The selection is still the reader's.
+    expect(result.kept, seen).toBe('Paragraph');
+  });
 });
 
 test.describe('touch and platform glue', () => {

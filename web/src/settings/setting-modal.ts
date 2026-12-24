@@ -182,8 +182,10 @@ export class SettingModal extends Modal implements I.SettingModal {
     this.activeTab = null;
     // The tab empties its container: a field in it that holds the focus must hear `blur` first
     // (Safari and Firefox send none to an element that is removed), or its suggestion list stays.
+    // Only a field of this tab: the sidebar entry or the search box that asked for the switch keeps
+    // the focus, or the arrow keys would stop working after the first tab.
     const focused = this.containerEl.ownerDocument.activeElement;
-    if (focused instanceof HTMLElement && focused !== this.containerEl.ownerDocument.body && this.contentEl.contains(focused)) focused.blur();
+    if (focused instanceof HTMLElement && tab.containerEl.contains(focused)) focused.blur();
     tab.navEl?.removeClass('is-active');
     tab.navEl?.setAttr('aria-selected', 'false');
     if (guarded) {

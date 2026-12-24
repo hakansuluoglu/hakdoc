@@ -219,6 +219,55 @@ describe('Modal', () => {
     expect(blurredWhileAttached).toBe(true);
   });
 
+  it('a field that closes its dialog when it loses the focus ends it once, not twice', () => {
+    // Inputs that close on blur are common in plugin dialogs. The blur that close() itself sends
+    // re-enters close(); the outer call must stop there.
+    const outside = document.body.createEl('input');
+    outside.focus();
+    const calls: string[] = [];
+    class Closing extends Modal {
+      field = this.contentEl.createEl('input');
+      onOpen(): void {
+        this.field.addEventListener('blur', () => this.close());
+        this.field.focus();
+      }
+      onClose(): void {
+        calls.push('onClose');
+      }
+    }
+    const modal = new Closing(fake.app);
+    modal.setCloseCallback(() => void calls.push('callback'));
+    modal.open();
+    modal.close();
+    expect(calls).toEqual(['onClose', 'callback']);
+    expect(modal.containerEl.isConnected).toBe(false);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('a dialog opened by a field as it loses the focus keeps the focus', () => {
+    const outside = document.body.createEl('input');
+    outside.focus();
+    const second = new Modal(fake.app);
+    const secondField = second.contentEl.createEl('input');
+    class Asking extends Modal {
+      field = this.contentEl.createEl('input');
+      onOpen(): void {
+        this.field.addEventListener('blur', () => {
+          second.open();
+          secondField.focus();
+        });
+        this.field.focus();
+      }
+    }
+    const first = new Asking(fake.app);
+    first.open();
+    first.close();
+    expect(first.containerEl.isConnected).toBe(false);
+    expect(second.containerEl.isConnected).toBe(true);
+    expect(document.activeElement).toBe(secondField);
+    second.close();
+  });
+
   it('Tab cycles inside the dialog', () => {
     const modal = new Modal(fake.app);
     const a = modal.contentEl.createEl('input');
