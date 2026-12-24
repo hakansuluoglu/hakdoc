@@ -166,10 +166,10 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
    * differently, and it is the place in its text that stays at the edge. Never the header (title,
    * properties): what the reader opens there grows downwards, and nothing is above it. A block
    * that got so short that its old top would leave all of it above the edge is placed by that
-   * fraction too, and keeps the place it had before as what is held: when it grows back (a plugin
-   * drawing its output again) everything returns to where it was.
+   * fraction too; `origin` is then the offset it had before it got shorter, and its top returns
+   * there when it grows back (a plugin drawing its output again).
    */
-  private held: { section: PreviewSection; offset: number; inside: number; width: number; scrollTop: number } | null = null;
+  private held: { section: PreviewSection; offset: number; inside: number; width: number; scrollTop: number; origin?: number } | null = null;
   /** A line to scroll to once the sections above it have a height. */
   private pendingScroll: number | null;
   private lastScroll: number;
@@ -1142,7 +1142,7 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     let anchorTop = 0;
     const held = this.held;
     this.held = null;
-    let carry: { offset: number; inside: number } | null = null;
+    let origin: number | null = null;
     if (this.pendingScroll === null && held && held.section.el.parentNode === this.sizerEl && !held.section.hidden && this.sectionByEl.get(held.section.el) === held.section && Math.abs(scroller.scrollTop - held.scrollTop) < 0.5 && held.section.el.getClientRects().length > 0) {
       anchor = held.section;
       // Where it was. At another width, the same place in its text instead; that also when keeping
@@ -1151,11 +1151,15 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
       // arrived) leaves its top where it is.
       const height = held.section.el.getBoundingClientRect().height;
       const widthChanged = Math.abs(scrollerRect.width - held.width) > 0.5;
-      const reflowed = widthChanged || held.offset + height <= 1;
-      anchorTop = scrollerTop + (held.inside > 0 && reflowed ? -held.inside * height : held.offset);
-      // Got shorter at the same width: what is held stays the place from before, so that its top
-      // returns there when it grows back, instead of the block growing downwards from here.
-      if (held.inside > 0 && reflowed && !widthChanged) carry = { offset: held.offset, inside: held.inside };
+      if (!widthChanged && held.origin !== undefined && held.origin + height > 1) {
+        // It got shorter, then grew back: its top goes where it was before it got shorter,
+        // instead of the block growing downwards from where the short one was put.
+        anchorTop = scrollerTop + held.origin;
+      } else {
+        const reflowed = widthChanged || held.offset + height <= 1;
+        anchorTop = scrollerTop + (held.inside > 0 && reflowed ? -held.inside * height : held.offset);
+        if (!widthChanged) origin = held.origin ?? (held.inside > 0 && reflowed ? held.offset : null);
+      }
     } else if (this.pendingScroll === null) {
       for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
@@ -1307,8 +1311,12 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     // an image, an edit): the next pass holds it where it is now if nothing scrolled meanwhile.
     if (this.pendingScroll === null) {
       const box = scroller.getBoundingClientRect();
-      if (carry && anchor && anchor.el.parentNode === this.sizerEl && anchor.el.getClientRects().length > 0) {
-        this.held = { section: anchor, offset: carry.offset, inside: carry.inside, width: box.width, scrollTop: scroller.scrollTop };
+      if (origin !== null && anchor && anchor.el.parentNode === this.sizerEl && anchor.el.getClientRects().length > 0) {
+        // The same section stays held, also with no height left (emptied): what fills it again
+        // grows from where it was.
+        const rect = anchor.el.getBoundingClientRect();
+        const inside = rect.top < box.top && rect.height > 0 ? (box.top - rect.top) / rect.height : 0;
+        this.held = { section: anchor, offset: rect.top - box.top, inside, width: box.width, scrollTop: scroller.scrollTop, origin };
       } else for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl) continue;
         const rect = section.el.getBoundingClientRect();
