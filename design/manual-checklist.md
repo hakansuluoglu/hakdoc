@@ -2,12 +2,31 @@
 
 The app shell (installation, offline start, updates, touch behaviour, the keyboard) is tested
 automatically in Chrome, on a desktop profile and a phone-sized touch profile
-(`test/e2e/shell.spec.ts`). **Safari's engine could not be run in that environment**, and neither
-could a browser's own shortcut handling or a truly installed app window. Everything below is what
-those tests cannot see. Each item says what to do, what should happen, and where the code is if it
-does not.
+(`test/e2e/shell.spec.ts`). The phone profile also runs in Playwright's WebKit build
+(`HAKDOC_E2E_ENGINE=webkit`), which is Safari's engine on macOS: **it is not iOS Safari**, and it
+cannot run the tests listed in section 0. A browser's own shortcut handling and a truly installed
+app window cannot be run either. Everything below is what those tests cannot see. Each item says
+what to do, what should happen, and where the code is if it does not.
 
 Deploy first (`deploy/pi.sh`), then use the `https://…ts.net:8443` address it prints.
+
+## 0. Start here: what never ran in Safari's engine
+
+Of 172 phone-profile tests, 27 cannot run in WebKit because of the test tool, not the app (no
+synthetic touch gestures, no clipboard permission, no request interception through the service
+worker). What they cover has only ever been seen in Chrome, so check it by hand first.
+
+| # | Do | Expect |
+|---|---|---|
+| 0.1 | Open a long note in the reading view. Fling up and down fast, several times; press and hold a word so it is selected, then scroll far away and back. | Text is on screen all the time. No empty screen, no jump to another place. If the screen goes empty: say whether it was the note text or the bars, and whether it came back by itself. |
+| 0.2 | Same note in the editing view; scroll to the very end. | The last line stays visible below the header. |
+| 0.3 | Long-press menus: file list, tab card, link (3.1). Swipe from the left and right edge to open the drawers; drag a drawer or a menu sheet down a little, pause, let go. | Menus and drawers follow the finger. A sheet let go after a pause stays open; a flick down closes it. |
+| 0.4 | Graph view: drag with one finger, pinch with two, tap a node. | Pan, zoom, open the note. |
+| 0.5 | Select text in a note → Copy → paste into another app. Then the "Copy" button of a code block. | The text arrives. |
+| 0.6 | Type with a keyboard that composes (Turkish with autocorrect, Japanese, dictation) in a note and in a property value. Press Backspace and type again at once. | No lost or doubled characters. |
+| 0.7 | Turn Tailscale off, edit a note, turn it on again. | The status shows "Offline · 1 change waiting", then the change is saved. (Checked by hand in WebKit on the Mac, not on a phone.) |
+| 0.8 | Switch between the light and the dark theme. | The status bar area follows the theme. |
+| 0.9 | Make a plugin fail (a broken community plugin). | The notice names the plugin. In Safari the file and line of the error may be missing: the stack has another format. |
 
 ## 1. Installing
 
