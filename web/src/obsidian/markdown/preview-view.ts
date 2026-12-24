@@ -160,11 +160,13 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
   /**
    * What was first on screen at the end of the last display pass, and where. A reflow between two
    * passes (another width, an image that arrived, an edit) moves it before the next pass can look;
-   * that pass puts it back if the reader has not scrolled meanwhile. `inside` is how much of the
-   * section was above the top edge, as a fraction of its height: a paragraph that wraps differently
-   * keeps the same place in its text at the edge, and cannot leave the screen by getting shorter.
+   * that pass puts it back if the reader has not scrolled meanwhile. `offset` is its top from the
+   * scroller's top edge (the scroller itself may move on screen). `inside` is how much of the
+   * section was above that edge, as a fraction of its height: at another width a paragraph wraps
+   * differently, and it is the place in its text that stays at the edge. Never the header (title,
+   * properties): what the reader opens there grows downwards, and nothing is above it.
    */
-  private held: { section: PreviewSection; top: number; inside: number; scrollTop: number } | null = null;
+  private held: { section: PreviewSection; offset: number; inside: number; width: number; scrollTop: number } | null = null;
   /** A line to scroll to once the sections above it have a height. */
   private pendingScroll: number | null;
   private lastScroll: number;
@@ -1018,6 +1020,8 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     for (const section of this.sections) {
       const target = Array.from(section.el.querySelectorAll('[id]')).find((el) => el.id === id);
       if (!target) continue;
+      // A click on a link is the reader taking over from a scroll position still being settled.
+      this.cancelPendingScroll();
       this.revealSection(section);
       // Detached: go to where its section is first, so that the window takes it in.
       if (this.layout && !target.isConnected) this.previewEl.scrollTop = this.sizerOffset() + this.scrollTopForLine(section.start.line, this.visibleSections());
@@ -1137,7 +1141,13 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     this.held = null;
     if (this.pendingScroll === null && held && held.section.el.parentNode === this.sizerEl && !held.section.hidden && this.sectionByEl.get(held.section.el) === held.section && Math.abs(scroller.scrollTop - held.scrollTop) < 0.5 && held.section.el.getClientRects().length > 0) {
       anchor = held.section;
-      anchorTop = held.inside > 0 ? scrollerTop - held.inside * held.section.el.getBoundingClientRect().height : held.top;
+      // Where it was. At another width, the same place in its text instead; that also when keeping
+      // the top would leave all of it above the edge (it got shorter): nothing on screen would be
+      // left to hold on to. A change inside it below the edge (an item folded, an image that
+      // arrived) leaves its top where it is.
+      const height = held.section.el.getBoundingClientRect().height;
+      const reflowed = Math.abs(scrollerRect.width - held.width) > 0.5 || held.offset + height <= 1;
+      anchorTop = scrollerTop + (held.inside > 0 && reflowed ? -held.inside * height : held.offset);
     } else if (this.pendingScroll === null) {
       for (const section of visible) {
         if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
@@ -1290,11 +1300,14 @@ export class MarkdownPreviewView extends MarkdownRenderer implements O.MarkdownP
     if (this.pendingScroll === null) {
       const box = scroller.getBoundingClientRect();
       for (const section of visible) {
-        if (section.el.parentNode !== this.sizerEl || section.level === 0) continue;
+        if (section.el.parentNode !== this.sizerEl) continue;
         const rect = section.el.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) continue;
         if (rect.bottom > box.top) {
-          if (rect.top < box.bottom) this.held = { section, top: rect.top, inside: rect.top < box.top && rect.height > 0 ? (box.top - rect.top) / rect.height : 0, scrollTop: scroller.scrollTop };
+          if (section.level !== 0 && rect.top < box.bottom) {
+            const inside = rect.top < box.top && rect.height > 0 ? (box.top - rect.top) / rect.height : 0;
+            this.held = { section, offset: rect.top - box.top, inside, width: box.width, scrollTop: scroller.scrollTop };
+          }
           break;
         }
       }

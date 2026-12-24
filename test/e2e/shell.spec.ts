@@ -804,7 +804,7 @@ test.describe('scrolling a note', () => {
     const words = 'with enough words in it to run over more than one line when the pane is narrow';
     const list = Array.from({ length: 40 }, (_, i) => `- [ ] Task ${i + 1}`).join('\n');
     const tasks = ['Before the list.', list, ...Array.from({ length: 30 }, (_, i) => `After the list, paragraph ${i + 1}.`)].join('\n\n');
-    const long = (changed: string): string => Array.from({ length: 300 }, (_, i) => (i === 119 ? changed : `Paragraph ${i + 1} of a long note, ${words}.`)).join('\n\n');
+    const long = (changed: string): string => Array.from({ length: 300 }, (_, i) => (i === 134 ? changed : `Paragraph ${i + 1} of a long note, ${words}.`)).join('\n\n');
     const prepared = await page.evaluate(
       async ([taskFile, taskText, longFile, longText]) => {
         const app = (window as any).app;
@@ -860,15 +860,17 @@ test.describe('scrolling a note', () => {
         for (let i = 0; i < 30; i++) await w.__frame();
         return { ticked, file: longFile };
       },
-      [`Shell tasks ${testInfo.project.name}.md`, tasks, `Shell stays ${testInfo.project.name}.md`, long(`Paragraph 120 of a long note, ${words}.`)],
+      [`Shell tasks ${testInfo.project.name}.md`, tasks, `Shell stays ${testInfo.project.name}.md`, long(`Paragraph 135 of a long note, ${words}.`)],
     );
     expect.soft(prepared.ticked.checked, JSON.stringify(prepared)).toBe(true);
     expect.soft(Math.abs(prepared.ticked.moved), JSON.stringify(prepared)).toBeLessThan(2);
 
-    // Edits thirty paragraphs above the reader, as a sync from another device makes them: a longer
+    // Edits fifteen paragraphs above the reader, as a sync from another device makes them: a longer
     // text, a code block in its place, the paragraph again.
-    const edits = [`Paragraph 120, rewritten once, ${words}, ${words}, ${words}.`, '```\nParagraph 120 as code\nsecond line\nthird line\nfourth line\n```', `Paragraph 120 of a long note, ${words}.`];
+    const edits = [`Paragraph 135, rewritten once, ${words}, ${words}, ${words}.`, '```\nParagraph 135 as code\nsecond line\nthird line\nfourth line\n```', `Paragraph 135 of a long note, ${words}.`];
     const moved: number[] = [];
+    const editedAttached = await page.evaluate(() => (window as any).__reading.sections.some((section: any) => section.el.isConnected && section.el.textContent.startsWith('Paragraph 135 ')));
+    expect.soft(editedAttached).toBe(true);
     for (const edit of edits) {
       moved.push(
         await page.evaluate(
@@ -960,6 +962,69 @@ test.describe('scrolling a note', () => {
     const seen = JSON.stringify(result);
     expect(result.attachedBefore, seen).toBe(false);
     expect(result.onScreen, seen).toBe(true);
+  });
+
+  test('what the reader acts on stays put: the header growing at the top of a note, an item folded in a long list', async ({ page }, testInfo) => {
+    await open(page);
+    const outline = Array.from({ length: 90 }, (_, i) => `- Item ${i + 1}\n  - first under ${i + 1}\n  - second under ${i + 1}\n  - third under ${i + 1}`).join('\n');
+    const withHeader = '---\ntopic: header\n---\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} under a header.`).join('\n\n');
+    const result = await page.evaluate(
+      async ([headerFile, headerText, listFile, listText]) => {
+        const app = (window as any).app;
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const show = async (file: string, text: string) => {
+          if (!app.vault.getAbstractFileByPath(file)) await app.vault.create(file, text);
+          await app.workspace.openLinkText(file, '', false, { state: { mode: 'preview' } });
+          const pane = document.querySelector('.workspace-leaf.mod-active')!;
+          const scroller = pane.querySelector('.markdown-preview-view') as HTMLElement;
+          const reading = app.workspace.activeLeaf.view.previewMode;
+          while (!scroller.querySelector('.markdown-preview-sizer > div > p, .markdown-preview-sizer > div > ul')) await frame();
+          for (let i = 0; i < 1200 && !reading.sections.every((section: any) => section.rendered && (section.measured || section.hidden)); i++) await frame();
+          for (let i = 0; i < 12; i++) await frame();
+          return { scroller, reading };
+        };
+
+        // 1. The header (title, properties) grows while it is on screen: it grows downwards.
+        const top = await show(headerFile, headerText);
+        const header = top.reading.headerEl as HTMLElement;
+        const headerTop = header.getBoundingClientRect().top;
+        const filler = header.createDiv();
+        filler.style.height = '300px';
+        for (let i = 0; i < 30; i++) await frame();
+        const grownAtTop = { scrollTop: top.scroller.scrollTop, moved: header.getBoundingClientRect().top - headerTop, height: header.getBoundingClientRect().height };
+        filler.remove();
+        for (let i = 0; i < 30; i++) await frame();
+
+        // 2. One long list, its top far above the screen: fold the item in the middle, unfold it again.
+        const list = await show(listFile, listText);
+        list.scroller.scrollTop += 4000;
+        for (let i = 0; i < 30; i++) await frame();
+        const box = list.scroller.getBoundingClientRect();
+        const items = Array.from(list.scroller.querySelectorAll('.markdown-preview-sizer > div > ul > li') as NodeListOf<HTMLElement>);
+        const item = items.find((li) => li.getBoundingClientRect().top - box.top > box.height * 0.4)!;
+        const indicator = item.querySelector(':scope > .list-collapse-indicator') as HTMLElement;
+        const before = item.getBoundingClientRect().top;
+        const heightBefore = item.getBoundingClientRect().height;
+        indicator.click();
+        for (let i = 0; i < 30; i++) await frame();
+        const folded = { moved: item.getBoundingClientRect().top - before, shorter: heightBefore - item.getBoundingClientRect().height };
+        indicator.click();
+        for (let i = 0; i < 30; i++) await frame();
+        const unfolded = item.getBoundingClientRect().top - before;
+        const sections = list.reading.sections.filter((section: any) => section.el.querySelector(':scope > ul')).length;
+        return { grownAtTop, folded, unfolded, sections, listTopAbove: box.top - list.scroller.querySelector('.markdown-preview-sizer > div > ul')!.getBoundingClientRect().top };
+      },
+      [`Shell header ${testInfo.project.name}.md`, withHeader, `Shell outline ${testInfo.project.name}.md`, outline],
+    );
+    const seen = JSON.stringify(result);
+    expect.soft(result.grownAtTop.height, seen).toBeGreaterThan(300);
+    expect.soft(result.grownAtTop.scrollTop, seen).toBe(0);
+    expect.soft(Math.abs(result.grownAtTop.moved), seen).toBeLessThan(2);
+    expect.soft(result.sections, seen).toBe(1);
+    expect.soft(result.listTopAbove, seen).toBeGreaterThan(1000);
+    expect.soft(result.folded.shorter, seen).toBeGreaterThan(40);
+    expect.soft(Math.abs(result.folded.moved), seen).toBeLessThan(2);
+    expect.soft(Math.abs(result.unfolded), seen).toBeLessThan(2);
   });
 });
 
